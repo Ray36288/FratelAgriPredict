@@ -325,10 +325,20 @@
             field("calcium","Calcium (%)","number",{required:false,min:0,step:"0.01"}),
             field("phosphorus","Phosphorus (%)","number",{required:false,min:0,step:"0.01"}),
             field("lysine","Lysine (%)","number",{required:false,min:0,step:"0.01"}),
-            field("methionine","Methionine (%)","number",{required:false,min:0,step:"0.01"})
+            field("methionine","Methionine (%)","number",{required:false,min:0,step:"0.01"}),
+            field("formulaQuantity","Quantity to add to this formula (kg)","number",{required:false,min:0,step:"0.001",value:0})
           ],async values=>{
             const created=await APP.addIngredient(values);
-            notify(created.name+" added to your catalogue. It is now available in the searchable ingredient picker.");
+            const quantity=n(values.formulaQuantity),unitPrice=n(values.currentPrice);
+            if(quantity>0&&unitPrice>0){
+              const existing=draftFormulaItems.find(x=>x.ingredientId===created.id);
+              if(existing)existing.quantity+=quantity;
+              else draftFormulaItems.push({ingredientId:created.id,name:created.name,quantity,unitPrice});
+              renderDraftFormula();
+              notify(created.name+" added to the catalogue and current formula.");
+            }else{
+              notify(created.name+" added to your catalogue. Enter a positive price and quantity to include it in a formula.");
+            }
           });
         });
         if(form)$("#feedEntryFields",form)?.append(addNew);
