@@ -7,3 +7,36 @@
 #bwiSaleAssist label{display:inline-flex;flex-direction:column;min-width:180px;margin:5px 10px 8px 0;font-size:12px}
 #bwiSaleAssist input{display:block;width:100%;max-width:200px}
 #bwiSaleAssist button{display:block;margin-top:8px}
+
+/* Integrated daily broiler feed planner */
+#feedView .feed-module-nav [data-feed-tab="workbook"]{border-color:#b9dfc5;background:#edf8f0;color:#176b43;font-weight:800}
+#feedView .feed-module-nav [data-feed-tab="workbook"].active{background:#174d35;color:#fff;border-color:#174d35}
+.bwi-page{padding:18px 0 34px;max-width:100%;min-width:0}
+.bwi-page>h1{font-size:clamp(22px,2.5vw,30px);letter-spacing:-.6px}
+.bwi-page>p{max-width:900px;line-height:1.65}
+.bwi-page #bwiMsg{padding:11px 14px;border:1px solid #dcebe0;border-radius:10px;background:#f5faf6;color:#315e45}
+.bwi-card{box-shadow:0 5px 18px rgba(24,77,53,.045);border-color:#e1ebe4;border-radius:16px;padding:clamp(14px,2vw,22px)}
+.bwi-card h2{color:#20372b;font-size:17px;letter-spacing:-.2px}
+.bwi-card h3{margin:18px 0 9px;color:#315e45}
+.bwi-card label{display:inline-flex;vertical-align:top;min-width:190px}
+.bwi-card input,.bwi-card select{max-width:100%;min-height:40px;padding:9px 11px;border-color:#d7e5db;border-radius:9px}
+#bwiDailyRows input{width:112px;max-width:130px;min-height:38px;font-weight:750;color:#176b43}
+#bwiDailyRows td:nth-child(3){min-width:135px}
+#bwiDailyRows tr:hover td{background:#f5faf6}
+#bwiTotals{margin-top:13px;padding:14px 16px;border:1px solid #dcebe0;border-radius:12px;background:#f5faf6;color:#174d35;font-weight:800;line-height:1.8}
+.bwi-table th{position:sticky;top:0;z-index:1}
+.bwi-table td{vertical-align:middle}
+.bwi-scroll{border:1px solid #e5ede7;border-radius:11px}
+.bwi-page .btn{min-height:40px}
+@media(max-width:700px){
+  #feedView .feed-module-nav{display:flex;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:thin}
+  #feedView .feed-module-nav button{flex:0 0 auto}
+  .bwi-page{padding-top:10px}
+  .bwi-card{margin:11px 0}
+  .bwi-card label{display:flex;width:100%;min-width:0;margin-right:0}
+  .bwi-card input,.bwi-card select{width:100%}
+  #bwiDailyRows input{width:104px}
+}
+
+/* Layer-only worksheet outputs are intentionally not shown in the broiler planner. */
+#workbookPage .bwi-card:has(#bwiEggs){display:none!important}

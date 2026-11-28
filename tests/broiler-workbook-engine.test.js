@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import "../broiler-workbook-engine.js";
 const E = globalThis.FratelBroilerWorkbook;
 const close = (a,b,t=0.01) => assert.ok(Math.abs(a-b)<=t, a+" != "+b);
+const excelParityModel = () => { const m=E.createDefaultModel(); m.weeklySchedule[6].formulaStageId="pullet_8_17"; return m; };
 
 test("retains all 17 Excel ingredient rows including duplicates, zero and tiny values",()=>{
  const m=E.createDefaultModel();
@@ -24,7 +25,7 @@ test("reproduces formula weights and cost per kg",()=>{
  assert.equal(r.formulas[3].costPerKg,null);
 });
 test("matches seven Excel weekly feed totals and workbook expenditure",()=>{
- const r=E.calculate(E.createDefaultModel());
+ const r=E.calculate(excelParityModel());
  assert.deepEqual(r.weeks.map(x=>x.totalFeedKg),[350,350,700,1050,1400,1400,1575]);
  const excel=[434000.0000001,434000.1036,868000.2072,1302000.3108,1736000.4144,1736000.4144,1820700];
  r.weeks.forEach((x,i)=>close(x.totalFeedCost,excel[i],0.01));
@@ -33,7 +34,7 @@ test("matches seven Excel weekly feed totals and workbook expenditure",()=>{
  close(r.totals.feedCostPerBirdForFullSevenWeeks,1666.14029008,0.000001);
 });
 test("generalises to different bird counts, daily intake and days",()=>{
- const m=E.createDefaultModel();m.birdCountByWeek=[1,2,3,4,5,6,7];m.weeklySchedule[0].dailyKgPerBird=.0125;m.weeklySchedule[0].days=5;
+ const m=E.createDefaultModel();m.birdCountByWeek=[1,2,3,4,5,6,7];m.weeklySchedule[0].dailyKgPerBird=.0125;m.weeklySchedule[0].dailyIntakesKgPerBird=Array(5).fill(.0125);m.weeklySchedule[0].days=5;
  const r=E.calculate(m);close(r.weeks[0].weeklyIntakePerBirdKg,.0625,1e-12);close(r.weeks[0].totalFeedKg,.0625,1e-12);close(r.weeks[1].totalFeedKg,.14,1e-12);close(r.weeks[6].totalFeedKg,2.205,1e-12);
 });
 test("applies sale events to daily flock size inside a week",()=>{
@@ -41,7 +42,7 @@ test("applies sale events to daily flock size inside a week",()=>{
  assert.deepEqual(r.weeks[6].dailyRows.map(x=>x.birds),[5000,5000,5000,4500,4500,4500,4500]);close(r.weeks[6].totalFeedKg,1485,1e-9);
 });
 test("ingredient price change propagates through every affected formula",()=>{
- const r=E.simulateIngredientPrice(E.createDefaultModel(),"excel-row-15",3500);
+ const r=E.simulateIngredientPrice(excelParityModel(),"excel-row-15",3500);
  close(r.changeInFeedCost,314999.97648,0.01);
  close(r.scenario.formulas[0].costPerKg-r.baseline.formulas[0].costPerKg,48,1e-9);
  close(r.scenario.formulas[2].costPerKg-r.baseline.formulas[2].costPerKg,40,1e-9);
@@ -64,7 +65,7 @@ test("keeps egg-production days separate from feed-consumption days",()=>{
 
 test("matches every ingredient-by-week quantity and cost cell from the workbook",async()=>{
  const benchmark=JSON.parse(await readFile(new URL("./broiler-workbook-benchmark.json",import.meta.url),"utf8"));
- const result=E.calculate(E.createDefaultModel());
+ const result=E.calculate(excelParityModel());
  const closeRelative=(actual,expected)=>{
   const tolerance=Math.max(1e-14,Math.abs(expected)*1e-10);
   assert.ok(Math.abs(actual-expected)<=tolerance,actual+" differs from workbook cell "+expected+" by more than "+tolerance);
@@ -155,11 +156,30 @@ test("refuses a no-loss price when cost records are unconfirmed or incomplete",(
 });
 
 test("reports feed cost per bird at each stage and flags incomplete pre-lay",()=>{
- const r=E.calculate(E.createDefaultModel());
+ const r=E.calculate(excelParityModel());
  close(r.stageSummaries[0].perBirdFeedCost,86.8,1e-8);
  close(r.stageSummaries[1].perBirdFeedCost,1215.20029008,1e-6);
  close(r.stageSummaries[2].perBirdFeedCost,364.14,1e-8);
  close(r.stageSummaries[2].cumulativeFeedCostPerBird,1666.14029008,1e-6);
  assert.equal(r.stageSummaries[3].formulaCostPerKg,null);
  assert.equal(r.stageSummaries[3].cumulativeFeedCostPerBird,null);
+});
+
+test("requires an explicit Week 7 formula instead of silently using the pullet mix",()=>{
+ const m=E.createDefaultModel();
+ assert.equal(m.weeklySchedule[6].formulaStageId,null);
+ const r=E.calculate(m);
+ assert.equal(r.weeks[6].totalFeedKg,1575);
+ assert.equal(r.weeks[6].ingredientRows.length,0);
+ assert.equal(r.weeks[6].totalFeedCost,null);
+ assert.equal(r.totals.feedCost,null);
+ assert.equal(r.totals.feedCostComplete,false);
+});
+test("uses individually entered daily feed values and sums them exactly",()=>{
+ const m=E.createDefaultModel();
+ m.weeklySchedule[0].dailyIntakesKgPerBird=[.01,.012,.014,.016,.018,.02,.022];
+ const r=E.calculate(m);
+ close(r.weeks[0].weeklyIntakePerBirdKg,.112,1e-12);
+ close(r.weeks[0].dailyRows[1].feedGramsPerBird,12,1e-12);
+ close(r.weeks[0].dailyRows[6].feedKg,110,1e-12);
 });
