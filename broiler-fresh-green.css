@@ -434,3 +434,36 @@ tbody tr:hover td { background: #F4F9F5 !important; }
 .positive, .text-positive, .profit-positive { color: #168247 !important; }
 .negative, .text-negative, .loss-negative { color: #D0444B !important; }
 .warning, .text-warning { color: #B87508 !important; }
+
+
+/* Formulation ingredient library: searchable, visible and easy to scan. */
+.formula-library-panel { border-top: 3px solid #0F9D91 !important; }
+.formula-library-filters {
+  display: grid; grid-template-columns: minmax(220px,2fr) minmax(180px,1fr) auto;
+  align-items: end; gap: 12px; margin: 12px 0 15px;
+}
+.formula-library-filters .form-group { margin: 0; }
+.formula-library-filters input, .formula-library-filters select {
+  width: 100%; min-height: 44px; border: 1px solid #D7E6DD; border-radius: 10px;
+  padding: 10px 12px; background: #FFFFFF; color: #234B36;
+}
+.formula-library-filters input:focus, .formula-library-filters select:focus {
+  outline: 3px solid rgba(15,157,145,.14); border-color: #0F9D91;
+}
+.formula-library-list {
+  display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px;
+  max-height: 430px; overflow: auto; padding: 2px 3px 2px 0;
+}
+.formula-library-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-width: 0; padding: 11px 12px; border: 1px solid #E0ECE5; border-radius: 11px;
+  background: #FBFEFC;
+}
+.formula-library-item-copy { display: grid; gap: 4px; min-width: 0; }
+.formula-library-item-copy strong { color: #254C37; font-size: 12px; overflow-wrap: anywhere; }
+.formula-library-item-copy span { color: #728176; font-size: 10px; text-transform: capitalize; }
+.formula-library-add { flex: 0 0 auto; white-space: nowrap; padding: 8px 10px !important; font-size: 10px !important; }
+@media (max-width: 760px) {
+  .formula-library-filters { grid-template-columns: 1fr; }
+  .formula-library-list { grid-template-columns: 1fr; max-height: 390px; }
+}
