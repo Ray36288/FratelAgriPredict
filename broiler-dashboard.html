@@ -15,7 +15,7 @@
   <script src="supabase-config.js" defer></script>
   <script src="cloud-data.js" defer></script>
   <script src="broiler-feed.js" defer></script>
-  <script src="broiler-feed-ui.js?v=20261129-7" defer></script>
+  <script src="broiler-feed-ui.js?v=20261129-8" defer></script>
   <script src="broiler-dashboard.js?v=20261129-2" defer></script>
   <script src="agri-forecast-intelligence.js" defer></script>
   <script src="broiler-workbook-engine.js?v=20261129-3" defer></script>
@@ -1791,6 +1791,37 @@
                 </div>
             </div>
 
+        </div>
+
+        <div class="dashboard-card formula-library-panel">
+            <div class="section-header">
+                <div>
+                    <h3>Ingredient Library</h3>
+                    <p>Search the catalogue and common poultry-feed ingredients, then add a selected ingredient to the formula below.</p>
+                </div>
+                <button type="button" class="btn btn-primary" id="addNewFormulaIngredientBtn">+ New Ingredient</button>
+            </div>
+            <div class="formula-library-filters">
+                <div class="form-group">
+                    <label for="formulaIngredientSearch">Search ingredients</label>
+                    <input type="search" id="formulaIngredientSearch" placeholder="Search maize, soya, limestone, premix...">
+                </div>
+                <div class="form-group">
+                    <label for="formulaIngredientCategory">Filter by category</label>
+                    <select id="formulaIngredientCategory">
+                        <option value="">All categories</option>
+                        <option value="energy">Energy sources</option>
+                        <option value="protein">Protein sources</option>
+                        <option value="minerals">Minerals</option>
+                        <option value="vitamins">Vitamins & premixes</option>
+                        <option value="amino_acids">Amino acids</option>
+                        <option value="additives">Feed additives</option>
+                    </select>
+                </div>
+                <span id="formulaIngredientLibraryCount" class="form-help" aria-live="polite"></span>
+            </div>
+            <div id="formulaIngredientLibrary" class="formula-library-list" aria-live="polite"></div>
+            <p class="form-help">Nutrient values are left blank until the farmer enters verified supplier or laboratory information.</p>
         </div>
 
         <div class="dashboard-card">
