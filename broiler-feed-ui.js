@@ -237,6 +237,14 @@
 
   function bind() {
     const page=$("#feedView"); if(!page || page.dataset.feedUiBound) return; page.dataset.feedUiBound="true";
+    page.addEventListener("change",e=>{
+      const draftQuantity=e.target.closest("[data-draft-quantity]");
+      if(!draftQuantity)return;
+      const item=draftFormulaItems[Number(draftQuantity.dataset.draftQuantity)];
+      if(!item)return;
+      item.quantity=Math.max(0,n(draftQuantity.value));
+      renderDraftFormula();
+    });
     page.addEventListener("click",async e=>{
       const tab=e.target.closest("[data-feed-tab]"); if(tab){switchTab(tab.dataset.feedTab);return;}
       const inventoryTab=e.target.closest("[data-inventory-tab]"); if(inventoryTab){const name=inventoryTab.dataset.inventoryTab;$$('[data-inventory-tab]').forEach(b=>b.classList.toggle("active",b===inventoryTab));$$(".inventory-tab-content").forEach(panel=>{const active=panel.id===`inventoryTab-${name}`;panel.classList.toggle("active",active);panel.hidden=!active;});return;}
@@ -250,8 +258,6 @@
       }
       const removeDraft=e.target.closest("[data-draft-remove]");
       if(removeDraft){draftFormulaItems.splice(Number(removeDraft.dataset.draftRemove),1);renderDraftFormula();return;}
-      const draftQuantity=e.target.closest("[data-draft-quantity]");
-      if(draftQuantity){const item=draftFormulaItems[Number(draftQuantity.dataset.draftQuantity)];if(item){item.quantity=Math.max(0,n(draftQuantity.value));renderDraftFormula();}return;}
       const editFormula=e.target.closest("[data-formula-edit]");
       if(editFormula){
         const formula=state.formulas.find(x=>x.id===editFormula.dataset.formulaEdit && x.status==="active"); if(!formula)return;
