@@ -459,7 +459,6 @@
     activeBatchId = event.target.value;
     try { await saveData(); } catch (error) { notify("Could not save active batch selection: " + error.message); return; }
     renderDashboard();
-    navigate("overview");
 
     notify("Active batch changed.");
   });
