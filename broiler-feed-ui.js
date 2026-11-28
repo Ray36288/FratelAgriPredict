@@ -85,7 +85,7 @@
     if (dialog) return dialog;
     dialog = document.createElement("dialog");
     dialog.className = "feed-entry-dialog";
-    dialog.innerHTML = `<form method="dialog" class="feed-entry-card" id="feedEntryForm"><header><div><span class="eyebrow">FEED MANAGEMENT</span><h2 id="feedEntryTitle">New record</h2></div><button type="button" class="icon-button" data-dialog-close aria-label="Close">×</button></header><div id="feedEntryFields" class="feed-entry-fields"></div><p id="feedEntryError" class="form-error" role="alert"></p><footer><button type="button" class="btn btn-outline" data-dialog-close>Cancel</button><button type="submit" class="btn btn-primary">Save record</button></footer></form>`;
+    dialog.innerHTML = `<form class="feed-entry-card" id="feedEntryForm" novalidate><header><div><span class="eyebrow">FEED MANAGEMENT</span><h2 id="feedEntryTitle">New record</h2></div><button type="button" class="icon-button" data-dialog-close aria-label="Close">×</button></header><div id="feedEntryFields" class="feed-entry-fields"></div><p id="feedEntryError" class="form-error" role="alert"></p><footer><button type="button" class="btn btn-outline" data-dialog-close>Cancel</button><button type="submit" class="btn btn-primary">Save record</button></footer></form>`;
     document.body.append(dialog);
     dialog.addEventListener("click", e => { if (e.target === dialog || e.target.closest("[data-dialog-close]")) dialog.close(); });
     return dialog;
@@ -307,12 +307,24 @@
         const form=$("#feedEntryForm"),search=$("#feedEntryFields input[name='ingredientSearch']"),select=$("#feedEntryFields select[name='ingredientId']"),price=$("#feedEntryFields input[name='unitPrice']");
         const renderChoices=(query="")=>{
           if(!select)return;
-          const q=query.trim().toLowerCase(),selected=select.value;
-          const filtered=choices.filter(x=>x.label.toLowerCase().includes(q));
-          select.innerHTML='<option value="">Choose ingredient…</option>'+filtered.map(x=>'<option value="'+esc(x.value)+'">'+esc(x.label)+'</option>').join("");
-          if(filtered.some(x=>x.value===selected))select.value=selected;
-          else if(filtered.length===1)select.value=filtered[0].value;
-          if(price){const item=APP.getIngredient(select.value);if(item)price.value=item.currentPrice||"";else if(String(select.value).startsWith("library:"))price.value="";}
+          const q=query.trim().toLowerCase();
+          let matched=0,firstMatch="";
+          Array.from(select.options).forEach((option,index)=>{
+            if(index===0)return;
+            const choice=choices.find(x=>x.value===option.value);
+            const visible=!!choice&&choice.label.toLowerCase().includes(q);
+            option.disabled=!visible;
+            option.hidden=!visible;
+            if(visible){matched++;if(!firstMatch)firstMatch=option.value;}
+          });
+          const selectedOption=select.selectedOptions[0];
+          if(selectedOption&&selectedOption.disabled)select.value="";
+          if(!select.value&&matched===1)select.value=firstMatch;
+          if(price){
+            const item=APP.getIngredient(select.value);
+            if(item)price.value=item.currentPrice||"";
+            else if(String(select.value).startsWith("library:"))price.value="";
+          }
         };
         search?.addEventListener("input",()=>renderChoices(search.value));
         select?.addEventListener("change",()=>{const item=APP.getIngredient(select.value);if(price&&item)price.value=item.currentPrice||"";});
