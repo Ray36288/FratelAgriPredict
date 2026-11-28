@@ -82,3 +82,6 @@
   .feed-entry-fields { grid-template-columns: 1fr; }
   .feed-entry-card { padding: 16px; }
 }
+
+/* Manual flock schedule controls */
+.bwi-manual-birds{margin-top:14px;padding-top:12px;border-top:1px solid #e5ede7}.bwi-manual-birds h3{margin:0 0 6px}.bwi-manual-birds>p{font-size:12px;line-height:1.5;color:var(--muted,#64748b)}.bwi-manual-birds input:disabled{opacity:.55;background:#f3f6f4;cursor:not-allowed}.bwi-manual-birds.is-manual{border-top-color:#b9dfc5}
