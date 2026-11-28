@@ -1565,7 +1565,7 @@ function openFarmerProject(project) {
     }
 
     window.location.href =
-        new URL(destination, window.location.href).toString();
+        new URL(destination + (destination === "broiler-dashboard.html" ? "?v=20261129-5" : ""), window.location.href).toString();
 }
     /* =====================================================
        19. DASHBOARD PROJECT SUMMARY
