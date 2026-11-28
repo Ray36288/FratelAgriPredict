@@ -40,3 +40,45 @@
 
 /* Layer-only worksheet outputs are intentionally not shown in the broiler planner. */
 #workbookPage .bwi-card:has(#bwiEggs){display:none!important}
+
+/* Searchable ingredient picker and reliable native form controls */
+.feed-entry-dialog { overflow: visible; }
+.feed-entry-dialog[open] { z-index: 1000; }
+.feed-entry-card { max-height: 88vh; overflow-y: auto; }
+.feed-entry-fields input,
+.feed-entry-fields select,
+.feed-entry-fields textarea {
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid #cbdcd1;
+  border-radius: 9px;
+  background-color: #fff;
+  color: #20372b;
+  pointer-events: auto;
+  position: relative;
+  z-index: 1;
+}
+.feed-entry-fields select {
+  appearance: auto;
+  -webkit-appearance: menulist;
+  cursor: pointer;
+}
+.feed-entry-fields input:focus,
+.feed-entry-fields select:focus,
+.feed-entry-fields textarea:focus {
+  outline: 3px solid rgba(34,168,90,.16);
+  border-color: #22a85a;
+}
+#feedEntryFields input[type="search"] { grid-column: 1 / -1; }
+#feedEntryFields > .btn { grid-column: 1 / -1; justify-self: start; }
+#formulaIngredientTableBody input[data-draft-quantity] {
+  width: 105px;
+  min-height: 34px;
+  padding: 5px 8px;
+  border: 1px solid #cbdcd1;
+  border-radius: 7px;
+}
+@media(max-width:640px) {
+  .feed-entry-fields { grid-template-columns: 1fr; }
+  .feed-entry-card { padding: 16px; }
+}
