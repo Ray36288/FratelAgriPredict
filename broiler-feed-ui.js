@@ -374,12 +374,17 @@
   }
   function refresh(batch) { if(batch) currentBatch(); render(); }
   async function initialise() {
+    // Bind navigation immediately. Cloud hydration can be slow or unavailable;
+    // it must never leave the feed tabs visible but unresponsive.
+    bind();
+    const savedTab = state.activeTab;
+    switchTab($("#feedTab-" + savedTab) ? savedTab : "dashboard");
+
     if (typeof APP.hydrate === "function") {
       try { await APP.hydrate(); }
       catch (error) { notify("Feed records could not be loaded from Supabase: " + (error.message || "Check your connection.")); }
     }
     currentBatch();
-    bind();
     document.addEventListener("agripredict:feed-data-updated", () => render());
     document.addEventListener("agripredict:cloud-save-error", event => {
       if (event.detail?.module === "feed") notify("Feed cloud sync failed: " + (event.detail.message || "Check your connection."));
@@ -388,8 +393,6 @@
       if (event.detail?.module === "feed") notify("Feed records could not be loaded online: " + (event.detail.message || "Check your connection."));
     });
 
-    const savedTab=state.activeTab;
-    switchTab($("#feedTab-"+savedTab)?savedTab:"dashboard");
     const raw=$("#inventoryTab-raw");
     if(raw){$$(".inventory-tab-content").forEach(panel=>{const active=panel.id==="inventoryTab-raw";panel.classList.toggle("active",active);panel.hidden=!active;});}
     render();
