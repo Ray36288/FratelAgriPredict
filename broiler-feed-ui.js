@@ -445,8 +445,18 @@
       out.innerHTML=`<div class="feed-report-confirmation"><strong>${esc(type)} report generated</strong><p>${report.rows.length} record(s) included. Your CSV download should begin automatically.</p></div>`;
       notify(`${type.charAt(0).toUpperCase()+type.slice(1)} report generated.`);
     }));
-    $("#ingredientSearch")?.addEventListener("input",e=>{$$("#ingredientTableBody tr").forEach(row=>row.hidden=!row.textContent.toLowerCase().includes(e.target.value.toLowerCase()));});
-    $("#ingredientCategoryFilter")?.addEventListener("change",e=>{$$("#ingredientTableBody tr").forEach(row=>row.hidden=!!e.target.value&&!row.textContent.toLowerCase().includes(e.target.value.toLowerCase()));});
+    const filterIngredients=()=>{
+      const query=($("#ingredientSearch")?.value||"").trim().toLowerCase();
+      const category=$("#ingredientCategoryFilter")?.value||"";
+      $("#ingredientTableBody tr").forEach(row=>{
+        const text=row.textContent.toLowerCase();
+        const matchesSearch=!query||text.includes(query);
+        const matchesCategory=!category||text.includes(category);
+        row.hidden=!(matchesSearch&&matchesCategory);
+      });
+    };
+    $("#ingredientSearch")?.addEventListener("input",filterIngredients);
+    $("#ingredientCategoryFilter")?.addEventListener("change",filterIngredients);
     const filterConsumption=()=>{const batchId=$("#feedConsumptionBatchFilter")?.value||"";const from=$("#feedConsumptionStartDate")?.value||"";const to=$("#feedConsumptionEndDate")?.value||"";const rows=state.consumption.filter(x=>x.type==="feed"&&(!batchId||x.batchId===batchId)&&(!from||x.date>=from)&&(!to||x.date<=to));renderTable("#dailyFeedConsumptionTableBody",Array(10).fill(""),rows.map(x=>{const allocation=state.allocations.find(a=>a.id===x.allocationId);const prior=state.consumption.filter(c=>c.type==="feed"&&c.allocationId===x.allocationId&&(String(c.date)<String(x.date)||(c.date===x.date&&String(c.createdAt)<String(x.createdAt)))).reduce((sum,c)=>sum+n(c.quantity),0);const opening=Math.max(0,n(allocation?.quantity)-prior),closing=Math.max(0,opening-n(x.quantity)),birds=APP.liveBirds(x.batchId);return [date(x.date),esc(APP.getBatch(x.batchId)?.name||"—"),`${APP.batchAge(APP.getBatch(x.batchId),x.date)} days`,esc(state.formulas.find(f=>f.id===allocation?.formulaId)?.name||"—"),`${fmt(opening)} kg`,`${fmt(x.quantity)} kg`,`${fmt(closing)} kg`,fmt(birds),`${fmt(birds>0?n(x.quantity)/birds:0)} kg`,"—"];}),"No feed consumption matches these filters.");};
     $("#filterFeedConsumptionBtn")?.addEventListener("click",filterConsumption);
   }
