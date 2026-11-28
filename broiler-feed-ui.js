@@ -34,7 +34,7 @@
     body.innerHTML=draftFormulaItems.map((item,index)=>{
       const cost=n(item.quantity)*n(item.unitPrice);
       const rate=totalWeight>0?n(item.quantity)/totalWeight*100:0;
-      return `<tr><td>${esc(item.name)}</td><td>${fmt(item.quantity)} kg</td><td>${money(item.unitPrice)}</td><td>${money(cost)}</td><td>${fmt(rate)}%</td><td><button type="button" class="text-button" data-draft-remove="${index}">Remove</button></td></tr>`;
+      return `<tr><td>${esc(item.name)}</td><td><input type="number" min="0.001" step="0.001" aria-label="Quantity of ${esc(item.name)} in kilograms" data-draft-quantity="${index}" value="${esc(item.quantity)}"> kg</td><td>${money(item.unitPrice)}</td><td>${money(cost)}</td><td>${fmt(rate)}%</td><td><button type="button" class="text-button" data-draft-remove="${index}">Remove</button></td></tr>`;
     }).join("");
     setText("formulaTotalWeight",`${fmt(totalWeight)} kg`);
     setText("formulaSummaryWeight",`${fmt(totalWeight)} kg`);
@@ -48,7 +48,7 @@
   function renderSavedFormula(formula) {
     const body=$("#formulaIngredientTableBody"); if(!body) return;
     const items=formula?.items||[];
-    body.innerHTML=items.length?items.map(item=>`<tr><td>${esc(item.name)}</td><td>${fmt(item.inclusionRate)}%</td><td>${fmt(item.quantity)} kg</td><td>${money(item.unitPrice)}</td><td>${money(item.cost)}</td><td>—</td></tr>`).join(""):'<tr><td colspan="6" class="empty-state">Add ingredients to begin formulating.</td></tr>';
+    body.innerHTML=items.length?items.map(item=>`<tr><td>${esc(item.name)}</td><td>${fmt(item.quantity)} kg</td><td>${money(item.unitPrice)}</td><td>${money(item.cost)}</td><td>${fmt(item.inclusionRate)}%</td><td>—</td></tr>`).join(""):'<tr><td colspan="6" class="empty-state">Add ingredients to begin formulating.</td></tr>';
     setText("formulaTotalWeight",`${fmt(formula?.totalWeight)} kg`); setText("formulaSummaryWeight",`${fmt(formula?.totalWeight)} kg`);
     setText("formulaTotalCost",money(formula?.totalCost)); setText("formulaSummaryCost",money(formula?.totalCost));
     setText("formulaCostPerKg",money(formula?.costPerKg)); setText("formulaTotalInclusion",items.length?"100%":"0%");
@@ -120,6 +120,16 @@
   const ingredientOptions=()=>state.ingredients.filter(x=>x.active).map(x=>({value:x.id,label:x.name}));
   const supplierOptions=()=>state.suppliers.filter(x=>x.active).map(x=>({value:x.id,label:x.name}));
   const formulaOptions=()=>state.formulas.filter(x=>x.status==="active").map(x=>({value:x.id,label:`${x.name} · ${x.stage}`}));
+  // Common poultry-feed materials. Suggestions have no assumed nutrient values.
+  const ingredientLibrary=[
+    ["Yellow maize","energy"],["White maize","energy"],["Maize bran","energy"],["Maize germ","energy"],["Maize gluten meal","protein"],
+    ["Wheat","energy"],["Wheat bran","energy"],["Wheat pollard","energy"],["Rice bran","energy"],["Broken rice","energy"],["Sorghum","energy"],["Millet","energy"],["Cassava chips","energy"],["Cassava meal","energy"],["Sweet potato meal","energy"],
+    ["Soybean meal 44%","protein"],["Soybean meal 46%","protein"],["Full-fat soybeans","protein"],["Toasted soybeans","protein"],["Sunflower cake","protein"],["Cottonseed cake","protein"],["Groundnut cake","protein"],["Fish meal","protein"],["Blood meal","protein"],["Meat and bone meal","protein"],["Insect meal","protein"],["Dried brewer's grains","protein"],["Canola meal","protein"],["Sesame cake","protein"],
+    ["Limestone powder","minerals"],["Oyster shell","minerals"],["Dicalcium phosphate","minerals"],["Monocalcium phosphate","minerals"],["Bone meal","minerals"],["Common salt","minerals"],["Sodium bicarbonate","minerals"],
+    ["Broiler vitamin premix","vitamins"],["Vitamin-mineral premix","vitamins"],["Choline chloride","vitamins"],
+    ["DL-Methionine","amino_acids"],["L-Lysine HCl","amino_acids"],["L-Threonine","amino_acids"],["L-Tryptophan","amino_acids"],
+    ["Mycotoxin binder","additives"],["Phytase enzyme","additives"],["Xylanase enzyme","additives"],["Probiotic","additives"],["Prebiotic","additives"],["Coccidiostat premix","additives"],["Antioxidant","additives"],["Mold inhibitor","additives"],["Vegetable oil","energy"],["Palm oil","energy"],["Soybean oil","energy"],["Animal fat","energy"]
+  ].map(([name,category])=>({name,category}));
   const batchOptions=()=>state.batches.map(x=>({value:x.id,label:x.name}));
 
   function renderTable(id, headers, rows, empty) {
@@ -240,6 +250,8 @@
       }
       const removeDraft=e.target.closest("[data-draft-remove]");
       if(removeDraft){draftFormulaItems.splice(Number(removeDraft.dataset.draftRemove),1);renderDraftFormula();return;}
+      const draftQuantity=e.target.closest("[data-draft-quantity]");
+      if(draftQuantity){const item=draftFormulaItems[Number(draftQuantity.dataset.draftQuantity)];if(item){item.quantity=Math.max(0,n(draftQuantity.value));renderDraftFormula();}return;}
       const editFormula=e.target.closest("[data-formula-edit]");
       if(editFormula){
         const formula=state.formulas.find(x=>x.id===editFormula.dataset.formulaEdit && x.status==="active"); if(!formula)return;
@@ -256,16 +268,70 @@
       if(button.id==="feedReportsBtn"){switchTab("reports");return;}
       if(button.id==="createFeedFormulaBtn"){clearFormulaEditor();notify("New formula draft started.");return;}
       if(button.id==="addFormulaIngredientBtn"){
-        if(!state.ingredients.some(x=>x.active))return notify("Add ingredients to the catalogue first.");
-        openForm("Add formula ingredient",[field("ingredientId","Ingredient","select",{options:ingredientOptions()}),field("quantity","Quantity in mix (kg)","number",{min:0.01,step:"0.01"}),field("unitPrice","Unit price (UGX/kg)","number",{min:0.01,step:"0.01"})],v=>{
-          const ingredient=APP.getIngredient(v.ingredientId);if(!ingredient)throw new Error("Select a valid ingredient.");
+        const activeIngredients=state.ingredients.filter(x=>x.active);
+        const existingNames=new Set(activeIngredients.map(x=>x.name.toLowerCase()));
+        const suggestions=ingredientLibrary.filter(x=>!existingNames.has(x.name.toLowerCase()));
+        const choices=[
+          ...activeIngredients.map(x=>({value:x.id,label:x.name+" · catalogue"})),
+          ...suggestions.map((x,i)=>({value:"library:"+i,label:x.name+" · common ingredient"}))
+        ];
+        if(!choices.length)return notify("No ingredients are available. Add a new ingredient to the catalogue first.");
+        openForm("Choose an ingredient for this formula",[
+          field("ingredientSearch","Search by ingredient name","search",{required:false}),
+          field("ingredientId","Ingredient","select",{options:choices}),
+          field("quantity","Quantity in mix (kg)","number",{min:0.001,step:"0.001"}),
+          field("unitPrice","Unit price (UGX/kg)","number",{min:0.01,step:"0.01"})
+        ],async v=>{
+          let ingredient=APP.getIngredient(v.ingredientId);
+          if(String(v.ingredientId).startsWith("library:")){
+            const suggestion=suggestions[Number(String(v.ingredientId).split(":")[1])];
+            if(!suggestion)throw new Error("Choose a valid ingredient from the library.");
+            ingredient=await APP.addIngredient({name:suggestion.name,category:suggestion.category,unit:"kg",currentPrice:v.unitPrice});
+            notify("Ingredient added to your catalogue. Enter verified nutrient values in Ingredients before relying on nutritional analysis.");
+          }
+          if(!ingredient||!ingredient.active)throw new Error("Select a valid active ingredient.");
+          const quantity=n(v.quantity),unitPrice=n(v.unitPrice)||n(ingredient.currentPrice);
+          if(quantity<=0)throw new Error("Enter a quantity greater than zero.");
+          if(unitPrice<=0)throw new Error("Enter the current price per kg.");
           const existing=draftFormulaItems.find(x=>x.ingredientId===ingredient.id);
-          if(existing){existing.quantity+=n(v.quantity);existing.unitPrice=n(v.unitPrice)||n(ingredient.currentPrice);}
-          else draftFormulaItems.push({ingredientId:ingredient.id,name:ingredient.name,quantity:n(v.quantity),unitPrice:n(v.unitPrice)||n(ingredient.currentPrice)});
+          if(existing){existing.quantity+=quantity;existing.unitPrice=unitPrice;}
+          else draftFormulaItems.push({ingredientId:ingredient.id,name:ingredient.name,quantity,unitPrice});
           renderDraftFormula();
         });
-        const ingredientSelect=$("#feedEntryForm select[name='ingredientId']"),priceInput=$("#feedEntryForm input[name='unitPrice']");
-        if(ingredientSelect&&priceInput){const updatePrice=()=>{const item=APP.getIngredient(ingredientSelect.value);if(item)priceInput.value=item.currentPrice||"";};ingredientSelect.addEventListener("change",updatePrice);updatePrice();}
+        const form=$("#feedEntryForm"),search=$("#feedEntryFields input[name='ingredientSearch']"),select=$("#feedEntryFields select[name='ingredientId']"),price=$("#feedEntryFields input[name='unitPrice']");
+        const renderChoices=(query="")=>{
+          if(!select)return;
+          const q=query.trim().toLowerCase(),selected=select.value;
+          const filtered=choices.filter(x=>x.label.toLowerCase().includes(q));
+          select.innerHTML='<option value="">Choose ingredient…</option>'+filtered.map(x=>'<option value="'+esc(x.value)+'">'+esc(x.label)+'</option>').join("");
+          if(filtered.some(x=>x.value===selected))select.value=selected;
+          else if(filtered.length===1)select.value=filtered[0].value;
+          if(price){const item=APP.getIngredient(select.value);if(item)price.value=item.currentPrice||"";else if(String(select.value).startsWith("library:"))price.value="";}
+        };
+        search?.addEventListener("input",()=>renderChoices(search.value));
+        select?.addEventListener("change",()=>{const item=APP.getIngredient(select.value);if(price&&item)price.value=item.currentPrice||"";});
+        renderChoices();
+        const addNew=document.createElement("button");addNew.type="button";addNew.className="btn btn-outline";addNew.textContent="+ Create a new ingredient";addNew.style.marginTop="10px";
+        addNew.addEventListener("click",()=>{
+          ensureDialog().close();
+          openForm("Create ingredient and add to catalogue",[
+            field("name","Ingredient name"),
+            field("category","Category","select",{options:["energy","protein","minerals","vitamins","amino_acids","additives"].map(x=>({value:x,label:x.replace("_"," ")}))}),
+            field("unit","Purchase unit (usually kg)","text",{value:"kg"}),
+            field("currentPrice","Current price per kg (UGX)","number",{min:0,step:"0.01"}),
+            field("protein","Crude protein (%)","number",{required:false,min:0,step:"0.01"}),
+            field("energy","Metabolizable energy (kcal/kg)","number",{required:false,min:0,step:"0.01"}),
+            field("fibre","Crude fibre (%)","number",{required:false,min:0,step:"0.01"}),
+            field("calcium","Calcium (%)","number",{required:false,min:0,step:"0.01"}),
+            field("phosphorus","Phosphorus (%)","number",{required:false,min:0,step:"0.01"}),
+            field("lysine","Lysine (%)","number",{required:false,min:0,step:"0.01"}),
+            field("methionine","Methionine (%)","number",{required:false,min:0,step:"0.01"})
+          ],async values=>{
+            const created=await APP.addIngredient(values);
+            notify(created.name+" added to your catalogue. It is now available in the searchable ingredient picker.");
+          });
+        });
+        if(form)$("#feedEntryFields",form)?.append(addNew);
         return;
       }
       if(button.id==="saveFormulaDraftBtn"){
@@ -281,7 +347,19 @@
         (async()=>{try{const saved=await (wasEditing?APP.reviseFormula(editingFormulaId,payload):APP.createFormula(payload));clearFormulaEditor();refresh();notify(`${saved.name} ${wasEditing?"revised":"saved"} to Supabase.`);}catch(err){notify(err.message||"Could not save formula online.");}})();
         return;
       }
-      if(button.id==="addIngredientBtn") openForm("Add ingredient",[field("name","Ingredient name"),field("category","Category","select",{options:["energy","protein","minerals","vitamins","amino_acids","additives"].map(x=>({value:x,label:x}))}),field("currentPrice","Current price per kg (UGX)","number",{min:0,step:"0.01"}),field("protein","Crude protein (%)","number",{required:false,min:0,step:"0.01"}),field("energy","Metabolizable energy (kcal/kg)","number",{required:false,min:0,step:"0.01"})],v=>APP.addIngredient(v));
+      if(button.id==="addIngredientBtn") openForm("Add ingredient",[
+        field("name","Ingredient name"),
+        field("category","Category","select",{options:["energy","protein","minerals","vitamins","amino_acids","additives"].map(x=>({value:x,label:x.replace("_"," ")}))}),
+        field("unit","Purchase unit (usually kg)","text",{value:"kg"}),
+        field("currentPrice","Current price per kg (UGX)","number",{min:0,step:"0.01"}),
+        field("protein","Crude protein (%)","number",{required:false,min:0,step:"0.01"}),
+        field("energy","Metabolizable energy (kcal/kg)","number",{required:false,min:0,step:"0.01"}),
+        field("fibre","Crude fibre (%)","number",{required:false,min:0,step:"0.01"}),
+        field("calcium","Calcium (%)","number",{required:false,min:0,step:"0.01"}),
+        field("phosphorus","Phosphorus (%)","number",{required:false,min:0,step:"0.01"}),
+        field("lysine","Lysine (%)","number",{required:false,min:0,step:"0.01"}),
+        field("methionine","Methionine (%)","number",{required:false,min:0,step:"0.01"})
+      ],v=>APP.addIngredient(v));
       if(button.id==="addFeedSupplierBtn") openForm("Add supplier",[field("name","Supplier name"),field("contact","Contact person","text",{required:false}),field("telephone","Telephone","tel",{required:false}),field("address","Location","text",{required:false}),field("notes","Payment terms / notes","text",{required:false})],v=>APP.addSupplier(v));
       if(button.id==="addFeedPurchaseBtn") openForm("Record ingredient purchase",[field("supplierId","Supplier","select",{options:supplierOptions()}),field("ingredientId","Ingredient","select",{options:ingredientOptions()}),field("invoiceNumber","Invoice / reference","text",{required:false}),field("quantity","Quantity (kg)","number",{min:0.01,step:"0.01"}),field("unitPrice","Price per kg (UGX)","number",{min:0.01,step:"0.01"}),field("transportCost","Transport cost (UGX)","number",{required:false,min:0,step:"0.01",value:0}),field("otherCost","Other cost (UGX)","number",{required:false,min:0,step:"0.01",value:0}),field("paidAmount","Amount paid now (UGX)","number",{required:false,min:0,step:"0.01",value:0}),field("date","Purchase date","date",{value:new Date().toISOString().slice(0,10)})],v=>APP.recordPurchase(v));
       if(button.id==="addStockAdjustmentBtn") openForm("Adjust raw-material stock",[field("ingredientId","Ingredient","select",{options:ingredientOptions()}),field("type","Movement","select",{options:[{value:"adjustment_in",label:"Stock increase"},{value:"adjustment_out",label:"Stock decrease"}]}),field("quantity","Quantity (kg)","number",{min:0.01,step:"0.01"}),field("reference","Reference / reason","text",{required:false})],v=>APP.addRawMovement(v));
@@ -367,8 +445,18 @@
       out.innerHTML=`<div class="feed-report-confirmation"><strong>${esc(type)} report generated</strong><p>${report.rows.length} record(s) included. Your CSV download should begin automatically.</p></div>`;
       notify(`${type.charAt(0).toUpperCase()+type.slice(1)} report generated.`);
     }));
-    $("#ingredientSearch")?.addEventListener("input",e=>{$$("#ingredientTableBody tr").forEach(row=>row.hidden=!row.textContent.toLowerCase().includes(e.target.value.toLowerCase()));});
-    $("#ingredientCategoryFilter")?.addEventListener("change",e=>{$$("#ingredientTableBody tr").forEach(row=>row.hidden=!!e.target.value&&!row.textContent.toLowerCase().includes(e.target.value.toLowerCase()));});
+    const filterIngredients=()=>{
+      const query=($("#ingredientSearch")?.value||"").trim().toLowerCase();
+      const category=$("#ingredientCategoryFilter")?.value||"";
+      $("#ingredientTableBody tr").forEach(row=>{
+        const text=row.textContent.toLowerCase();
+        const matchesSearch=!query||text.includes(query);
+        const matchesCategory=!category||text.includes(category);
+        row.hidden=!(matchesSearch&&matchesCategory);
+      });
+    };
+    $("#ingredientSearch")?.addEventListener("input",filterIngredients);
+    $("#ingredientCategoryFilter")?.addEventListener("change",filterIngredients);
     const filterConsumption=()=>{const batchId=$("#feedConsumptionBatchFilter")?.value||"";const from=$("#feedConsumptionStartDate")?.value||"";const to=$("#feedConsumptionEndDate")?.value||"";const rows=state.consumption.filter(x=>x.type==="feed"&&(!batchId||x.batchId===batchId)&&(!from||x.date>=from)&&(!to||x.date<=to));renderTable("#dailyFeedConsumptionTableBody",Array(10).fill(""),rows.map(x=>{const allocation=state.allocations.find(a=>a.id===x.allocationId);const prior=state.consumption.filter(c=>c.type==="feed"&&c.allocationId===x.allocationId&&(String(c.date)<String(x.date)||(c.date===x.date&&String(c.createdAt)<String(x.createdAt)))).reduce((sum,c)=>sum+n(c.quantity),0);const opening=Math.max(0,n(allocation?.quantity)-prior),closing=Math.max(0,opening-n(x.quantity)),birds=APP.liveBirds(x.batchId);return [date(x.date),esc(APP.getBatch(x.batchId)?.name||"—"),`${APP.batchAge(APP.getBatch(x.batchId),x.date)} days`,esc(state.formulas.find(f=>f.id===allocation?.formulaId)?.name||"—"),`${fmt(opening)} kg`,`${fmt(x.quantity)} kg`,`${fmt(closing)} kg`,fmt(birds),`${fmt(birds>0?n(x.quantity)/birds:0)} kg`,"—"];}),"No feed consumption matches these filters.");};
     $("#filterFeedConsumptionBtn")?.addEventListener("click",filterConsumption);
   }
