@@ -37,3 +37,6 @@
   .bwi-card input,.bwi-card select{width:100%}
   #bwiDailyRows input{width:104px}
 }
+
+/* Layer-only worksheet outputs are intentionally not shown in the broiler planner. */
+#workbookPage .bwi-card:has(#bwiEggs){display:none!important}
