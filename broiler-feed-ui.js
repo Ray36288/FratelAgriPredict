@@ -48,7 +48,7 @@
   function renderSavedFormula(formula) {
     const body=$("#formulaIngredientTableBody"); if(!body) return;
     const items=formula?.items||[];
-    body.innerHTML=items.length?items.map(item=>`<tr><td>${esc(item.name)}</td><td>${fmt(item.inclusionRate)}%</td><td>${fmt(item.quantity)} kg</td><td>${money(item.unitPrice)}</td><td>${money(item.cost)}</td><td>—</td></tr>`).join(""):'<tr><td colspan="6" class="empty-state">Add ingredients to begin formulating.</td></tr>';
+    body.innerHTML=items.length?items.map(item=>`<tr><td>${esc(item.name)}</td><td>${fmt(item.quantity)} kg</td><td>${money(item.unitPrice)}</td><td>${money(item.cost)}</td><td>${fmt(item.inclusionRate)}%</td><td>—</td></tr>`).join(""):'<tr><td colspan="6" class="empty-state">Add ingredients to begin formulating.</td></tr>';
     setText("formulaTotalWeight",`${fmt(formula?.totalWeight)} kg`); setText("formulaSummaryWeight",`${fmt(formula?.totalWeight)} kg`);
     setText("formulaTotalCost",money(formula?.totalCost)); setText("formulaSummaryCost",money(formula?.totalCost));
     setText("formulaCostPerKg",money(formula?.costPerKg)); setText("formulaTotalInclusion",items.length?"100%":"0%");
