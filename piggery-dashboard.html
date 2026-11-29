@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#176b43">
+  <meta name="description" content="Fratel AgriPredict piggery management — manage breeding mothers, litters, growing batches, health, records and farm performance.">
+  <title>Fratel AgriPredict | Piggery Management</title>
+  <link rel="stylesheet" href="piggery-dashboard.css?v=20261129-1">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+  <script src="supabase-config.js" defer></script>
+  <script src="cloud-data.js" defer></script>
+  <script src="piggery-engine.js" defer></script>
+  <script src="piggery-dashboard.js?v=20261129-1" defer></script>
+</head>
+<body class="piggery-page">
+  <div class="pig-shell">
+    <aside class="pig-sidebar">
+      <a class="pig-brand" href="dashboard.html"><span class="pig-brand-mark">🐖</span><span><b>Fratel</b><small>AgriPredict</small></span></a>
+      <div class="pig-sidebar-intro"><span class="pig-avatar">P</span><div><strong>Piggery Farm</strong><small>Production management</small></div></div>
+      <nav class="pig-sidebar-nav" aria-label="Piggery dashboard navigation">
+        <span class="pig-nav-caption">FARM MANAGEMENT</span>
+        <button class="pig-nav-link active" data-view="overview"><span>▦</span>Farm overview</button>
+        <button class="pig-nav-link" data-view="batches"><span>🐖</span>Production batches</button>
+        <button class="pig-nav-link" data-view="breeding"><span>♀</span>Breeding & reproduction</button>
+        <button class="pig-nav-link" data-view="genealogy"><span>⌘</span>Batch genealogy</button>
+        <button class="pig-nav-link" data-view="performance"><span>↗</span>Growth & performance</button>
+        <button class="pig-nav-link" data-view="records"><span>▤</span>Farm records</button>
+      </nav>
+      <div class="pig-sidebar-footer">
+        <a href="dashboard.html">← Back to farmer dashboard</a>
+        <p>One farm. Multiple generations. Independent batch records.</p>
+      </div>
+    </aside>
+
+    <main class="pig-main" id="pigMainContent">
+      <header class="pig-topbar">
+        <div><span class="pig-eyebrow">FRATEL AGRIPREDICT · LIVESTOCK</span><h2 id="pigPageHeading">Farm overview</h2><p id="pigConnectionStatus" data-kind="loading">Connecting to your farm records…</p></div>
+        <div class="pig-topbar-actions"><button type="button" id="pigRefresh" class="pig-btn pig-btn-outline">↻ Refresh</button><a href="dashboard.html" class="pig-avatar-link" aria-label="Farmer dashboard">F</a></div>
+      </header>
+      <div class="pig-content" id="pigContent">
+        <div class="pig-loading"><span class="pig-spinner"></span><p>Loading your piggery records…</p></div>
+      </div>
+    </main>
+  </div>
+
+  <div id="pigModal" class="pig-modal" hidden></div>
+  <div id="pigNotice" class="pig-notice" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
