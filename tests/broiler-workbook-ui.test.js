@@ -19,7 +19,7 @@ test("planner dropdown changes are bound locally in capture phase", () => {
   for (const id of ["bwiFlockSource", "bwiStage", "bwiWeek7Stage", "bwiIngredient"]) {
     assert.ok(handler.includes('t.id==="' + id + '"'), "Dropdown " + id + " is not routed");
   }
-  assert.ok(handler.includes('["bwiSellWeek","bwiSellBirds"').includes('"bwiSellWeek"'), "Sale week selector is not routed through the sale recalculation handler");
+  assert.ok(handler.includes('["bwiSellWeek","bwiSellBirds"'), "Sale week selector is not routed through the sale recalculation handler");
   assert.ok(handler.includes(",true);"), "Change listener must use capture phase");
 });
 
