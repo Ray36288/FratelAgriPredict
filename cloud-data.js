@@ -309,7 +309,7 @@
         id: record.id,
         batch_id: data.id,
         record_type: recordType,
-        quantity_change: ["mortality", "sale"].includes(recordType) ? -Math.abs(quantity) : quantity,
+        quantity_change: ["mortality", "sale"].includes(recordType) || (recordType === "transfer" && record.direction === "out") ? -Math.abs(quantity) : quantity,
         measurement_value: record.averageWeight == null ? null : Number(record.averageWeight),
         measurement_unit: record.averageWeight == null ? null : "kg",
         cost_amount: record.amount != null ? Number(record.amount) :
