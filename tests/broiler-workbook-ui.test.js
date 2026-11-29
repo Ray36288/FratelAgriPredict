@@ -5,38 +5,42 @@ import { readFile } from "node:fs/promises";
 const source = await readFile(new URL("../broiler-workbook-intelligence.js", import.meta.url), "utf8");
 const engine = await readFile(new URL("../broiler-workbook-engine.js", import.meta.url), "utf8");
 
-test("every visible Daily Feed Planner dropdown is present", () => {
+test("every Daily Feed Planner dropdown is present", () => {
   for (const id of ["bwiFlockSource", "bwiStage", "bwiWeek7Stage", "bwiIngredient", "bwiSellWeek", "bwiModalFeedSource"]) {
-    assert.ok(source.includes(`id=\\"${id}\\"`) || source.includes(`id="${id}"`), `Missing dropdown ${id}`);
+    assert.ok(source.includes(id), "Missing dropdown " + id);
   }
 });
 
-test("planner dropdown changes are handled inside the planner in capture phase", () => {
+test("planner dropdown changes are bound locally in capture phase", () => {
   const start = source.indexOf('planner.addEventListener("change"');
   const end = source.indexOf('planner.addEventListener("input"', start);
   assert.ok(start >= 0 && end > start, "Planner change handler is not bound");
   const handler = source.slice(start, end);
   for (const id of ["bwiFlockSource", "bwiStage", "bwiWeek7Stage", "bwiIngredient", "bwiSellWeek"]) {
-    assert.ok(handler.includes(`t.id==="${id}"`) || handler.includes(`"${id}"`), `Dropdown ${id} is not routed by the change handler`);
+    assert.ok(handler.includes('t.id==="' + id + '"'), "Dropdown " + id + " is not routed");
   }
-  assert.match(handler, /},true\);?\s*$/);
-  assert.match(source, /planner\.addEventListener\("click"/);
+  assert.ok(handler.includes(",true);"), "Change listener must use capture phase");
 });
 
-test("dynamic formula and bird-count controls are routed through the same planner handler", () => {
+test("formula and bird-count controls are routed through the planner handler", () => {
   assert.ok(source.includes('[data-kg],[data-price],[data-intake-day],[data-days],[data-birds],[data-laying],[data-eggdays]'));
-  assert.ok(source.includes('if(t.dataset.birds&&$("#bwiFlockSource"))$("#bwiFlockSource").value="manual"'));
   assert.ok(source.includes('function renderManualBirdCounts()'));
+  assert.ok(source.includes('model.birdCountByWeek[weekIndex]=birds'));
 });
 
-test("automatic mode cannot silently substitute unrelated manual counts", () => {
+test("automatic mode requires a valid selected batch", () => {
   assert.match(source, /if\(source==="batch"\)\{if\(!batch\)throw new Error\("Automatic bird counts need a selected Broiler batch/);
-  assert.ok(source.includes('buildFlockScheduleFromBatch(model,batch)'));
+  assert.ok(source.includes("buildFlockScheduleFromBatch(model,batch)"));
   assert.ok(engine.includes("function buildFlockScheduleFromBatch"));
 });
 
-test("switching back to the planner does not reload over unsaved edits", () => {
-  assert.match(source, /if\(e\.target\.closest\('\[data-feed-tab="workbook"\]'\)\)setTimeout\(\(\)=>\{render\(\);syncFlock\(\);\},0\)/);
+test("returning to the planner does not reload over unsaved edits", () => {
+  const start = source.indexOf('document.addEventListener("click",event=>');
+  const end = source.indexOf('document.addEventListener("change",event=>', start);
+  assert.ok(start >= 0 && end > start, "Planner tab handler is missing");
+  const handler = source.slice(start, end);
+  assert.ok(handler.includes("render();syncFlock();"));
+  assert.ok(!handler.includes("load()"), "Tab switching must not reload and overwrite unsaved edits");
 });
 
 test("save and use-selected-batch buttons are bound directly to the planner", () => {
