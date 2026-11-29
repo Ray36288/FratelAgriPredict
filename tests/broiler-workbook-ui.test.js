@@ -49,3 +49,15 @@ test("save and use-selected-batch buttons are bound directly to the planner", ()
   assert.ok(source.includes('target.closest("#bwiSave")'));
   assert.ok(source.includes('target.closest("#bwiUseFlock")'));
 });
+
+test("weekly formula selectors use saved ingredient-catalogue formulas", () => {
+  assert.ok(source.includes("bwiWeekFormulaSelectors"));
+  assert.ok(source.includes("data-week-formula"));
+  assert.ok(source.includes("window.AgriPredictFeed?.state?.formulas"));
+  assert.ok(source.includes("applyFarmFormulaOverrides()"));
+  assert.ok(source.includes('target.closest("#bwiManageFormulas")'));
+});
+test("weekly ingredient sheets omit unused ingredient rows", () => {
+  assert.ok(source.includes("const used=new Map()"));
+  assert.ok(source.includes("Number(item.quantityKg)>0||Number(item.totalCost)>0"));
+});
