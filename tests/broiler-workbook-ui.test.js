@@ -61,3 +61,8 @@ test("weekly ingredient sheets omit unused ingredient rows", () => {
   assert.ok(source.includes("const used=new Map()"));
   assert.ok(source.includes("Number(item.quantityKg)>0||Number(item.totalCost)>0"));
 });
+
+test("reference formulation hides unused zero-inclusion ingredient rows", () => {
+  assert.ok(source.includes("f.entries.filter(x=>x.inclusionKg>0).map"));
+  assert.ok(source.includes("Excel reference formulation"));
+});
