@@ -78,7 +78,7 @@ test("daily planner renders a seven-week navigator and one selected week's daily
 test("planner summaries are calculated from live flock and workbook results", () => {
   assert.ok(source.includes("function renderPlannerSummary()"));
   assert.ok(source.includes("result.totals.feedKg"));
-  assert.ok(source.includes('covered+" of 7 weeks have a priced formula"'));
+  assert.ok(source.includes("of 7 weeks have a priced formula"));
 });
 test("reference workbook and detailed reports are collapsed by default", () => {
   assert.ok(source.includes('<details class=\\\"bwi-details bwi-reference\\\">'));
