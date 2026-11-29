@@ -1553,7 +1553,12 @@ function openFarmerProject(project) {
             "broiler-farming": "broiler-dashboard.html",
             croiler: "poultry-dashboard.html",
             "croiler-farming": "poultry-dashboard.html",
-            poultry: "poultry-dashboard.html"
+            poultry: "poultry-dashboard.html",
+            piggery: "piggery-dashboard.html",
+            pigs: "piggery-dashboard.html",
+            pig: "piggery-dashboard.html",
+            "pig-farming": "piggery-dashboard.html",
+            "piggery-farming": "piggery-dashboard.html"
         };
 
         destination = routes[slug] || routes[name];
@@ -1564,8 +1569,9 @@ function openFarmerProject(project) {
         return;
     }
 
-    window.location.href =
-        new URL(destination + (destination === "broiler-dashboard.html" ? "?v=20261129-5" : ""), window.location.href).toString();
+    const assetVersion = destination === "broiler-dashboard.html" ? "?v=20261129-5" :
+        destination === "piggery-dashboard.html" ? "?v=20261129-1" : "";
+    window.location.href = new URL(destination + assetVersion, window.location.href).toString();
 }
     /* =====================================================
        19. DASHBOARD PROJECT SUMMARY
