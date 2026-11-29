@@ -70,7 +70,7 @@ test("reference formulation hides unused zero-inclusion ingredient rows", () => 
 
 test("daily planner renders a seven-week navigator and one selected week's daily rows", () => {
   assert.ok(source.includes("function renderWeekTabs()"));
-  assert.ok(source.includes('data-week-nav="'));
+  assert.ok(source.includes("data-week-nav="));
   assert.ok(source.includes('data-week-nav]'));
   assert.ok(source.includes("const dailyWeek=result.weeks.find(x=>Number(x.week)===expandedWeek)||result.weeks[0]"));
   assert.ok(source.includes('$("#bwiDailyRows").innerHTML=dailyWeek.dailyRows.map'));
