@@ -96,6 +96,25 @@
     return aliases[value] || value;
   }
 
+  function enterpriseDisplayName(type) {
+    const names = {
+      broiler_farming: "Broiler Farming", croiler_farming: "Croiler Farming",
+      layer_farming: "Layer Farming", piggery: "Piggery Farming",
+      fish_farming: "Fish Farming", crop_farming: "Crop Farming",
+      dairy_farming: "Dairy Farming"
+    };
+    const key = normaliseEnterpriseType(type);
+    return names[key] || key.replace(/_/g, " ").replace(/\b\w/g, letter => letter.toUpperCase());
+  }
+
+  function livestockSpecies(type) {
+    const key = normaliseEnterpriseType(type);
+    if (key === "piggery") return "pig";
+    if (key === "dairy_farming") return "cattle";
+    if (key === "fish_farming") return "fish";
+    return "chicken";
+  }
+
   async function findFarm() {
     const { user, client: db } = await ready();
     const { data, error } = await db.from("farms")
@@ -200,9 +219,10 @@
   }
 
   async function loadLivestockBatches(enterpriseType = "broiler", createIfMissing = true) {
+    const enterpriseKey = normaliseEnterpriseType(enterpriseType);
     const enterprise = createIfMissing
-      ? await ensureEnterprise(enterpriseType, "Broiler Farming")
-      : await findEnterprise(enterpriseType);
+      ? await ensureEnterprise(enterpriseKey, enterpriseDisplayName(enterpriseKey))
+      : await findEnterprise(enterpriseKey);
     if (!enterprise) return [];
     const rows = await select("livestock_batches", "*", query =>
       query.eq("enterprise_id", enterprise.id).order("start_date", { ascending: false })
@@ -230,8 +250,9 @@
   async function saveLivestockBatch(batch, enterpriseType = "broiler") {
     if (!batch || typeof batch !== "object") throw new Error("A valid livestock batch is required.");
     const { user } = await ready();
-    if (batch.ownerId && batch.ownerId !== user.id) throw new Error("Cannot sync a broiler batch from another farmer account.");
-    const enterprise = await ensureEnterprise(enterpriseType, "Broiler Farming");
+    if (batch.ownerId && batch.ownerId !== user.id) throw new Error("Cannot sync a livestock batch from another farmer account.");
+    const enterpriseKey = normaliseEnterpriseType(enterpriseType);
+    const enterprise = await ensureEnterprise(enterpriseKey, enterpriseDisplayName(enterpriseKey));
     const localId = String(batch.id || "");
     let cloudId = UUID_RE.test(batch.cloudId || "") ? batch.cloudId : (UUID_RE.test(localId) ? localId : null);
 
@@ -246,7 +267,7 @@
     const payload = {
       enterprise_id: enterprise.id,
       batch_name: String(batch.name || batch.batchName || "Unnamed batch"),
-      species: "chicken",
+      species: livestockSpecies(enterpriseKey),
       breed: batch.breed || null,
       start_date: batch.placementDate || batch.startDate || new Date().toISOString().slice(0, 10),
       opening_quantity: Number(batch.initialBirds || batch.openingQuantity || 0),
@@ -323,7 +344,8 @@
   }
 
   async function deleteLivestockBatch(batch, enterpriseType = "broiler") {
-    const enterprise = await ensureEnterprise(enterpriseType, "Broiler Farming");
+    const enterpriseKey = normaliseEnterpriseType(enterpriseType);
+    const enterprise = await ensureEnterprise(enterpriseKey, enterpriseDisplayName(enterpriseKey));
     let cloudId = UUID_RE.test(batch?.cloudId || "") ? batch.cloudId : null;
     if (!cloudId && UUID_RE.test(batch?.id || "")) cloudId = batch.id;
     if (!cloudId && batch?.id) {
