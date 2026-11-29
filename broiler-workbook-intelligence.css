@@ -142,3 +142,43 @@
 .bwi-formula-help{grid-column:1/-1;margin:2px 0;font-size:12px;color:var(--muted,#64748b)}
 @media(max-width:900px){.bwi-week-formula-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.bwi-week-formula-grid{grid-template-columns:1fr}}
+
+
+/* Compact, week-at-a-time daily planner layout */
+.bwi-planner-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0 18px}
+.bwi-kpi{min-width:0;padding:13px 15px;border:1px solid #e1ebe4;border-radius:13px;background:var(--card,#fff)}
+.bwi-kpi small,.bwi-kpi span{display:block;color:var(--muted,#64748b);font-size:11px;line-height:1.45}
+.bwi-kpi strong{display:block;margin:5px 0;font-size:clamp(17px,2vw,23px);line-height:1.15;letter-spacing:-.35px;color:#174d35;overflow-wrap:anywhere}
+.bwi-week-tabs{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin:14px 0}
+.bwi-week-tab{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;padding:10px 11px;border:1px solid var(--border,#dce7df);border-radius:11px;background:var(--card,#fff);color:inherit;text-align:left;cursor:pointer}
+.bwi-week-tab span{font-size:11px;color:var(--muted,#64748b);font-weight:700}
+.bwi-week-tab strong{font-size:15px;color:#234c35}
+.bwi-week-tab small{font-size:10px;line-height:1.35;color:var(--muted,#64748b);overflow-wrap:anywhere}
+.bwi-week-tab.is-active{border:2px solid #23834e;background:#eff8f1;padding:9px 10px;box-shadow:0 2px 8px rgba(35,131,78,.08)}
+.bwi-selected-week-summary{margin:8px 0 14px;padding:13px;border:1px solid #dcebe0;border-radius:12px;background:var(--surface-secondary,#f6faf7)}
+.bwi-selected-week-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.bwi-selected-week-heading>div{display:grid;gap:3px}
+.bwi-selected-week-heading small{font-size:10px;letter-spacing:.08em;color:var(--muted,#64748b);font-weight:800}
+.bwi-selected-week-heading strong{font-size:16px;color:#20372b}
+.bwi-selected-week-heading>div>span{font-size:12px;color:var(--muted,#64748b)}
+.bwi-week-status{flex:0 0 auto;padding:6px 9px;border-radius:20px;font-size:10px;font-weight:800}
+.bwi-week-status.is-ready{background:#e4f3e8;color:#176b43}
+.bwi-week-status.is-pending{background:#fff4dc;color:#80580b}
+.bwi-week-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}
+.bwi-week-metrics span{display:grid;gap:3px;min-width:0}
+.bwi-week-metrics small{color:var(--muted,#64748b);font-size:10px}
+.bwi-week-metrics b{font-size:13px;color:#20372b;overflow-wrap:anywhere}
+.bwi-details{margin:12px 0;border:1px solid #e1ebe4;border-radius:14px;background:var(--card,#fff);overflow:hidden}
+.bwi-details>summary{padding:14px 16px;cursor:pointer;list-style:none;font-size:13px;font-weight:800;color:#234c35}
+.bwi-details>summary::-webkit-details-marker{display:none}
+.bwi-details>summary::after{content:"＋";float:right;color:#45845d}
+.bwi-details[open]>summary::after{content:"−"}
+.bwi-details>.bwi-card{margin:0;border:0;border-radius:0;box-shadow:none}
+.bwi-details>.bwi-card h2{margin-top:0}
+.bwi-details .bwi-scroll{margin:8px 0 12px}
+.bwi-report-details{padding:0 14px 12px}
+.bwi-report-details>summary{margin:0 -14px}
+.bwi-report-details h3{font-size:14px}
+.bwi-manual-birds:not(.is-manual){display:none}
+@media(max-width:900px){.bwi-planner-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.bwi-week-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}.bwi-week-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.bwi-planner-summary{gap:7px}.bwi-kpi{padding:10px}.bwi-week-tabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.bwi-week-tab{padding:9px}.bwi-week-metrics{gap:9px}.bwi-selected-week-heading{align-items:flex-start;flex-direction:column}}
