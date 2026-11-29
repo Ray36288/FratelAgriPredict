@@ -21,6 +21,7 @@
       const q=positive(record.quantity);
       if(COUNT_IN.has(record.type))return total+q;
       if(COUNT_OUT.has(record.type))return total-q;
+      if(record.type==="transfer"&&record.direction==="out")return total-q;
       return total;
     },b.initialBirds));
   }
@@ -88,8 +89,13 @@
   function validateRecord(record){
     if(!record||typeof record!=="object")throw new TypeError("A pig-farm record is required.");
     if(!record.type)throw new TypeError("Choose an activity type.");
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(String(record.date||"")))throw new TypeError("Choose a valid activity date.");
+    const dateMatch=String(record.date||"").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if(!dateMatch)throw new TypeError("Choose a valid activity date.");
+    const checkDate=new Date(Date.UTC(Number(dateMatch[1]),Number(dateMatch[2])-1,Number(dateMatch[3])));
+    if(checkDate.getUTCFullYear()!==Number(dateMatch[1])||checkDate.getUTCMonth()!==Number(dateMatch[2])-1||checkDate.getUTCDate()!==Number(dateMatch[3]))throw new TypeError("The activity date is not a valid calendar date.");
     if(["addition","mortality","sale","transfer_in","transfer_out"].includes(record.type)&&(!Number.isInteger(n(record.quantity))||n(record.quantity)<=0))throw new RangeError("Pig numbers must be positive whole numbers.");
+    if(n(record.quantity)<0)throw new RangeError("Activity quantity cannot be negative.");
+    if(record.type==="feed"&&!(positive(record.quantity)>0))throw new RangeError("Enter a positive feed quantity in kilograms.");
     if(record.type==="weight"&&!(positive(record.averageWeight)>0))throw new RangeError("Enter a positive average pig weight in kilograms.");
     if(record.amount!=null&&(!Number.isFinite(Number(record.amount))||Number(record.amount)<0))throw new RangeError("Cost or sale amount cannot be negative.");
     return true;
