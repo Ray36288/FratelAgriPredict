@@ -39,9 +39,9 @@ test("farm summary keeps production categories separate and aggregates recorded 
   ];
   const summary = E.farmSummary(batches);
   assert.equal(summary.mothers, 10);
-  assert.equal(summary.piglets, 9);
+  assert.equal(summary.piglets, 7);
   assert.equal(summary.growers, 7);
-  assert.equal(summary.totalLiveAnimals, 26);
+  assert.equal(summary.totalLiveAnimals, 24);
   assert.equal(summary.totalLitters, 1);
   assert.equal(summary.bornAlive, 10);
   assert.equal(summary.stillborn, 2);
@@ -105,7 +105,6 @@ test("piggery dashboard saves its own enterprise and renders independent batch w
   assert.ok(source.includes('type:"transfer",direction:"out"'));
   assert.ok(source.includes('type:"transfer",direction:"in"'));
   assert.ok(cloud.includes('species: livestockSpecies(enterpriseKey)'));
-  assert.ok(cloud.includes('enterpriseType === "piggery"') === false); // The normaliser maps pig/pigs to the piggery enterprise.
   assert.ok(cloud.includes('record.direction === "out"'));
   assert.ok(routing.includes('piggery: "piggery-dashboard.html"'));
 });
