@@ -85,3 +85,52 @@
 
 /* Manual flock schedule controls */
 .bwi-manual-birds{margin-top:14px;padding-top:12px;border-top:1px solid #e5ede7}.bwi-manual-birds h3{margin:0 0 6px}.bwi-manual-birds>p{font-size:12px;line-height:1.5;color:var(--muted,#64748b)}.bwi-manual-birds input:disabled{opacity:.55;background:#f3f6f4;cursor:not-allowed}.bwi-manual-birds.is-manual{border-top-color:#b9dfc5}
+
+
+/* Keep every Daily Feed Planner selector interactive and native. */
+#feedTab-workbook,
+#feedTab-workbook .bwi-card,
+#feedTab-workbook .bwi-card label {
+  pointer-events: auto;
+}
+#feedTab-workbook .bwi-card select,
+#feedTab-workbook select {
+  display: inline-block;
+  position: relative;
+  z-index: 3;
+  width: auto;
+  min-width: 220px;
+  max-width: min(100%, 360px);
+  min-height: 44px;
+  padding: 9px 38px 9px 12px;
+  appearance: auto;
+  -webkit-appearance: menulist;
+  background-color: #fff;
+  color: #20372b;
+  border: 1px solid #b9cfc0;
+  border-radius: 9px;
+  cursor: pointer;
+  pointer-events: auto;
+  opacity: 1;
+  visibility: visible;
+}
+#feedTab-workbook select:disabled {
+  cursor: not-allowed;
+  opacity: .6;
+}
+#feedTab-workbook select:focus {
+  outline: 3px solid rgba(34,168,90,.2);
+  border-color: #22a85a;
+}
+#feedTab-workbook select option {
+  color: #20372b;
+  background: #fff;
+}
+@media(max-width:700px) {
+  #feedTab-workbook .bwi-card select,
+  #feedTab-workbook select {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+}
