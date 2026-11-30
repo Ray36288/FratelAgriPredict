@@ -29,6 +29,10 @@
       const inclusion=$("#formulaTotalInclusion");if(inclusion)inclusion.textContent="0%";
       return;
     }
+    draftFormulaItems.forEach(item=>{
+      const ingredient=APP.getIngredient(item.ingredientId);
+      if(ingredient && Number.isFinite(Number(ingredient.currentPrice))) item.unitPrice=n(ingredient.currentPrice);
+    });
     const totalWeight=draftFormulaItems.reduce((s,x)=>s+n(x.quantity),0);
     const totalCost=draftFormulaItems.reduce((s,x)=>s+n(x.quantity)*n(x.unitPrice),0);
     body.innerHTML=draftFormulaItems.map((item,index)=>{
@@ -94,7 +98,7 @@
     const required = opts.required === false ? "" : "required";
     const min = opts.min !== undefined ? `min="${opts.min}"` : "";
     const step = opts.step ? `step="${opts.step}"` : "";
-    if (type === "select") return `<label>${esc(label)}<select name="${esc(name)}" ${required}><option value="" selected ${opts.required===false?"":"disabled"}>${esc(opts.placeholder||`Select ${label.toLowerCase()}`)}</option>${(opts.options||[]).map(o=>`<option value="${esc(o.value)}">${esc(o.label)}</option>`).join("")}</select></label>`;
+    if (type === "select") return `<label>${esc(label)}<select name="${esc(name)}" ${required}><option value="" ${opts.value===undefined?"selected":""} ${opts.required===false?"":"disabled"}>${esc(opts.placeholder||`Select ${label.toLowerCase()}`)}</option>${(opts.options||[]).map(o=>`<option value="${esc(o.value)}" ${String(opts.value??"")===String(o.value)?"selected":""}>${esc(o.label)}</option>`).join("")}</select></label>`;
     if (type === "textarea") return `<label class="full">${esc(label)}<textarea name="${esc(name)}" rows="3" ${required}></textarea></label>`;
     return `<label>${esc(label)}<input name="${esc(name)}" type="${type}" ${required} ${min} ${step} ${opts.value!==undefined?`value="${esc(opts.value)}"`:""}></label>`;
   }
@@ -120,26 +124,11 @@
   const ingredientOptions=()=>state.ingredients.filter(x=>x.active).map(x=>({value:x.id,label:x.name}));
   const supplierOptions=()=>state.suppliers.filter(x=>x.active).map(x=>({value:x.id,label:x.name}));
   const formulaOptions=()=>state.formulas.filter(x=>x.status==="active").map(x=>({value:x.id,label:`${x.name} · ${x.stage}`}));
-  // Common poultry-feed materials. Suggestions have no assumed nutrient values.
-  const ingredientLibrary=[
-    ["Yellow maize","energy"],["White maize","energy"],["Maize bran","energy"],["Maize germ","energy"],["Maize gluten meal","protein"],
-    ["Wheat","energy"],["Wheat bran","energy"],["Wheat pollard","energy"],["Rice bran","energy"],["Broken rice","energy"],["Sorghum","energy"],["Millet","energy"],["Cassava chips","energy"],["Cassava meal","energy"],["Sweet potato meal","energy"],
-    ["Soybean meal 44%","protein"],["Soybean meal 46%","protein"],["Full-fat soybeans","protein"],["Toasted soybeans","protein"],["Sunflower cake","protein"],["Cottonseed cake","protein"],["Groundnut cake","protein"],["Fish meal","protein"],["Blood meal","protein"],["Meat and bone meal","protein"],["Insect meal","protein"],["Dried brewer's grains","protein"],["Canola meal","protein"],["Sesame cake","protein"],
-    ["Limestone powder","minerals"],["Oyster shell","minerals"],["Dicalcium phosphate","minerals"],["Monocalcium phosphate","minerals"],["Bone meal","minerals"],["Common salt","minerals"],["Sodium bicarbonate","minerals"],
-    ["Broiler vitamin premix","vitamins"],["Vitamin-mineral premix","vitamins"],["Choline chloride","vitamins"],
-    ["DL-Methionine","amino_acids"],["L-Lysine HCl","amino_acids"],["L-Threonine","amino_acids"],["L-Tryptophan","amino_acids"],
-    ["Mycotoxin binder","additives"],["Phytase enzyme","additives"],["Xylanase enzyme","additives"],["Probiotic","additives"],["Prebiotic","additives"],["Coccidiostat premix","additives"],["Antioxidant","additives"],["Mold inhibitor","additives"],["Vegetable oil","energy"],["Palm oil","energy"],["Soybean oil","energy"],["Animal fat","energy"]
-  ].map(([name,category])=>({name,category}));
   const batchOptions=()=>state.batches.map(x=>({value:x.id,label:x.name}));
   function formulaIngredientChoices() {
-    const active=state.ingredients.filter(x=>x.active).map(x=>({
+    return state.ingredients.filter(x=>x.active).map(x=>({
       value:x.id,name:x.name,category:x.category||"other",price:n(x.currentPrice),source:"catalogue"
     }));
-    const names=new Set(active.map(x=>x.name.toLowerCase()));
-    const suggested=ingredientLibrary.filter(x=>!names.has(x.name.toLowerCase())).map((x,index)=>({
-      value:"library:"+index,name:x.name,category:x.category,price:0,source:"library"
-    }));
-    return [...active,...suggested];
   }
   function renderFormulaIngredientLibrary() {
     const list=$("#formulaIngredientLibrary");
@@ -149,13 +138,31 @@
     const all=formulaIngredientChoices();
     const matches=all.filter(x=>(!category||x.category===category)&&(!query||x.name.toLowerCase().includes(query)||x.category.toLowerCase().includes(query)));
     list.innerHTML=matches.length?matches.map(x=>`<article class="formula-library-item">
-      <div class="formula-library-item-copy"><strong>${esc(x.name)}</strong><span>${esc(x.category.replace("_"," "))} · ${x.source==="catalogue"?"Your catalogue":"Common ingredient"}</span></div>
+      <div class="formula-library-item-copy"><strong>${esc(x.name)}</strong><span>${esc(x.category.replace("_"," "))} · Registered ingredient · ${money(x.price)}/kg</span></div>
       <button type="button" class="btn btn-secondary formula-library-add" data-formula-catalog-add="${esc(x.value)}">Add to formula</button>
-    </article>`).join(""):'<p class="empty-state">No ingredients match this search. Try another name or category, or create a new ingredient.</p>';
+    </article>`).join(""):'<p class="empty-state">No registered ingredients match this search. Add the ingredient to your catalogue first, then return here to use it in a formula.</p>';
     const count=$("#formulaIngredientLibraryCount");
     if(count)count.textContent=`${matches.length} of ${all.length} ingredients`;
   }
 
+
+  function renderFormulaList() {
+    const host=$("#feedFormulaList");
+    if(!host)return;
+    const query=($("#formulaSearch")?.value||"").trim().toLowerCase();
+    const active=state.formulas.filter(x=>x.status==="active");
+    const matches=active.filter(formula=>{
+      const ingredientText=(formula.items||[]).map(item=>item.name||APP.getIngredient(item.ingredientId)?.name||"").join(" ");
+      return !query || [formula.name,formula.stage,ingredientText].join(" ").toLowerCase().includes(query);
+    });
+    host.innerHTML=matches.length?matches.map(formula=>`<div class="feed-list-row">
+      <div><strong>${esc(formula.name)}</strong><span>${esc(formula.stage)} · ${money(formula.costPerKg)}/kg · v${Number(formula.version||1)}</span></div>
+      <div class="feed-list-actions">
+        <button type="button" class="text-button" data-formula-edit="${esc(formula.id)}">Edit</button>
+        <button type="button" class="text-button danger-text" data-formula-delete="${esc(formula.id)}">Delete</button>
+      </div>
+    </div>`).join(""):'<p class="empty-state">'+(query?'No formulas match this search.':'No feed formulas created yet.')+'</p>';
+  }
 
   function renderTable(id, headers, rows, empty) {
     const body=$(id); if(!body) return;
@@ -176,7 +183,7 @@
     const alerts=ingredients.filter(x=>APP.rawStock(x.id)<=0).map(x=>`<p class="alert-item">${esc(x.name)}: no recorded stock</p>`);
     const alertBox=$("#feedStockAlerts"); if(alertBox)alertBox.innerHTML=alerts.join("")||'<p class="empty-state">No low-stock alerts.</p>';
     const cat=$("#feedCategorySummary"); if(cat)cat.innerHTML=ingredients.length?ingredients.reduce((acc,x)=>{acc[x.category]=(acc[x.category]||0)+Math.max(0,APP.rawStock(x.id));return acc;},{} ) && Object.entries(ingredients.reduce((a,x)=>(a[x.category]=(a[x.category]||0)+Math.max(0,APP.rawStock(x.id)),a),{})).map(([k,v])=>`<p>${esc(k)} <strong>${fmt(v)} kg</strong></p>`).join(""):'<p class="empty-state">No ingredients yet.</p>';
-    renderTable("#ingredientTableBody",Array(9).fill(""),ingredients.map(x=>[esc(x.name),esc(x.category),esc(x.unit||"kg"),money(x.currentPrice),x.protein==null?"—":fmt(x.protein),x.energy==null?"—":fmt(x.energy),`${fmt(APP.rawStock(x.id))} kg`,APP.rawStock(x.id)>0?"In stock":"Out of stock",`<button class="text-button" data-feed-delete="ingredient" data-id="${x.id}">Archive</button>`]),"No ingredients recorded yet.");
+    renderTable("#ingredientTableBody",Array(9).fill(""),ingredients.map(x=>[esc(x.name),esc(x.category),esc(x.unit||"kg"),money(x.currentPrice),x.protein==null?"—":fmt(x.protein),x.energy==null?"—":fmt(x.energy),`${fmt(APP.rawStock(x.id))} kg`,APP.rawStock(x.id)>0?"In stock":"Out of stock",`<button type="button" class="text-button" data-feed-edit="ingredient" data-id="${esc(x.id)}">Edit</button> <button type="button" class="text-button danger-text" data-feed-delete="ingredient" data-id="${esc(x.id)}">Delete</button>`]),"No ingredients recorded yet.");
     renderTable("#feedSupplierTableBody",Array(7).fill(""),state.suppliers.map(x=>[esc(x.name),esc(x.contact),esc(x.telephone),esc(x.address),esc(x.notes),x.active?"Active":"Archived",`<span>—</span>`]),"No suppliers recorded yet.");
     const purchaseRows=state.purchases.map(p=>{
       const i=APP.getIngredient(p.ingredientId),supplier=APP.getSupplier(p.supplierId);
@@ -195,14 +202,13 @@
     renderTable("#finishedInventoryTableBody",Array(7).fill(""),state.formulas.map(x=>{const produced=state.production.filter(p=>p.formulaId===x.id).reduce((a,p)=>a+n(p.quantity),0);const issued=state.allocations.filter(a=>a.formulaId===x.id).reduce((a,p)=>a+n(p.quantity),0);const stock=APP.finishedStock(x.id);return [esc(x.name),`${fmt(produced)} kg`,`${fmt(issued)} kg`,`0 kg`,`${fmt(stock)} kg`,money(x.costPerKg),money(stock*n(x.costPerKg))];}),"No finished feed recorded yet.");
     renderTable("#feedMovementTableBody",Array(7).fill(""),state.rawMovements.map(x=>[date(x.date),esc(APP.getIngredient(x.ingredientId)?.name||"—"),esc(x.type),x.quantity>0?`${fmt(x.quantity)} kg`:"—",x.quantity<0?`${fmt(Math.abs(x.quantity))} kg`:"—",esc(x.reference||"—"),"—"]),"No stock movements recorded yet.");
     const activeFormulas=state.formulas.filter(x=>x.status==="active");
-    const formulaList=$("#feedFormulaList");
-    if(formulaList) formulaList.innerHTML=activeFormulas.length?activeFormulas.map(x=>`<div class="feed-list-row"><div><strong>${esc(x.name)}</strong><span>${esc(x.stage)} · ${money(x.costPerKg)}/kg</span></div><button type="button" class="text-button" data-formula-edit="${esc(x.id)}">Edit</button></div>`).join(""):'<p class="empty-state">No feed formulas created yet.</p>';
+    renderFormulaList();
     const latestFormula=activeFormulas.slice(-1)[0];
     renderFormulaIngredientLibrary();
     if(editingFormulaId || draftFormulaItems.length) renderDraftFormula();
     else if(latestFormula) renderSavedFormula(latestFormula);
     else renderDraftFormula();
-    const priceHistory=$("#ingredientPriceHistory");if(priceHistory){const history=[...state.purchases].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,8);priceHistory.innerHTML=history.length?history.map(x=>`<p>${date(x.date)} · ${esc(APP.getIngredient(x.ingredientId)?.name||"Ingredient")} · ${money(x.unitPrice)}/kg</p>`).join(""):'<p class="empty-state">No ingredient price history yet.</p>'; }
+    const priceHistory=$("#ingredientPriceHistory");if(priceHistory){const savedHistory=Array.isArray(state.priceHistory)?state.priceHistory:[];const trackedPurchases=new Set(savedHistory.map(x=>x.purchaseId).filter(Boolean));const legacyPurchases=state.purchases.filter(x=>!trackedPurchases.has(x.id)).map(x=>({id:x.id,ingredientId:x.ingredientId,date:x.date,unitPrice:x.landedUnitCost??x.unitPrice,source:"landed-purchase-price"}));const history=[...savedHistory,...legacyPurchases].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,8);priceHistory.innerHTML=history.length?history.map(x=>`<p>${date(x.date)} · ${esc(APP.getIngredient(x.ingredientId)?.name||"Ingredient")} · ${money(x.unitPrice)}/kg · ${x.source==="manual-price-update"?"Manual update":"Landed purchase"}</p>`).join(""):'<p class="empty-state">No ingredient price history yet.</p>'; }
     const batchCosts=$("#feedBatchCostComparison");if(batchCosts){batchCosts.innerHTML=state.batches.length?state.batches.map(b=>{const x=APP.batchFeedSummary(b.id);return `<p><strong>${esc(b.name)}</strong> · ${money(x.feedCost)} allocated feed cost · ${fmt(x.feedPerLiveBird)} kg per live bird</p>`;}).join(""):'<p class="empty-state">No batch cost data available.</p>'; }
     const nutrientBody=$("#formulaNutritionTableBody");
     if(nutrientBody){const names=[["protein","Crude protein (%)"],["energy","Metabolizable energy (kcal/kg)"],["fibre","Crude fibre (%)"],["calcium","Calcium (%)"],["phosphorus","Phosphorus (%)"],["lysine","Lysine (%)"],["methionine","Methionine (%)"]];nutrientBody.innerHTML=latestFormula?names.map(([key,label])=>`<tr><td>${label}</td><td>${latestFormula.nutrients[key]==null?"Not available":fmt(latestFormula.nutrients[key])}</td><td>Not set</td><td>—</td></tr>`).join(""):'<tr><td colspan="4" class="empty-state">Nutrient data not available.</td></tr>'; }
@@ -286,25 +292,21 @@
       const catalogueAdd=e.target.closest("[data-formula-catalog-add]");
       if(catalogueAdd){
         const choice=formulaIngredientChoices().find(x=>x.value===catalogueAdd.dataset.formulaCatalogAdd);
-        if(!choice)return notify("That ingredient is no longer available. Refresh the ingredient list.");
-        const isLibrary=choice.source==="library";
+        if(!choice)return notify("That ingredient is no longer registered or active. Refresh the ingredient list.");
+        const ingredient=APP.getIngredient(choice.value);
+        if(!ingredient||!ingredient.active)return notify("Select an active ingredient from the ingredient catalogue.");
         openForm(`Add ${choice.name} to formula`,[
-          field("quantity","Quantity in mix (kg)","number",{min:0.001,step:"0.001"}),
-          field("unitPrice","Current price (UGX/kg)","number",{min:0.01,step:"0.01",value:choice.price||""})
+          field("quantity","Quantity in mix (kg)","number",{min:0.001,step:"0.001"})
         ],async values=>{
-          const quantity=n(values.quantity),unitPrice=n(values.unitPrice);
+          const quantity=n(values.quantity),unitPrice=n(ingredient.currentPrice);
           if(quantity<=0)throw new Error("Enter a quantity greater than zero.");
-          if(unitPrice<=0)throw new Error("Enter the current price per kg.");
-          let ingredient=isLibrary
-            ? await APP.addIngredient({name:choice.name,category:choice.category,unit:"kg",currentPrice:unitPrice})
-            : APP.getIngredient(choice.value);
-          if(!ingredient||!ingredient.active)throw new Error("Select a valid active ingredient.");
+          if(!Number.isFinite(unitPrice)||unitPrice<0)throw new Error("Enter a valid ingredient price in the ingredient catalogue first.");
           const existing=draftFormulaItems.find(x=>x.ingredientId===ingredient.id);
           if(existing){existing.quantity+=quantity;existing.unitPrice=unitPrice;}
           else draftFormulaItems.push({ingredientId:ingredient.id,name:ingredient.name,quantity,unitPrice});
           renderDraftFormula();
           renderFormulaIngredientLibrary();
-          notify(`${ingredient.name} added to the formula draft.`);
+          notify(`${ingredient.name} added using its current catalogue price.`);
         });
         return;
       }
@@ -313,7 +315,7 @@
           field("name","Ingredient name"),
           field("category","Category","select",{options:["energy","protein","minerals","vitamins","amino_acids","additives"].map(x=>({value:x,label:x.replace("_"," ")}))}),
           field("unit","Purchase unit","text",{value:"kg"}),
-          field("currentPrice","Current price per kg (UGX)","number",{min:0,step:"0.01"}),
+          field("currentPrice","Current landed price per kg (UGX)","number",{min:0,step:"0.01"}),
           field("protein","Crude protein (%)","number",{required:false,min:0,step:"0.01"}),
           field("energy","Metabolizable energy (kcal/kg)","number",{required:false,min:0,step:"0.01"}),
           field("fibre","Crude fibre (%)","number",{required:false,min:0,step:"0.01"}),
@@ -323,10 +325,11 @@
           field("methionine","Methionine (%)","number",{required:false,min:0,step:"0.01"}),
           field("formulaQuantity","Quantity to add to this formula (kg)","number",{required:false,min:0,step:"0.001",value:0})
         ],async values=>{
-          const quantity=n(values.formulaQuantity),unitPrice=n(values.currentPrice);
-          if(quantity>0&&unitPrice<=0)throw new Error("Enter a positive price before adding this ingredient to the formula.");
+          const quantity=n(values.formulaQuantity);
           const created=await APP.addIngredient(values);
+          const unitPrice=n(created.currentPrice);
           if(quantity>0){
+            if(!Number.isFinite(unitPrice)||unitPrice<0)throw new Error("Enter a valid current ingredient price.");
             const existing=draftFormulaItems.find(x=>x.ingredientId===created.id);
             if(existing){existing.quantity+=quantity;existing.unitPrice=unitPrice;}
             else draftFormulaItems.push({ingredientId:created.id,name:created.name,quantity,unitPrice});
@@ -343,14 +346,56 @@
       if(editFormula){
         const formula=state.formulas.find(x=>x.id===editFormula.dataset.formulaEdit && x.status==="active"); if(!formula)return;
         editingFormulaId=formula.id;
-        draftFormulaItems=(formula.items||[]).map(x=>({ingredientId:x.ingredientId,name:x.name,quantity:n(x.quantity),unitPrice:n(x.unitPrice)}));
+        draftFormulaItems=(formula.items||[]).map(x=>({ingredientId:x.ingredientId,name:x.name,quantity:n(x.quantity),unitPrice:n(APP.getIngredient(x.ingredientId)?.currentPrice??x.unitPrice)}));
         if($("#formulaName"))$("#formulaName").value=formula.name||"";
         if($("#formulaStage"))$("#formulaStage").value=formula.stage||"";
         if($("#formulaTargetWeight"))$("#formulaTargetWeight").value=formula.targetWeight||formula.totalWeight||"";
         if($("#formulaNotes"))$("#formulaNotes").value=formula.notes||"";
         renderDraftFormula();notify(`Editing ${formula.name}. Save Formula to create a new version.`);return;
       }
-      const archive=e.target.closest("[data-feed-delete=\"ingredient\"]"); if(archive){try{await APP.archiveIngredient(archive.dataset.id);refresh();notify("Ingredient archived in Supabase.");}catch(err){notify(err.message||"Could not archive ingredient online.");}return;}
+      const editIngredient=e.target.closest('[data-feed-edit="ingredient"]');
+      if(editIngredient){
+        const ingredient=APP.getIngredient(editIngredient.dataset.id);
+        if(!ingredient)return;
+        openForm("Edit ingredient",[
+          field("name","Ingredient name","text",{value:ingredient.name}),
+          field("category","Category","select",{value:ingredient.category,options:["energy","protein","minerals","vitamins","amino_acids","additives"].map(x=>({value:x,label:x.replace("_"," ")}))}),
+          field("unit","Purchase unit","text",{value:ingredient.unit||"kg"}),
+          field("currentPrice","Current landed price per kg (UGX)","number",{min:0,step:"0.01",value:ingredient.currentPrice}),
+          field("protein","Crude protein (%)","number",{required:false,min:0,step:"0.01",value:ingredient.protein??""}),
+          field("energy","Metabolizable energy (kcal/kg)","number",{required:false,min:0,step:"0.01",value:ingredient.energy??""}),
+          field("fibre","Crude fibre (%)","number",{required:false,min:0,step:"0.01",value:ingredient.fibre??""}),
+          field("calcium","Calcium (%)","number",{required:false,min:0,step:"0.01",value:ingredient.calcium??""}),
+          field("phosphorus","Phosphorus (%)","number",{required:false,min:0,step:"0.01",value:ingredient.phosphorus??""}),
+          field("lysine","Lysine (%)","number",{required:false,min:0,step:"0.01",value:ingredient.lysine??""}),
+          field("methionine","Methionine (%)","number",{required:false,min:0,step:"0.01",value:ingredient.methionine??""})
+        ],v=>APP.updateIngredient(ingredient.id,v));
+        return;
+      }
+      const deleteFormula=e.target.closest("[data-formula-delete]");
+      if(deleteFormula){
+        const formula=state.formulas.find(x=>x.id===deleteFormula.dataset.formulaDelete && x.status==="active");
+        if(!formula)return;
+        if(!window.confirm(`Delete the formula "${formula.name}"? Historical feed-production and allocation records will be retained.`))return;
+        try{
+          const result=await APP.deleteFormula(formula.id);
+          refresh();
+          notify(result.archived?"Formula archived to preserve linked production and allocation history.":"Formula deleted.");
+        }catch(err){notify(err.message||"Could not delete formula.");}
+        return;
+      }
+      const archive=e.target.closest('[data-feed-delete="ingredient"]');
+      if(archive){
+        const ingredient=APP.getIngredient(archive.dataset.id);
+        if(!ingredient)return;
+        if(!window.confirm(`Delete or archive "${ingredient.name}"? Existing formula, purchase and stock records will be retained.`))return;
+        try{
+          const result=await APP.deleteIngredient(ingredient.id);
+          refresh();
+          notify(result.archived?"Ingredient archived because existing records depend on it.":"Ingredient deleted.");
+        }catch(err){notify(err.message||"Could not delete ingredient.");}
+        return;
+      }
       const button=e.target.closest("#addIngredientBtn,#addFeedSupplierBtn,#addFeedPurchaseBtn,#addStockAdjustmentBtn,#createFeedFormulaBtn,#addFormulaIngredientBtn,#addNewFormulaIngredientBtn,#saveFormulaDraftBtn,#saveFeedFormulaBtn,#addProductionRecordBtn,#allocateFeedBtn,#recordDailyFeedBtn,#recordFeedProductionBtn,#feedReportsBtn"); if(!button)return;
       if(button.id==="feedReportsBtn"){switchTab("reports");return;}
       if(button.id==="createFeedFormulaBtn"){clearFormulaEditor();notify("New formula draft started.");return;}
@@ -376,7 +421,7 @@
         field("name","Ingredient name"),
         field("category","Category","select",{options:["energy","protein","minerals","vitamins","amino_acids","additives"].map(x=>({value:x,label:x.replace("_"," ")}))}),
         field("unit","Purchase unit (usually kg)","text",{value:"kg"}),
-        field("currentPrice","Current price per kg (UGX)","number",{min:0,step:"0.01"}),
+        field("currentPrice","Current landed price per kg (UGX)","number",{min:0,step:"0.01"}),
         field("protein","Crude protein (%)","number",{required:false,min:0,step:"0.01"}),
         field("energy","Metabolizable energy (kcal/kg)","number",{required:false,min:0,step:"0.01"}),
         field("fibre","Crude fibre (%)","number",{required:false,min:0,step:"0.01"}),
@@ -480,6 +525,7 @@
         row.hidden=!(matchesSearch&&matchesCategory);
       });
     };
+    $("#formulaSearch")?.addEventListener("input",renderFormulaList);
     $("#formulaIngredientSearch")?.addEventListener("input",renderFormulaIngredientLibrary);
     $("#formulaIngredientCategory")?.addEventListener("change",renderFormulaIngredientLibrary);
     $("#ingredientSearch")?.addEventListener("input",filterIngredients);

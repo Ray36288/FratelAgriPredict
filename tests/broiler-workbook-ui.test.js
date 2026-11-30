@@ -57,14 +57,15 @@ test("weekly formula selectors use saved ingredient-catalogue formulas", () => {
   assert.ok(source.includes("applyFarmFormulaOverrides()"));
   assert.ok(source.includes('target.closest("#bwiManageFormulas")'));
 });
-test("weekly ingredient sheets omit unused ingredient rows", () => {
-  assert.ok(source.includes("const used=new Map()"));
-  assert.ok(source.includes("Number(item.quantityKg)>0||Number(item.totalCost)>0"));
+test("weekly ingredient reports retain every ingredient row, including zero quantities", () => {
+  assert.ok(source.includes("const used=new Map(model.ingredients.map(item=>"));
+  assert.ok(source.includes("result.weeks.forEach(week=>week.ingredientRows.forEach(item=>used.set(item.ingredientId,item)))"));
 });
 
-test("reference formulation hides unused zero-inclusion ingredient rows", () => {
-  assert.ok(source.includes("f.entries.filter(x=>x.inclusionKg>0).map"));
-  assert.ok(source.includes("Excel reference formulation"));
+test("stage formulation retains every ingredient entry, including zero-inclusion rows", () => {
+  assert.ok(source.includes("f.entries.map(x=>"));
+  assert.ok(!source.includes("f.entries.filter(x=>x.inclusionKg>0).map"));
+  assert.ok(source.includes("Starting stage formulation"));
 });
 
 

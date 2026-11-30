@@ -104,6 +104,7 @@
         "production", "finishedMovements", "allocations", "consumption", "priceHistory"
       ];
       arrayKeys.forEach(key => { state[key] = Array.isArray(remote[key]) ? remote[key] : []; });
+      state.ingredients.forEach(ingredient => refreshActiveFormulaCosts(ingredient.id));
       state.batches = Array.isArray(remote.batches) ? remote.batches : [];
       state.ownerId = user.id;
       state.selectedBatch = state.batches.some(batch => batch.id === state.selectedBatch)
@@ -245,19 +246,23 @@
       throw new Error("This ingredient already exists.");
     }
 
+    const currentPrice = Number(data.currentPrice ?? data.price);
+    if (!Number.isFinite(currentPrice) || currentPrice < 0) {
+      throw new Error("Ingredient price must be a valid non-negative amount.");
+    }
     const ingredient = {
       id: uid(),
       name,
       category: assertText(data.category, "Category"),
       unit: data.unit || "kg",
-      currentPrice: number(data.currentPrice ?? data.price),
-      protein: data.protein === "" ? null : number(data.protein),
-      energy: data.energy === "" ? null : number(data.energy),
-      fibre: data.fibre === "" ? null : number(data.fibre),
-      calcium: data.calcium === "" ? null : number(data.calcium),
-      phosphorus: data.phosphorus === "" ? null : number(data.phosphorus),
-      lysine: data.lysine === "" ? null : number(data.lysine),
-      methionine: data.methionine === "" ? null : number(data.methionine),
+      currentPrice,
+      protein: data.protein === "" || data.protein == null ? null : number(data.protein),
+      energy: data.energy === "" || data.energy == null ? null : number(data.energy),
+      fibre: data.fibre === "" || data.fibre == null ? null : number(data.fibre),
+      calcium: data.calcium === "" || data.calcium == null ? null : number(data.calcium),
+      phosphorus: data.phosphorus === "" || data.phosphorus == null ? null : number(data.phosphorus),
+      lysine: data.lysine === "" || data.lysine == null ? null : number(data.lysine),
+      methionine: data.methionine === "" || data.methionine == null ? null : number(data.methionine),
       active: true,
       createdAt: new Date().toISOString()
     };
@@ -277,24 +282,68 @@
 
   function updateIngredient(id, changes) {
     const ingredient = getIngredient(id);
+    if (!ingredient) throw new Error("Ingredient not found.");
+    if (!ingredient.active) throw new Error("Archived ingredients cannot be edited. Restore the ingredient first.");
 
-    if (!ingredient) {
-      throw new Error("Ingredient not found.");
-    }
+    const normalized = {};
+    if (changes.name !== undefined) normalized.name = assertText(changes.name, "Ingredient name");
+    if (changes.category !== undefined) normalized.category = assertText(changes.category, "Category");
+    if (changes.unit !== undefined) normalized.unit = assertText(changes.unit, "Purchase unit");
 
-    if (changes.name) {
+    if (normalized.name) {
       const duplicate = state.ingredients.some(item =>
-        item.id !== id &&
-        item.name.toLowerCase() === changes.name.toLowerCase()
+        item.id !== id && item.name.toLowerCase() === normalized.name.toLowerCase()
       );
-
-      if (duplicate) {
-        throw new Error("An ingredient with this name already exists.");
-      }
+      if (duplicate) throw new Error("An ingredient with this name already exists.");
     }
 
-    Object.assign(ingredient, changes);
+    const numericFields = ["currentPrice", "protein", "energy", "fibre", "calcium", "phosphorus", "lysine", "methionine"];
+    numericFields.forEach(key => {
+      if (changes[key] === undefined) return;
+      if (changes[key] === "" || changes[key] === null) {
+        if (key === "currentPrice") throw new Error("Ingredient price is required.");
+        normalized[key] = null;
+        return;
+      }
+      const value = Number(changes[key]);
+      if (!Number.isFinite(value) || value < 0) throw new Error(key + " must be a valid non-negative number.");
+      normalized[key] = value;
+    });
+
+    const previousPrice = Number(ingredient.currentPrice);
+    Object.assign(ingredient, normalized, { updatedAt: new Date().toISOString() });
+
+    if (normalized.currentPrice !== undefined && normalized.currentPrice !== previousPrice) {
+      state.priceHistory.push({
+        id: uid(), ingredientId: ingredient.id, unitPrice: normalized.currentPrice,
+        date: today(), source: "manual-price-update", createdAt: new Date().toISOString()
+      });
+    }
+
+    if (Object.keys(normalized).length > 0) {
+      refreshActiveFormulaCosts(ingredient.id);
+    }
     return ingredient;
+  }
+
+  function deleteIngredient(id) {
+    const ingredient = getIngredient(id);
+    if (!ingredient) throw new Error("Ingredient not found.");
+
+    const hasDependencies =
+      state.formulas.some(formula => (formula.items || []).some(item => item.ingredientId === id)) ||
+      state.purchases.some(item => item.ingredientId === id) ||
+      state.rawMovements.some(item => item.ingredientId === id) ||
+      state.priceHistory.some(item => item.ingredientId === id);
+
+    if (hasDependencies) {
+      ingredient.active = false;
+      ingredient.archivedAt = new Date().toISOString();
+      return { deleted: false, archived: true, ingredient };
+    }
+
+    state.ingredients = state.ingredients.filter(item => item.id !== id);
+    return { deleted: true, archived: false, ingredient };
   }
 
   function archiveIngredient(id) {
@@ -482,7 +531,16 @@
     }
 
     state.purchases.push(purchase);
+    const previousPrice = Number(ingredient.currentPrice);
     ingredient.currentPrice = purchase.landedUnitCost;
+    if (previousPrice !== ingredient.currentPrice) {
+      state.priceHistory.push({
+        id: uid(), ingredientId: ingredient.id, unitPrice: ingredient.currentPrice,
+        date: purchase.date, source: "landed-purchase-price", purchaseId: purchase.id,
+        createdAt: new Date().toISOString()
+      });
+      refreshActiveFormulaCosts(ingredient.id);
+    }
 
     addRawMovement({
       ingredientId: ingredient.id,
@@ -525,7 +583,7 @@
      6. FEED FORMULATION
      ============================================================ */
 
-  function calculateFormula(items) {
+  function calculateFormula(items, options = {}) {
     if (!Array.isArray(items) || items.length === 0) {
       throw new Error("A formula must contain ingredients.");
     }
@@ -533,15 +591,19 @@
     const resolved = items.map(item => {
       const ingredient = getIngredient(item.ingredientId);
 
-      if (!ingredient || !ingredient.active) {
+      if (!ingredient || (!ingredient.active && options.allowInactive !== true)) {
         throw new Error("A selected ingredient is unavailable.");
       }
 
       const qty = positive(item.quantity, ingredient.name + " quantity");
-      const unitPrice = positive(
-        item.unitPrice,
-        ingredient.name + " unit price"
-      );
+      const priceValue = options.useSuppliedPrices === true ? item.unitPrice : ingredient.currentPrice;
+      if (priceValue === null || priceValue === undefined || priceValue === "") {
+        throw new Error(ingredient.name + " has no registered price. Enter its current landed price before using it in a formula.");
+      }
+      const unitPrice = Number(priceValue);
+      if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+        throw new Error(ingredient.name + " price must be a valid non-negative number.");
+      }
 
       return {
         ingredientId: ingredient.id,
@@ -628,11 +690,19 @@
   function reviseFormula(id, data) {
     const original = state.formulas.find(item => item.id === id);
 
-    if (!original) {
-      throw new Error("Formula not found.");
-    }
+    if (!original) throw new Error("Formula not found.");
+    if (original.status !== "active") throw new Error("Only the active formula can be edited.");
 
-    const calculated = calculateFormula(data.items);
+    const originalIngredientIds = new Set((original.items || []).map(item => item.ingredientId));
+    const requestedIds = new Set((data.items || []).map(item => item.ingredientId));
+    data.items.forEach(item => {
+      const ingredient = getIngredient(item.ingredientId);
+      if (!ingredient) throw new Error("A selected ingredient is unavailable.");
+      if (!ingredient.active && !originalIngredientIds.has(item.ingredientId)) {
+        throw new Error("Archived ingredients cannot be added to a formula. Select an active catalogue ingredient.");
+      }
+    });
+    const calculated = calculateFormula(data.items, { allowInactive: true });
 
     original.status = "superseded";
 
@@ -653,8 +723,57 @@
       createdAt: new Date().toISOString()
     };
 
+    original.revisedToId = revision.id;
     state.formulas.push(revision);
     return revision;
+  }
+
+  function refreshActiveFormulaCosts(ingredientId) {
+    state.formulas.filter(formula =>
+      formula.status === "active" &&
+      (formula.items || []).some(item => item.ingredientId === ingredientId)
+    ).forEach(formula => {
+      const currentItems = formula.items.map(item => {
+        const ingredient = getIngredient(item.ingredientId);
+        return {
+          ingredientId: item.ingredientId,
+          quantity: item.quantity,
+          unitPrice: ingredient && ingredient.currentPrice !== null && ingredient.currentPrice !== undefined && ingredient.currentPrice !== "" ? ingredient.currentPrice : item.unitPrice
+        };
+      });
+      if (currentItems.some(item => !getIngredient(item.ingredientId))) return;
+      const calculated = calculateFormula(currentItems, {
+        useSuppliedPrices: true,
+        allowInactive: true
+      });
+      Object.assign(formula, {
+        items: calculated.items,
+        totalWeight: calculated.totalWeight,
+        totalCost: calculated.totalCost,
+        costPerKg: calculated.costPerKg,
+        nutrients: calculated.nutrients,
+        costUpdatedAt: new Date().toISOString()
+      });
+    });
+  }
+
+  function deleteFormula(id) {
+    const formula = state.formulas.find(item => item.id === id);
+    if (!formula) throw new Error("Formula not found.");
+    if (formula.status !== "active") throw new Error("Only an active formula can be deleted.");
+
+    const hasProduction = state.production.some(item => item.formulaId === id);
+    const hasAllocations = state.allocations.some(item => item.formulaId === id);
+    const hasStockMovements = state.finishedMovements.some(item => item.formulaId === id);
+
+    if (hasProduction || hasAllocations || hasStockMovements) {
+      formula.status = "archived";
+      formula.archivedAt = new Date().toISOString();
+      return { deleted: false, archived: true, formula };
+    }
+
+    state.formulas = state.formulas.filter(item => item.id !== id);
+    return { deleted: true, archived: false, formula };
   }
 
   /* ============================================================
@@ -1034,7 +1153,7 @@
       };
     });
 
-    const result = calculateFormula(simulatedItems);
+    const result = calculateFormula(simulatedItems, { useSuppliedPrices: true, allowInactive: true });
 
     return {
       originalCostPerKg: formula.costPerKg,
@@ -1265,6 +1384,7 @@
     addIngredient: persistAfter(addIngredient),
     updateIngredient: persistAfter(updateIngredient),
     archiveIngredient: persistAfter(archiveIngredient),
+    deleteIngredient: persistAfter(deleteIngredient),
     getIngredient,
     addSupplier: persistAfter(addSupplier),
     getSupplier,
@@ -1277,6 +1397,7 @@
     calculateFormula,
     createFormula: persistAfter(createFormula),
     reviseFormula: persistAfter(reviseFormula),
+    deleteFormula: persistAfter(deleteFormula),
     produceFeed: persistAfter(produceFeed),
     addBatch: persistAfter(addBatch),
     getBatch,
