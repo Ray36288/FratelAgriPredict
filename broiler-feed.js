@@ -104,6 +104,7 @@
         "production", "finishedMovements", "allocations", "consumption", "priceHistory"
       ];
       arrayKeys.forEach(key => { state[key] = Array.isArray(remote[key]) ? remote[key] : []; });
+      state.ingredients.forEach(ingredient => refreshActiveFormulaCosts(ingredient.id));
       state.batches = Array.isArray(remote.batches) ? remote.batches : [];
       state.ownerId = user.id;
       state.selectedBatch = state.batches.some(batch => batch.id === state.selectedBatch)
@@ -727,6 +728,7 @@
           unitPrice: ingredient ? ingredient.currentPrice : item.unitPrice
         };
       });
+      if (currentItems.some(item => !getIngredient(item.ingredientId))) return;
       const calculated = calculateFormula(currentItems, {
         useSuppliedPrices: true,
         allowInactive: true
