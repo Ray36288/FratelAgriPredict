@@ -320,7 +320,7 @@
       });
     }
 
-    if (Object.keys(normalized).some(key => key !== "name" && key !== "category" && key !== "unit")) {
+    if (Object.keys(normalized).length > 0) {
       refreshActiveFormulaCosts(ingredient.id);
     }
     return ingredient;
