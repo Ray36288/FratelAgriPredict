@@ -15,7 +15,7 @@
   <script src="supabase-config.js" defer></script>
   <script src="cloud-data.js" defer></script>
   <script src="broiler-feed.js" defer></script>
-  <script src="broiler-feed-ui.js?v=20261129-8" defer></script>
+  <script src="broiler-feed-ui.js?v=20261130-1" defer></script>
   <script src="broiler-dashboard.js?v=20261129-2" defer></script>
   <script src="agri-forecast-intelligence.js" defer></script>
   <script src="broiler-workbook-engine.js?v=20261129-3" defer></script>
@@ -1756,6 +1756,10 @@
 
             <div class="dashboard-card">
                 <h3>Feed Formulas</h3>
+                <div class="form-group">
+                    <label for="formulaSearch">Search saved formulas</label>
+                    <input type="search" id="formulaSearch" placeholder="Search by formula name, stage or ingredient">
+                </div>
                 <div id="feedFormulaList">
                     <p class="empty-state">No feed formulas created yet.</p>
                 </div>
@@ -1796,8 +1800,8 @@
         <div class="dashboard-card formula-library-panel">
             <div class="section-header">
                 <div>
-                    <h3>Ingredient Library</h3>
-                    <p>Search the catalogue and common poultry-feed ingredients, then add a selected ingredient to the formula below.</p>
+                    <h3>Available Ingredients</h3>
+                    <p>Search ingredients already registered in your AgriPredict ingredient catalogue. Only registered ingredients can be added to a formula.</p>
                 </div>
                 <button type="button" class="btn btn-primary" id="addNewFormulaIngredientBtn">+ New Ingredient</button>
             </div>
