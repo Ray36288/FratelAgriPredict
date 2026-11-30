@@ -597,6 +597,9 @@
 
       const qty = positive(item.quantity, ingredient.name + " quantity");
       const priceValue = options.useSuppliedPrices === true ? item.unitPrice : ingredient.currentPrice;
+      if (priceValue === null || priceValue === undefined || priceValue === "") {
+        throw new Error(ingredient.name + " has no registered price. Enter its current landed price before using it in a formula.");
+      }
       const unitPrice = Number(priceValue);
       if (!Number.isFinite(unitPrice) || unitPrice < 0) {
         throw new Error(ingredient.name + " price must be a valid non-negative number.");
@@ -725,7 +728,7 @@
         return {
           ingredientId: item.ingredientId,
           quantity: item.quantity,
-          unitPrice: ingredient ? ingredient.currentPrice : item.unitPrice
+          unitPrice: ingredient && ingredient.currentPrice !== null && ingredient.currentPrice !== undefined && ingredient.currentPrice !== "" ? ingredient.currentPrice : item.unitPrice
         };
       });
       if (currentItems.some(item => !getIngredient(item.ingredientId))) return;
