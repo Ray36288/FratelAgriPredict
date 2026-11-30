@@ -693,7 +693,16 @@
     if (!original) throw new Error("Formula not found.");
     if (original.status !== "active") throw new Error("Only the active formula can be edited.");
 
-    const calculated = calculateFormula(data.items);
+    const originalIngredientIds = new Set((original.items || []).map(item => item.ingredientId));
+    const requestedIds = new Set((data.items || []).map(item => item.ingredientId));
+    data.items.forEach(item => {
+      const ingredient = getIngredient(item.ingredientId);
+      if (!ingredient) throw new Error("A selected ingredient is unavailable.");
+      if (!ingredient.active && !originalIngredientIds.has(item.ingredientId)) {
+        throw new Error("Archived ingredients cannot be added to a formula. Select an active catalogue ingredient.");
+      }
+    });
+    const calculated = calculateFormula(data.items, { allowInactive: true });
 
     original.status = "superseded";
 
