@@ -353,7 +353,49 @@
         if($("#formulaNotes"))$("#formulaNotes").value=formula.notes||"";
         renderDraftFormula();notify(`Editing ${formula.name}. Save Formula to create a new version.`);return;
       }
-      const archive=e.target.closest("[data-feed-delete=\"ingredient\"]"); if(archive){try{await APP.archiveIngredient(archive.dataset.id);refresh();notify("Ingredient archived in Supabase.");}catch(err){notify(err.message||"Could not archive ingredient online.");}return;}
+      const editIngredient=e.target.closest('[data-feed-edit="ingredient"]');
+      if(editIngredient){
+        const ingredient=APP.getIngredient(editIngredient.dataset.id);
+        if(!ingredient)return;
+        openForm("Edit ingredient",[
+          field("name","Ingredient name","text",{value:ingredient.name}),
+          field("category","Category","select",{value:ingredient.category,options:["energy","protein","minerals","vitamins","amino_acids","additives"].map(x=>({value:x,label:x.replace("_"," ")}))}),
+          field("unit","Purchase unit","text",{value:ingredient.unit||"kg"}),
+          field("currentPrice","Current landed price per kg (UGX)","number",{min:0,step:"0.01",value:ingredient.currentPrice}),
+          field("protein","Crude protein (%)","number",{required:false,min:0,step:"0.01",value:ingredient.protein??""}),
+          field("energy","Metabolizable energy (kcal/kg)","number",{required:false,min:0,step:"0.01",value:ingredient.energy??""}),
+          field("fibre","Crude fibre (%)","number",{required:false,min:0,step:"0.01",value:ingredient.fibre??""}),
+          field("calcium","Calcium (%)","number",{required:false,min:0,step:"0.01",value:ingredient.calcium??""}),
+          field("phosphorus","Phosphorus (%)","number",{required:false,min:0,step:"0.01",value:ingredient.phosphorus??""}),
+          field("lysine","Lysine (%)","number",{required:false,min:0,step:"0.01",value:ingredient.lysine??""}),
+          field("methionine","Methionine (%)","number",{required:false,min:0,step:"0.01",value:ingredient.methionine??""})
+        ],v=>APP.updateIngredient(ingredient.id,v));
+        return;
+      }
+      const deleteFormula=e.target.closest("[data-formula-delete]");
+      if(deleteFormula){
+        const formula=state.formulas.find(x=>x.id===deleteFormula.dataset.formulaDelete && x.status==="active");
+        if(!formula)return;
+        if(!window.confirm(`Delete the formula "${formula.name}"? Historical feed-production and allocation records will be retained.`))return;
+        try{
+          const result=await APP.deleteFormula(formula.id);
+          refresh();
+          notify(result.archived?"Formula archived to preserve linked production and allocation history.":"Formula deleted.");
+        }catch(err){notify(err.message||"Could not delete formula.");}
+        return;
+      }
+      const archive=e.target.closest('[data-feed-delete="ingredient"]');
+      if(archive){
+        const ingredient=APP.getIngredient(archive.dataset.id);
+        if(!ingredient)return;
+        if(!window.confirm(`Delete or archive "${ingredient.name}"? Existing formula, purchase and stock records will be retained.`))return;
+        try{
+          const result=await APP.deleteIngredient(ingredient.id);
+          refresh();
+          notify(result.archived?"Ingredient archived because existing records depend on it.":"Ingredient deleted.");
+        }catch(err){notify(err.message||"Could not delete ingredient.");}
+        return;
+      }
       const button=e.target.closest("#addIngredientBtn,#addFeedSupplierBtn,#addFeedPurchaseBtn,#addStockAdjustmentBtn,#createFeedFormulaBtn,#addFormulaIngredientBtn,#addNewFormulaIngredientBtn,#saveFormulaDraftBtn,#saveFeedFormulaBtn,#addProductionRecordBtn,#allocateFeedBtn,#recordDailyFeedBtn,#recordFeedProductionBtn,#feedReportsBtn"); if(!button)return;
       if(button.id==="feedReportsBtn"){switchTab("reports");return;}
       if(button.id==="createFeedFormulaBtn"){clearFormulaEditor();notify("New formula draft started.");return;}
@@ -483,6 +525,7 @@
         row.hidden=!(matchesSearch&&matchesCategory);
       });
     };
+    $("#formulaSearch")?.addEventListener("input",renderFormulaList);
     $("#formulaIngredientSearch")?.addEventListener("input",renderFormulaIngredientLibrary);
     $("#formulaIngredientCategory")?.addEventListener("change",renderFormulaIngredientLibrary);
     $("#ingredientSearch")?.addEventListener("input",filterIngredients);
