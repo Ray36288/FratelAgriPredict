@@ -714,6 +714,7 @@
       createdAt: new Date().toISOString()
     };
 
+    original.revisedToId = revision.id;
     state.formulas.push(revision);
     return revision;
   }
