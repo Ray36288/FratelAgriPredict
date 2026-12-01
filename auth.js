@@ -503,6 +503,26 @@ function setupRegistration() {
         );
 
         try {
+            const { data: usernameAvailable, error: usernameAvailabilityError } =
+                await authClient.rpc("is_username_available", {
+                    candidate_username: username
+                });
+
+            if (usernameAvailabilityError) {
+                console.error("Username availability check failed:", usernameAvailabilityError);
+                throw new Error(
+                    "We could not verify that username. Please try again."
+                );
+            }
+
+            if (usernameAvailable !== true) {
+                showMessage(
+                    "That username is already in use. Please choose another username.",
+                    "error"
+                );
+                return;
+            }
+
             const redirectUrl =
                 `${window.location.origin}${window.location.pathname}`;
 
@@ -746,6 +766,14 @@ function getFriendlyError(error) {
 
     if (message.includes("user already registered")) {
         return "An account with this email address already exists.";
+    }
+
+    if (message.includes("database error saving new user")) {
+        return "Registration was rejected by the database. The username may have been claimed by another signup attempt. Choose a different username and try again.";
+    }
+
+    if (message.includes("could not verify that username")) {
+        return "We could not check whether that username is available. Please try again.";
     }
 
     if (message.includes("password should be at least")) {
