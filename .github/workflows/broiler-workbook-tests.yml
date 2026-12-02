@@ -19,6 +19,6 @@ jobs:
         with:
           node-version: 20
       - name: Check JavaScript syntax
-        run: node --check broiler-workbook-engine.js && node --check broiler-workbook-intelligence.js && node --check broiler-feed-ui.js && node --check broiler-dashboard.js && node --check cloud-data.js && node --check piggery-engine.js && node --check piggery-dashboard.js
+        run: node --check app.js && node --check admin-dashboard.js && node --check broiler-workbook-engine.js && node --check broiler-workbook-intelligence.js && node --check broiler-feed-ui.js && node --check broiler-dashboard.js && node --check cloud-data.js && node --check piggery-engine.js && node --check piggery-dashboard.js
       - name: Verify Excel parity and calculation generalisation
         run: node --test tests/*.test.js
