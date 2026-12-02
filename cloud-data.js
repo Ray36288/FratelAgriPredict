@@ -800,10 +800,12 @@
       category: row.price_category, notes: row.notes || ""
     }));
 
+    const ingredientById = new Map(ingredients.map(item => [item.id, item]));
+    const formulaById = new Map(formulaRows.map(formula => [formula.id, formula]));
     const itemsByVersion = new Map();
     itemRows.forEach(row => {
       if (!itemsByVersion.has(row.formula_version_id)) itemsByVersion.set(row.formula_version_id, []);
-      const ingredient = ingredients.find(item => item.id === row.ingredient_id);
+      const ingredient = ingredientById.get(row.ingredient_id);
       itemsByVersion.get(row.formula_version_id).push({
         ingredientId: row.ingredient_id, name: ingredient?.name || "Ingredient",
         quantity: Number(row.quantity), unitPrice: Number(row.unit_price),
@@ -813,8 +815,8 @@
     });
     const formulas = versionRows.map(row => ({
       id: row.id,
-      name: formulaRows.find(formula => formula.id === row.formula_id)?.name || "Feed formula",
-      stage: formulaRows.find(formula => formula.id === row.formula_id)?.stage || "custom",
+      name: formulaById.get(row.formula_id)?.name || "Feed formula",
+      stage: formulaById.get(row.formula_id)?.stage || "custom",
       version: Number(row.version_number), status: row.status,
       items: itemsByVersion.get(row.id) || [],
       totalWeight: Number(row.total_weight), totalCost: Number(row.total_cost),
@@ -824,9 +826,10 @@
       createdAt: row.created_at
     }));
 
+    const formulaVersionById = new Map(formulas.map(formula => [formula.id, formula]));
     const production = productionRows.map(row => ({
       id: row.id, formulaId: row.formula_version_id,
-      formulaVersion: Number(formulas.find(f => f.id === row.formula_version_id)?.version || 1),
+      formulaVersion: Number(formulaVersionById.get(row.formula_version_id)?.version || 1),
       quantity: Number(row.quantity), productionCost: Number(row.production_cost),
       costPerKg: Number(row.cost_per_kg), date: row.produced_on,
       batchNumber: row.batch_number || "", notes: row.notes || "", createdAt: row.created_at
