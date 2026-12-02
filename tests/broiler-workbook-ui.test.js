@@ -4,6 +4,8 @@ import { readFile } from "node:fs/promises";
 
 const source = await readFile(new URL("../broiler-workbook-intelligence.js", import.meta.url), "utf8");
 const engine = await readFile(new URL("../broiler-workbook-engine.js", import.meta.url), "utf8");
+const feedEngine = await readFile(new URL("../broiler-feed.js", import.meta.url), "utf8");
+const feedUI = await readFile(new URL("../broiler-feed-ui.js", import.meta.url), "utf8");
 
 test("only relevant broiler planner dropdowns remain", () => {
   for (const id of ["bwiFlockSource", "bwiStage", "bwiModalFeedSource"]) {
@@ -97,4 +99,16 @@ test("Daily Planner states its workbook coverage and keeps the pullet stage unas
   assert.ok(source.includes("first 49 days"));
   assert.ok(source.includes("Later days need actual farm records"));
   assert.ok(!source.includes("bwiWeek7Stage"));
+});
+
+test("daily feed log calculates feed cost and grams per live bird from saved allocations", () => {
+  assert.ok(feedEngine.includes("const costPerKg = Number(formula.costPerKg)"));
+  assert.ok(feedUI.includes("money(n(x.quantity)*n(allocation?.costPerKg))"));
+  assert.ok(feedUI.includes("n(x.quantity)/birds*1000"));
+  assert.ok(feedUI.includes('field("quantity","Feed actually eaten (kg)"'));
+});
+test("consumption entry only offers positive remaining allocations for the selected batch", () => {
+  assert.ok(feedUI.includes("state.allocations.filter(item => item.batchId === batchSelect.value)"));
+  assert.ok(feedUI.includes(".filter(row => row.remaining > 0)"));
+  assert.ok(feedUI.includes("hasAvailableFeed"));
 });
