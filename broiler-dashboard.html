@@ -1441,7 +1441,6 @@
         <button type="button" data-feed-tab="allocation">Batch Allocation</button>
         <button type="button" data-feed-tab="consumption">Consumption</button>
         <button type="button" data-feed-tab="costing">Cost Analysis</button>
-        <button type="button" data-feed-tab="forecast">Forecasting</button>
         <button type="button" data-feed-tab="reports">Reports</button>
     </nav>
 
@@ -2123,109 +2122,7 @@
     </div>
 
     <!-- 11. FORECASTING -->
-    <div class="feed-tab-content" id="feedTab-forecast">
-
-        <div class="section-header">
-            <div>
-                <h2>Feed Requirements Forecast</h2>
-                <p>Estimate future feed requirements, costs and potential shortages.</p>
-            </div>
-        </div>
-
-        <div class="dashboard-card">
-            <h3>Forecast Settings</h3>
-
-            <div class="form-grid">
-                <div class="form-group">
-                    <label for="forecastBatch">Batch</label>
-                    <select id="forecastBatch">
-                        <option value="">Select batch</option>
-                    </select>
-                </div>
-
-                <div class="form-group">
-                    <label for="forecastPeriod">Forecast Period</label>
-                    <select id="forecastPeriod">
-                        <option value="7">7 days</option>
-                        <option value="14">14 days</option>
-                        <option value="21">21 days</option>
-                        <option value="28">28 days</option>
-                    </select>
-                </div>
-
-                <div class="form-group">
-                    <label for="forecastBirds">Expected Live Birds</label>
-                    <input type="number" id="forecastBirds" min="0">
-                </div>
-
-                <div class="form-group">
-                    <label for="forecastDailyConsumption">Estimated Daily Feed/Bird (kg)</label>
-                    <input type="number" id="forecastDailyConsumption" min="0" step="0.001">
-                </div>
-
-                <div class="form-group">
-                    <label for="forecastFeedPrice">Estimated Feed Cost/kg (UGX)</label>
-                    <input type="number" id="forecastFeedPrice" min="0">
-                </div>
-            </div>
-
-            <button type="button" class="btn btn-primary" id="calculateFeedForecastBtn">
-                Calculate Forecast
-            </button>
-        </div>
-
-        <div class="metrics-grid">
-            <div class="metric-card">
-                <span class="metric-label">Expected Feed Requirement</span>
-                <h2 id="forecastFeedRequirement">0 kg</h2>
-            </div>
-            <div class="metric-card">
-                <span class="metric-label">Projected Feed Cost</span>
-                <h2 id="forecastFeedCost">UGX 0</h2>
-            </div>
-            <div class="metric-card">
-                <span class="metric-label">Expected Shortage</span>
-                <h2 id="forecastFeedShortage">0 kg</h2>
-            </div>
-        </div>
-
-        <div class="dashboard-card">
-            <h3>Scenario Analysis</h3>
-            <p>Compare possible changes against the current forecast.</p>
-
-            <div class="form-grid">
-                <div class="form-group">
-                    <label for="scenarioFeedPrice">Feed Price Change (%)</label>
-                    <input type="number" id="scenarioFeedPrice" value="0" step="1">
-                </div>
-
-                <div class="form-group">
-                    <label for="scenarioMortality">Additional Mortality (%)</label>
-                    <input type="number" id="scenarioMortality" value="0" min="0" step="0.1">
-                </div>
-
-                <div class="form-group">
-                    <label for="scenarioSalePrice">Sale Price Change (%)</label>
-                    <input type="number" id="scenarioSalePrice" value="0" step="1">
-                </div>
-            </div>
-
-            <button type="button" class="btn btn-secondary" id="runFeedScenarioBtn">
-                Compare Scenario
-            </button>
-
-            <div id="feedScenarioResults">
-                <p class="empty-state">Scenario comparisons will appear here.</p>
-            </div>
-        </div>
-
-        <p class="form-help">
-            Forecasts are estimates based on recorded farm performance and the assumptions
-            entered. They are not guaranteed production outcomes.
-        </p>
-    </div>
-
-    <!-- 12. REPORTS -->
+    <!-- 11. REPORTS -->
     <div class="feed-tab-content" id="feedTab-reports">
 
         <div class="section-header">
@@ -2384,28 +2281,6 @@
             </div>
           </article>
 
-          <article class="content-panel price-simulation-panel">
-            <div class="panel-heading">
-              <div>
-                <h2>Price trend simulation</h2>
-                <p>Explore possible price movements using your latest recorded prices.</p>
-              </div>
-              <span class="page-status">Planning tool</span>
-            </div>
-            <div class="simulation-controls">
-              <div class="form-field"><label for="priceSimulationScope">Apply to</label><select id="priceSimulationScope"><option value="active">Active batch</option><option value="farm">Whole farm (all batches)</option></select></div>
-              <div class="form-field"><label for="priceSimulationHorizon">Forecast period</label><select id="priceSimulationHorizon"><option value="14">2 weeks</option><option value="30">1 month</option><option value="60" selected>2 months</option><option value="90">3 months</option><option value="180">6 months</option><option value="365">1 year</option></select></div>
-            </div>
-            <div class="price-slider-wrap">
-              <div class="slider-heading"><label for="priceSimulationChange">Simulated feed price movement</label><strong id="priceChangeValue">0%</strong></div>
-              <input type="range" id="priceSimulationChange" min="-50" max="100" step="1" value="0">
-              <div class="slider-limits"><span>−50% lower</span><span>Current price</span><span>+100% higher</span></div>
-            </div>
-            <div id="priceSimulationOutput" class="price-simulation-output" aria-live="polite">
-              <p class="empty-message">Move the slider to see the estimated financial impact.</p>
-            </div>
-            <p class="form-help">Simulated prices are planning estimates only. They do not alter your recorded price history or farm transactions.</p>
-          </article>
 
         </section>
 
