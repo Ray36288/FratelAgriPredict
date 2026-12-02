@@ -1,6 +1,6 @@
 /* ============================================================
    AGRIPREDICT — BROILER FEED MANAGEMENT UI
-   Connects the existing 12-tab HTML to broiler-feed.js.
+   Connects the feed management screens to broiler-feed.js.
    All feed transactions are persisted by the feed engine.
 ============================================================ */
 (() => {
@@ -68,28 +68,47 @@
     if (node) { node.textContent = message; node.hidden = false; clearTimeout(notify.timer); notify.timer=setTimeout(()=>node.hidden=true,3200); }
     else alert(message);
   }
+  function liveBirdsOnDate(batchId, dateValue) {
+    const batch = (window.FratelAgriPredictDashboard?.getBatches?.() || [])
+      .find(item => String(item.id) === String(batchId));
+    if (!batch) return APP.birdsAliveOnDate(batchId, dateValue);
+
+    let birds = Math.max(0, n(batch.initialBirds));
+    const events = (batch.records || [])
+      .filter(record => String(record.date || "") <= String(dateValue))
+      .sort((a,b) => String(a.date || "").localeCompare(String(b.date || "")));
+    events.forEach(record => {
+      const type = String(record.type || "").toLowerCase();
+      const quantity = Math.max(0, n(record.quantity));
+      if (type === "addition") birds += quantity;
+      if (type === "mortality" || type === "death" || type === "sale") birds -= quantity;
+    });
+    return Math.max(0, birds);
+  }
+
   function currentBatch() {
     const batches = window.FratelAgriPredictDashboard?.getBatches?.() || [];
     const mapped = batches.map(b => {
       const records=Array.isArray(b.records)?b.records:[];
-      const mortality=records.filter(r=>r.type==="mortality").reduce((sum,r)=>sum+n(r.quantity),0);
-      const sold=records.filter(r=>r.type==="sale").reduce((sum,r)=>sum+n(r.quantity),0);
+      const additions=records.filter(r=>r.type==="addition").reduce((sum,r)=>sum+n(r.quantity),0);
+      const reductions=records.filter(r=>["mortality","death","sale"].includes(String(r.type||"").toLowerCase())).reduce((sum,r)=>sum+n(r.quantity),0);
       return {
         id:b.id,name:b.name,placementDate:b.placementDate,initialBirds:n(b.initialBirds),
-        currentBirds:Math.max(0,n(b.initialBirds)-mortality-sold),
-        targetAgeDays:n(b.targetAgeDays)||28,targetWeight:n(b.targetWeight),targetFeedPerBird:3,active:true
+        currentBirds:Math.max(0,n(b.initialBirds)+additions-reductions),
+        targetAgeDays:n(b.targetAgeDays)||28,targetWeight:n(b.targetWeight),targetFeedPerBird:n(b.targetFeedPerBird),active:true
       };
     });
-    const selectedId = mapped[0]?.id || "";
+    const requestedId = $("#batchSelect")?.value || "";
+    const selectedId = mapped.some(batch => batch.id === requestedId) ? requestedId : (mapped[0]?.id || "");
     APP.setBatches(mapped, selectedId);
-    return mapped[0] || null;
+    return mapped.find(batch => batch.id === selectedId) || mapped[0] || null;
   }
 
   function ensureDialog() {
     if (dialog) return dialog;
     dialog = document.createElement("dialog");
     dialog.className = "feed-entry-dialog";
-    dialog.innerHTML = `<form class="feed-entry-card" id="feedEntryForm" novalidate><header><div><span class="eyebrow">FEED MANAGEMENT</span><h2 id="feedEntryTitle">New record</h2></div><button type="button" class="icon-button" data-dialog-close aria-label="Close">×</button></header><div id="feedEntryFields" class="feed-entry-fields"></div><p id="feedEntryError" class="form-error" role="alert"></p><footer><button type="button" class="btn btn-outline" data-dialog-close>Cancel</button><button type="submit" class="btn btn-primary">Save record</button></footer></form>`;
+    dialog.innerHTML = `<form class="feed-entry-card" id="feedEntryForm" novalidate><header><div><span class="eyebrow">FEED MANAGEMENT</span><h2 id="feedEntryTitle">New record</h2></div><button type="button" class="icon-button" data-dialog-close aria-label="Close">×</button></header><div id="feedEntryFields" class="feed-entry-fields"></div><p id="feedEntryHelp" class="form-help" hidden></p><p id="feedEntryError" class="form-error" role="alert"></p><footer><button type="button" class="btn btn-outline" data-dialog-close>Cancel</button><button type="submit" class="btn btn-primary">Save record</button></footer></form>`;
     document.body.append(dialog);
     dialog.addEventListener("click", e => { if (e.target === dialog || e.target.closest("[data-dialog-close]")) dialog.close(); });
     return dialog;
@@ -107,19 +126,49 @@
     $("#feedEntryTitle",d).textContent=title;
     $("#feedEntryFields",d).innerHTML=fields.join("");
     $("#feedEntryError",d).textContent="";
+    const help=$("#feedEntryHelp",d);
+    if(help){const guidance=title==="Record feed consumption"?"Enter feed actually eaten: feed given to the birds minus leftovers and recorded waste. This is the amount used to calculate grams per bird.":title==="Allocate feed to batch"?"Cost per kilogram is taken automatically from the saved feed formula and its current ingredient prices.":"";help.textContent=guidance;help.hidden=!guidance;}
     form.onsubmit=async e=>{
       e.preventDefault();
       const submit=form.querySelector('button[type="submit"]');
       if(submit)submit.disabled=true;
       try {
         const values=Object.fromEntries(new FormData(form).entries());
-        await onSave(values);
-        d.close(); refresh(); notify("Feed record saved to Supabase.");
+        const savedResult=await onSave(values);
+        d.close(); refresh(); notify(savedResult?.message || "Feed record saved to Supabase.");
       } catch(err) {
         $("#feedEntryError",d).textContent=err.message || "Could not save record online.";
       } finally { if(submit)submit.disabled=false; }
     };
     d.showModal();
+    if (title === "Record feed consumption") {
+      const batchSelect = form.querySelector('[name="batchId"]');
+      const allocationSelect = form.querySelector('[name="allocationId"]');
+      const syncAllocations = () => {
+        if (!batchSelect || !allocationSelect) return;
+        const available = state.allocations.filter(item => item.batchId === batchSelect.value)
+          .map(item => ({
+            item,
+            remaining: Math.max(0,n(item.quantity)-state.consumption
+              .filter(row => row.type === "feed" && row.allocationId === item.id)
+              .reduce((total,row) => total + n(row.quantity),0))
+          }))
+          .filter(row => row.remaining > 0);
+        allocationSelect.innerHTML = '<option value="" selected disabled>Select allocated feed</option>' +
+          available.map(({item,remaining}) => {
+            const formula = state.formulas.find(row => row.id === item.formulaId);
+            return '<option value="' + esc(item.id) + '">' +
+              esc(formula?.name || "Feed") + ' · ' + fmt(remaining) + ' kg remaining</option>';
+          }).join("");
+        const hasAllocations = state.allocations.some(item => item.batchId === batchSelect.value);
+        $("#feedEntryError",d).textContent = available.length
+          ? "" : hasAllocations
+            ? "All feed allocated to this batch has been used. Allocate more finished feed to continue."
+            : "No feed is allocated to this batch yet. Allocate finished feed before recording consumption.";
+      };
+      batchSelect?.addEventListener("change", syncAllocations);
+      syncAllocations();
+    }
   }
   const ingredientOptions=()=>state.ingredients.filter(x=>x.active).map(x=>({value:x.id,label:x.name}));
   const supplierOptions=()=>state.suppliers.filter(x=>x.active).map(x=>({value:x.id,label:x.name}));
@@ -220,9 +269,9 @@
     renderTable("#batchFeedBalanceTableBody",Array(6).fill(""),state.batches.map(b=>{const x=APP.batchFeedSummary(b.id);return [esc(b.name),`${fmt(x.allocated)} kg`,`${fmt(x.consumed)} kg`,`${fmt(x.remainingAllocated)} kg`,money(x.feedCost),money(x.liveBirds>0?x.feedCost/x.liveBirds:0)];}),"No batch balances available.");
     renderTable("#dailyFeedConsumptionTableBody",Array(10).fill(""),state.consumption.filter(x=>x.type==="feed").map(x=>{
       const allocation=state.allocations.find(a=>a.id===x.allocationId);
-      const prior=state.consumption.filter(c=>c.type==="feed"&&c.allocationId===x.allocationId&&String(c.date)<String(x.date)).reduce((sum,c)=>sum+n(c.quantity),0);
-      const opening=Math.max(0,n(allocation?.quantity)-prior),closing=Math.max(0,opening-n(x.quantity)),birds=APP.liveBirds(x.batchId);
-      return [date(x.date),esc(APP.getBatch(x.batchId)?.name||"—"),`${APP.batchAge(APP.getBatch(x.batchId),x.date)} days`,esc(state.formulas.find(f=>f.id===allocation?.formulaId)?.name||"—"),`${fmt(opening)} kg`,`${fmt(x.quantity)} kg`,`${fmt(closing)} kg`,fmt(birds),`${fmt(birds>0?n(x.quantity)/birds:0)} kg`,"—"];
+      const prior=state.consumption.filter(c=>c.type==="feed"&&c.allocationId===x.allocationId&&(String(c.date)<String(x.date)||(String(c.date)===String(x.date)&&String(c.createdAt)<String(x.createdAt)))).reduce((sum,c)=>sum+n(c.quantity),0);
+      const opening=Math.max(0,n(allocation?.quantity)-prior),closing=Math.max(0,opening-n(x.quantity)),birds=liveBirdsOnDate(x.batchId,x.date);
+      return [date(x.date),esc(APP.getBatch(x.batchId)?.name||"—"),`${APP.batchAge(APP.getBatch(x.batchId),x.date)} days`,esc(state.formulas.find(f=>f.id===allocation?.formulaId)?.name||"—"),`${fmt(opening)} kg`,`${fmt(x.quantity)} kg`,money(n(x.quantity)*n(allocation?.costPerKg)),`${fmt(closing)} kg`,fmt(birds),`${fmt(birds>0?n(x.quantity)/birds*1000:0)} g`];
     }),"No feed consumption recorded.");
     set("#feedTotalExpenditure",money(state.purchases.reduce((s,x)=>s+n(x.totalCost),0)));
     set("#feedCostBirdAnalysis",money(activeSummary&&activeSummary.liveBirds>0?activeSummary.feedCost/activeSummary.liveBirds:0));
@@ -237,8 +286,8 @@
     set("#feedAverageFCR",fcr==null?"Add feed and weight records":`${fmt(fcr)} : 1`);
     set("#feedCostPerKgLiveWeight",weightGain>0?money(mainFeedCost/weightGain):"—");
     const select=(id,opts)=>{const el=$(id);if(el){const old=el.value;el.innerHTML='<option value="">Select</option>'+opts.map(o=>`<option value="${esc(o.value)}">${esc(o.label)}</option>`).join("");if(opts.some(o=>o.value===old))el.value=old;}};
-    select("#forecastBatch",batchOptions()); select("#feedConsumptionBatchFilter",batchOptions()); select("#sensitivityIngredient",ingredients.map(x=>({value:x.id,label:x.name})));
-    select("#forecastBatch",batchOptions());
+    select("#feedConsumptionBatchFilter",batchOptions()); select("#sensitivityIngredient",ingredients.map(x=>({value:x.id,label:x.name})));
+   
   }
 
   async function syncFeedConsumptionToBroiler(record) {
@@ -256,9 +305,14 @@
       notes:"Recorded through Feed Management"
     });
     if (!window.FratelCloud) throw new Error("Supabase broiler storage is unavailable.");
-    const saved = await window.FratelCloud.saveLivestockBatch(batch, "broiler");
-    batch.cloudId = saved.cloudId;
-    window.dispatchEvent(new CustomEvent("agripredict:broiler-data-updated"));
+    try {
+      const saved = await window.FratelCloud.saveLivestockBatch(batch, "broiler");
+      batch.cloudId = saved.cloudId;
+      document.dispatchEvent(new CustomEvent("agripredict:broiler-data-updated"));
+    } catch(error) {
+      batch.records = batch.records.filter(item => item.id !== record.id);
+      throw error;
+    }
   }
 
   function switchTab(name) {
@@ -396,17 +450,13 @@
         }catch(err){notify(err.message||"Could not delete ingredient.");}
         return;
       }
-      const button=e.target.closest("#addIngredientBtn,#addFeedSupplierBtn,#addFeedPurchaseBtn,#addStockAdjustmentBtn,#createFeedFormulaBtn,#addFormulaIngredientBtn,#addNewFormulaIngredientBtn,#saveFormulaDraftBtn,#saveFeedFormulaBtn,#addProductionRecordBtn,#allocateFeedBtn,#recordDailyFeedBtn,#recordFeedProductionBtn,#feedReportsBtn"); if(!button)return;
+      const button=e.target.closest("#addIngredientBtn,#addFeedSupplierBtn,#addFeedPurchaseBtn,#addStockAdjustmentBtn,#createFeedFormulaBtn,#addFormulaIngredientBtn,#addNewFormulaIngredientBtn,#saveFeedFormulaBtn,#addProductionRecordBtn,#allocateFeedBtn,#recordDailyFeedBtn,#recordFeedProductionBtn,#feedReportsBtn"); if(!button)return;
       if(button.id==="feedReportsBtn"){switchTab("reports");return;}
       if(button.id==="createFeedFormulaBtn"){clearFormulaEditor();notify("New formula draft started.");return;}
       if(button.id==="addFormulaIngredientBtn"){
         $("#formulaIngredientSearch")?.focus();
         $("#formulaIngredientLibrary")?.scrollIntoView({behavior:"smooth",block:"center"});
         return;
-      }
-      if(button.id==="saveFormulaDraftBtn"){
-        const draft={name:$("#formulaName")?.value||"",stage:$("#formulaStage")?.value||"",targetWeight:$("#formulaTargetWeight")?.value||"",notes:$("#formulaNotes")?.value||"",items:draftFormulaItems,editingFormulaId,savedAt:new Date().toISOString()};
-        draftFormulaItems=Array.isArray(draft.items)?draft.items:[];editingFormulaId=draft.editingFormulaId||null;notify("Draft remains temporary in this page. Save the formula to store it in Supabase.");return;
       }
       if(button.id==="saveFeedFormulaBtn"){
         const name=$("#formulaName")?.value?.trim()||"",stage=$("#formulaStage")?.value||"custom";
@@ -431,68 +481,32 @@
         field("methionine","Methionine (%)","number",{required:false,min:0,step:"0.01"})
       ],v=>APP.addIngredient(v));
       if(button.id==="addFeedSupplierBtn") openForm("Add supplier",[field("name","Supplier name"),field("contact","Contact person","text",{required:false}),field("telephone","Telephone","tel",{required:false}),field("address","Location","text",{required:false}),field("notes","Payment terms / notes","text",{required:false})],v=>APP.addSupplier(v));
-      if(button.id==="addFeedPurchaseBtn") openForm("Record ingredient purchase",[field("supplierId","Supplier","select",{options:supplierOptions()}),field("ingredientId","Ingredient","select",{options:ingredientOptions()}),field("invoiceNumber","Invoice / reference","text",{required:false}),field("quantity","Quantity (kg)","number",{min:0.01,step:"0.01"}),field("unitPrice","Price per kg (UGX)","number",{min:0.01,step:"0.01"}),field("transportCost","Transport cost (UGX)","number",{required:false,min:0,step:"0.01",value:0}),field("otherCost","Other cost (UGX)","number",{required:false,min:0,step:"0.01",value:0}),field("paidAmount","Amount paid now (UGX)","number",{required:false,min:0,step:"0.01",value:0}),field("date","Purchase date","date",{value:new Date().toISOString().slice(0,10)})],v=>APP.recordPurchase(v));
+      if(button.id==="addFeedPurchaseBtn") openForm("Record ingredient purchase",[field("supplierId","Supplier (optional)","select",{required:false,placeholder:"No supplier selected",options:supplierOptions()}),field("ingredientId","Ingredient","select",{options:ingredientOptions()}),field("invoiceNumber","Invoice / reference","text",{required:false}),field("quantity","Quantity (kg)","number",{min:0.01,step:"0.01"}),field("unitPrice","Price per kg (UGX)","number",{min:0.01,step:"0.01"}),field("transportCost","Transport cost (UGX)","number",{required:false,min:0,step:"0.01",value:0}),field("otherCost","Other cost (UGX)","number",{required:false,min:0,step:"0.01",value:0}),field("paidAmount","Amount paid now (UGX)","number",{required:false,min:0,step:"0.01",value:0}),field("date","Purchase date","date",{value:new Date().toISOString().slice(0,10)})],v=>APP.recordPurchase(v));
       if(button.id==="addStockAdjustmentBtn") openForm("Adjust raw-material stock",[field("ingredientId","Ingredient","select",{options:ingredientOptions()}),field("type","Movement","select",{options:[{value:"adjustment_in",label:"Stock increase"},{value:"adjustment_out",label:"Stock decrease"}]}),field("quantity","Quantity (kg)","number",{min:0.01,step:"0.01"}),field("reference","Reference / reason","text",{required:false})],v=>APP.addRawMovement(v));
       if(button.id==="addProductionRecordBtn"||button.id==="recordFeedProductionBtn") openForm("Record feed production",[field("formulaId","Formula","select",{options:formulaOptions()}),field("quantity","Quantity produced (kg)","number",{min:0.01,step:"0.01"}),field("batchNumber","Production lot","text",{required:false}),field("date","Production date","date",{value:new Date().toISOString().slice(0,10)})],v=>APP.produceFeed(v));
-      if(button.id==="allocateFeedBtn") openForm("Allocate feed to batch",[field("batchId","Broiler batch","select",{options:batchOptions()}),field("formulaId","Feed formula","select",{options:formulaOptions()}),field("quantity","Quantity (kg)","number",{min:0.01,step:"0.01"}),field("costPerKg","Cost per kg (UGX)","number",{min:0,step:"0.01",value:0}),field("date","Allocation date","date",{value:new Date().toISOString().slice(0,10)})],v=>APP.allocateFeed(v));
-      if(button.id==="recordDailyFeedBtn") {const allocations=state.allocations.map(x=>({value:x.id,label:`${APP.getBatch(x.batchId)?.name||"Batch"} · ${state.formulas.find(f=>f.id===x.formulaId)?.name||"Feed"} · ${fmt(x.quantity)} kg`})); openForm("Record feed consumption",[field("batchId","Batch","select",{options:batchOptions()}),field("allocationId","Feed allocation","select",{options:allocations}),field("quantity","Quantity consumed (kg)","number",{min:0.01,step:"0.01"}),field("date","Date","date",{value:new Date().toISOString().slice(0,10)})],async v=>{const record=await APP.recordConsumption(v);await syncFeedConsumptionToBroiler(record);});}
+      if(button.id==="allocateFeedBtn") openForm("Allocate feed to batch",[field("batchId","Broiler batch","select",{options:batchOptions()}),field("formulaId","Feed formula","select",{options:formulaOptions()}),field("quantity","Quantity (kg)","number",{min:0.01,step:"0.01"}),field("date","Allocation date","date",{value:new Date().toISOString().slice(0,10)})],v=>APP.allocateFeed(v));
+      if(button.id==="recordDailyFeedBtn") {
+        const selectedBatch=$("#batchSelect")?.value||state.selectedBatch||state.batches[0]?.id||"";
+        const hasAvailableFeed=state.allocations.some(item=>item.batchId===selectedBatch&&
+          state.consumption.filter(row=>row.type==="feed"&&row.allocationId===item.id).reduce((total,row)=>total+n(row.quantity),0)<n(item.quantity));
+        if(!hasAvailableFeed) {
+          notify("No allocated feed remains for this flock. Produce and allocate more finished feed before recording consumption.");
+          switchTab("allocation");
+          return;
+        }
+        openForm("Record feed consumption",[
+          field("batchId","Batch","select",{options:batchOptions(),value:selectedBatch}),
+          field("allocationId","Feed allocation","select",{options:[]}),
+          field("quantity","Feed actually eaten (kg)","number",{min:0.01,step:"0.01"}),
+          field("date","Date","date",{value:new Date().toISOString().slice(0,10)})
+        ],async v=>{
+          const record=await APP.recordConsumption(v);
+          try { await syncFeedConsumptionToBroiler(record); }
+          catch(error) { return {message:"Feed consumption was saved in Feed Management, but the broiler daily record could not sync: "+error.message}; }
+        });
+      }
     });
     $("#runFeedSensitivityBtn")?.addEventListener("click",()=>{const id=$("#sensitivityIngredient")?.value;const change=n($("#sensitivityPriceChange")?.value);const formula=state.formulas.find(f=>f.status==="active");const out=$("#feedSensitivityResults");if(!out)return;if(!formula)return out.textContent="Create a formula first.";try{const result=APP.formulaPriceSimulation(formula.id,{[id]:change});out.textContent=`Estimated formula cost: ${money(result.simulatedCostPerKg)} per kg (${result.percentageChange>=0?"+":""}${fmt(result.percentageChange)}%).`; }catch(err){out.textContent=err.message;}});
-    $("#calculateFeedForecastBtn")?.addEventListener("click",()=>{
-      const batchId=$("#forecastBatch")?.value;
-      const days=n($("#forecastPeriod")?.value)||7;
-      if(!batchId)return notify("Select a batch for the forecast.");
-      try{
-        const baseline=APP.forecastBatch(batchId,days);
-        const batch=APP.getBatch(batchId);
-        const birdsInput=$("#forecastBirds")?.value;
-        const dailyInput=$("#forecastDailyConsumption")?.value;
-        const priceInput=$("#forecastFeedPrice")?.value;
-        const hasCustom=[birdsInput,dailyInput,priceInput].some(v=>String(v||"").trim()!=="");
-        let requirement=n(baseline.projectedFeedRequirement);
-        let estimatedCost=n(baseline.estimatedFeedCost);
-        let shortage=n(baseline.projectedAdditionalFeed);
-        if(hasCustom){
-          const birds=birdsInput!==""?Math.max(0,n(birdsInput)):APP.liveBirds(batchId);
-          const daily=dailyInput!==""?Math.max(0,n(dailyInput)):requirement/Math.max(1,days*Math.max(1,birds));
-          const price=priceInput!==""?Math.max(0,n(priceInput)):(requirement>0?estimatedCost/requirement:0);
-          requirement=birds*daily*days;
-          estimatedCost=requirement*price;
-          const stock=state.formulas.reduce((sum,f)=>sum+Math.max(0,APP.finishedStock(f.id)),0);
-          shortage=Math.max(0,requirement-stock);
-        }
-        setText("forecastFeedRequirement",`${fmt(requirement)} kg`);
-        setText("forecastFeedCost",money(estimatedCost));
-        setText("forecastFeedShortage",`${fmt(shortage)} kg`);
-        notify("Feed forecast calculated using the selected assumptions.");
-      }catch(err){notify(err.message);}
-    });
-    $("#runFeedScenarioBtn")?.addEventListener("click",()=>{
-      const out=$("#feedScenarioResults");
-      const batchId=$("#forecastBatch")?.value;
-      if(!out)return;
-      if(!batchId){out.textContent="Select a batch and calculate a forecast before comparing scenarios.";return;}
-      try{
-        const days=n($("#forecastPeriod")?.value)||7;
-        const baseline=APP.forecastBatch(batchId,days);
-        const batch=APP.getBatch(batchId);
-        const priceChange=n($("#scenarioFeedPrice")?.value)/100;
-        const mortalityChange=Math.min(100,Math.max(0,n($("#scenarioMortality")?.value)))/100;
-        const saleChange=n($("#scenarioSalePrice")?.value)/100;
-        const baseBirds=APP.liveBirds(batchId);
-        const adjustedBirds=baseBirds*(1-mortalityChange);
-        const baselineFeed=n(baseline.projectedFeedRequirement);
-        const scenarioFeed=baselineFeed*(1-mortalityChange);
-        const baselineCost=n(baseline.estimatedFeedCost);
-        const scenarioCost=baselineCost*(1-mortalityChange)*(1+priceChange);
-        const revenueUnits=batch?.priceBasis==="kg"
-          ? n(batch?.targetWeight)*baseBirds
-          : baseBirds;
-        const baseRevenue=revenueUnits*n(batch?.expectedPrice);
-        const scenarioRevenue=revenueUnits*(1-mortalityChange)*n(batch?.expectedPrice)*(1+saleChange);
-        out.innerHTML=`<div class="feed-scenario-grid"><div><small>Baseline feed cost</small><strong>${money(baselineCost)}</strong></div><div><small>Scenario feed cost</small><strong>${money(scenarioCost)}</strong></div><div><small>Baseline birds</small><strong>${fmt(baseBirds)}</strong></div><div><small>Scenario birds</small><strong>${fmt(adjustedBirds)}</strong></div><div><small>Baseline indicative revenue</small><strong>${money(baseRevenue)}</strong></div><div><small>Scenario indicative revenue</small><strong>${money(scenarioRevenue)}</strong></div></div><p class="form-help">Illustrative comparison only. It applies the entered percentage assumptions to the selected batch's current forecast and expected selling price; it is not a guaranteed outcome.</p>`;
-      }catch(err){out.textContent=err.message;}
-    });
     $$('[data-feed-report]').forEach(btn=>btn.addEventListener("click",()=>{
       const type=btn.dataset.feedReport;
       const out=$("#feedReportOutput");
@@ -506,8 +520,8 @@
         prices:{headers:["Purchase date","Supplier","Ingredient","Quantity (kg)","Unit price (UGX/kg)","Total (UGX)"],rows:state.purchases.map(x=>[x.date,APP.getSupplier(x.supplierId)?.name||"",APP.getIngredient(x.ingredientId)?.name||"",x.quantity,x.unitPrice,x.totalCost])}
       };
       const report=reportMap[type]||reportMap.inventory;
-      const csv=[report.headers,...report.rows].map(row=>row.map(value=>`"${String(value??"").replace(/"/g,'""')}"`).join(",")).join("\\n");
-      const blob=new Blob(["\\uFEFF"+csv],{type:"text/csv;charset=utf-8;"});
+      const csv=[report.headers,...report.rows].map(row=>row.map(value=>`"${String(value??"").replace(/"/g,'""')}"`).join(",")).join("\n");
+      const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8;"});
       const url=URL.createObjectURL(blob);
       const link=document.createElement("a");
       link.href=url;link.download=`agripredict_feed_${type}_report.csv`;
@@ -530,7 +544,7 @@
     $("#formulaIngredientCategory")?.addEventListener("change",renderFormulaIngredientLibrary);
     $("#ingredientSearch")?.addEventListener("input",filterIngredients);
     $("#ingredientCategoryFilter")?.addEventListener("change",filterIngredients);
-    const filterConsumption=()=>{const batchId=$("#feedConsumptionBatchFilter")?.value||"";const from=$("#feedConsumptionStartDate")?.value||"";const to=$("#feedConsumptionEndDate")?.value||"";const rows=state.consumption.filter(x=>x.type==="feed"&&(!batchId||x.batchId===batchId)&&(!from||x.date>=from)&&(!to||x.date<=to));renderTable("#dailyFeedConsumptionTableBody",Array(10).fill(""),rows.map(x=>{const allocation=state.allocations.find(a=>a.id===x.allocationId);const prior=state.consumption.filter(c=>c.type==="feed"&&c.allocationId===x.allocationId&&(String(c.date)<String(x.date)||(c.date===x.date&&String(c.createdAt)<String(x.createdAt)))).reduce((sum,c)=>sum+n(c.quantity),0);const opening=Math.max(0,n(allocation?.quantity)-prior),closing=Math.max(0,opening-n(x.quantity)),birds=APP.liveBirds(x.batchId);return [date(x.date),esc(APP.getBatch(x.batchId)?.name||"—"),`${APP.batchAge(APP.getBatch(x.batchId),x.date)} days`,esc(state.formulas.find(f=>f.id===allocation?.formulaId)?.name||"—"),`${fmt(opening)} kg`,`${fmt(x.quantity)} kg`,`${fmt(closing)} kg`,fmt(birds),`${fmt(birds>0?n(x.quantity)/birds:0)} kg`,"—"];}),"No feed consumption matches these filters.");};
+    const filterConsumption=()=>{const batchId=$("#feedConsumptionBatchFilter")?.value||"";const from=$("#feedConsumptionStartDate")?.value||"";const to=$("#feedConsumptionEndDate")?.value||"";const rows=state.consumption.filter(x=>x.type==="feed"&&(!batchId||x.batchId===batchId)&&(!from||x.date>=from)&&(!to||x.date<=to));renderTable("#dailyFeedConsumptionTableBody",Array(10).fill(""),rows.map(x=>{const allocation=state.allocations.find(a=>a.id===x.allocationId);const prior=state.consumption.filter(c=>c.type==="feed"&&c.allocationId===x.allocationId&&(String(c.date)<String(x.date)||(String(c.date)===String(x.date)&&String(c.createdAt)<String(x.createdAt)))).reduce((sum,c)=>sum+n(c.quantity),0);const opening=Math.max(0,n(allocation?.quantity)-prior),closing=Math.max(0,opening-n(x.quantity)),birds=liveBirdsOnDate(x.batchId,x.date);return [date(x.date),esc(APP.getBatch(x.batchId)?.name||"—"),`${APP.batchAge(APP.getBatch(x.batchId),x.date)} days`,esc(state.formulas.find(f=>f.id===allocation?.formulaId)?.name||"—"),`${fmt(opening)} kg`,`${fmt(x.quantity)} kg`,money(n(x.quantity)*n(allocation?.costPerKg)),`${fmt(closing)} kg`,fmt(birds),`${fmt(birds>0?n(x.quantity)/birds*1000:0)} g`];}),"No feed consumption matches these filters.");};
     $("#filterFeedConsumptionBtn")?.addEventListener("click",filterConsumption);
   }
   function refresh(batch) { if(batch) currentBatch(); render(); }
@@ -546,6 +560,8 @@
       catch (error) { notify("Feed records could not be loaded from Supabase: " + (error.message || "Check your connection.")); }
     }
     currentBatch();
+    document.addEventListener("agripredict:broiler-data-updated", () => { currentBatch(); render(); });
+    document.addEventListener("change", event => { if (event.target.id === "batchSelect") { currentBatch(); render(); } });
     document.addEventListener("agripredict:feed-data-updated", () => render());
     document.addEventListener("agripredict:cloud-save-error", event => {
       if (event.detail?.module === "feed") notify("Feed cloud sync failed: " + (event.detail.message || "Check your connection."));

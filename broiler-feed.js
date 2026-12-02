@@ -280,6 +280,49 @@
     return ingredient;
   }
 
+  function importWorkbookIngredients(rows) {
+    if (!Array.isArray(rows)) throw new Error("Workbook ingredients must be supplied as a list.");
+
+    const existingNames = new Set(state.ingredients.map(item =>
+      String(item.name || "").trim().toLowerCase()
+    ));
+    const created = [];
+
+    rows.forEach(row => {
+      const name = assertText(row && row.name, "Ingredient name");
+      const key = name.toLowerCase();
+      if (existingNames.has(key)) return;
+
+      const currentPrice = Number(row.pricePerKg);
+      if (!Number.isFinite(currentPrice) || currentPrice < 0) {
+        throw new Error(name + " has an invalid workbook price. Correct it before importing.");
+      }
+
+      const ingredient = {
+        id: uid(),
+        name,
+        category: "other",
+        unit: "kg",
+        currentPrice,
+        protein: null,
+        energy: null,
+        fibre: null,
+        calcium: null,
+        phosphorus: null,
+        lysine: null,
+        methionine: null,
+        active: true,
+        source: "broiler-workbook",
+        createdAt: new Date().toISOString()
+      };
+      state.ingredients.push(ingredient);
+      existingNames.add(key);
+      created.push(ingredient);
+    });
+
+    return { added: created.length, skipped: rows.length - created.length };
+  }
+
   function updateIngredient(id, changes) {
     const ingredient = getIngredient(id);
     if (!ingredient) throw new Error("Ingredient not found.");
@@ -485,9 +528,9 @@
      ============================================================ */
 
   function recordPurchase(data) {
-    const supplier = getSupplier(data.supplierId);
+    const supplier = data.supplierId ? getSupplier(data.supplierId) : null;
 
-    if (!supplier) {
+    if (data.supplierId && !supplier) {
       throw new Error("Select a valid supplier.");
     }
 
@@ -504,7 +547,7 @@
     const paidAmount = number(data.paidAmount);
     const purchase = {
       id: uid(),
-      supplierId: supplier.id,
+      supplierId: supplier?.id || null,
       ingredientId: ingredient.id,
       invoiceNumber: data.invoiceNumber || "",
       date: data.date || today(),
@@ -949,13 +992,18 @@
       throw new Error("Insufficient finished-feed stock.");
     }
 
+    const costPerKg = Number(formula.costPerKg);
+    if (!Number.isFinite(costPerKg) || costPerKg < 0) {
+      throw new Error("The selected formula does not have a valid cost per kilogram. Review its ingredient prices first.");
+    }
+
     const allocation = {
       id: uid(),
       batchId: batch.id,
       formulaId: formula.id,
       quantity: qty,
-      costPerKg: number(data.costPerKg),
-      totalCost: qty * number(data.costPerKg),
+      costPerKg,
+      totalCost: qty * costPerKg,
       date: data.date || today(),
       notes: data.notes || "",
       createdAt: new Date().toISOString()
@@ -965,7 +1013,7 @@
       formulaId: formula.id,
       type: "allocation",
       quantity: qty,
-      unitCost: allocation.costPerKg,
+      unitCost: costPerKg,
       reference: allocation.id,
       date: allocation.date
     });
@@ -1015,6 +1063,9 @@
     };
 
     assertDate(record.date);
+    if (record.date < allocation.date) {
+      throw new Error("Consumption date cannot be earlier than the feed allocation date.");
+    }
 
     state.consumption.push(record);
     return record;
@@ -1362,10 +1413,17 @@
      ============================================================ */
 
   const persistAfter = fn => async (...args) => {
-    const result = fn(...args);
-    await saveState();
-    document.dispatchEvent(new CustomEvent("agripredict:feed-data-updated", { detail: { operation: fn.name || "feed-update" } }));
-    return result;
+    const before = JSON.parse(JSON.stringify(state));
+    try {
+      const result = fn(...args);
+      await saveState();
+      document.dispatchEvent(new CustomEvent("agripredict:feed-data-updated", { detail: { operation: fn.name || "feed-update" } }));
+      return result;
+    } catch (error) {
+      Object.keys(before).forEach(key => { state[key] = before[key]; });
+      document.dispatchEvent(new CustomEvent("agripredict:feed-data-updated", { detail: { operation: "feed-save-rolled-back" } }));
+      throw error;
+    }
   };
 
   Object.assign(APP, {
@@ -1382,6 +1440,7 @@
           ? state.selectedBatch : (state.batches[0]?.id || ""));
     },
     addIngredient: persistAfter(addIngredient),
+    importWorkbookIngredients: persistAfter(importWorkbookIngredients),
     updateIngredient: persistAfter(updateIngredient),
     archiveIngredient: persistAfter(archiveIngredient),
     deleteIngredient: persistAfter(deleteIngredient),
