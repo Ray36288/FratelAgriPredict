@@ -144,13 +144,17 @@
       const allocationSelect = form.querySelector('[name="allocationId"]');
       const syncAllocations = () => {
         if (!batchSelect || !allocationSelect) return;
-        const available = state.allocations.filter(item => item.batchId === batchSelect.value);
+        const available = state.allocations.filter(item => item.batchId === batchSelect.value)
+          .map(item => ({
+            item,
+            remaining: Math.max(0,n(item.quantity)-state.consumption
+              .filter(row => row.type === "feed" && row.allocationId === item.id)
+              .reduce((total,row) => total + n(row.quantity),0))
+          }))
+          .filter(row => row.remaining > 0);
         allocationSelect.innerHTML = '<option value="" selected disabled>Select allocated feed</option>' +
-          available.map(item => {
+          available.map(({item,remaining}) => {
             const formula = state.formulas.find(row => row.id === item.formulaId);
-            const used = state.consumption.filter(row => row.type === "feed" && row.allocationId === item.id)
-              .reduce((total,row) => total + n(row.quantity),0);
-            const remaining = Math.max(0,n(item.quantity)-used);
             return '<option value="' + esc(item.id) + '">' +
               esc(formula?.name || "Feed") + ' · ' + fmt(remaining) + ' kg remaining</option>';
           }).join("");
@@ -472,8 +476,12 @@
       if(button.id==="addProductionRecordBtn"||button.id==="recordFeedProductionBtn") openForm("Record feed production",[field("formulaId","Formula","select",{options:formulaOptions()}),field("quantity","Quantity produced (kg)","number",{min:0.01,step:"0.01"}),field("batchNumber","Production lot","text",{required:false}),field("date","Production date","date",{value:new Date().toISOString().slice(0,10)})],v=>APP.produceFeed(v));
       if(button.id==="allocateFeedBtn") openForm("Allocate feed to batch",[field("batchId","Broiler batch","select",{options:batchOptions()}),field("formulaId","Feed formula","select",{options:formulaOptions()}),field("quantity","Quantity (kg)","number",{min:0.01,step:"0.01"}),field("date","Allocation date","date",{value:new Date().toISOString().slice(0,10)})],v=>APP.allocateFeed(v));
       if(button.id==="recordDailyFeedBtn") {
-        if(!state.allocations.length) { notify("First record feed production and allocate finished feed to a broiler batch."); return; }
         const selectedBatch=$("#batchSelect")?.value||state.selectedBatch||state.batches[0]?.id||"";
+        if(!state.allocations.some(item=>item.batchId===selectedBatch)) {
+          notify("No feed is allocated to this flock yet. Allocate finished feed first.");
+          switchTab("allocation");
+          return;
+        }
         openForm("Record feed consumption",[
           field("batchId","Batch","select",{options:batchOptions(),value:selectedBatch}),
           field("allocationId","Feed allocation","select",{options:[]}),
