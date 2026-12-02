@@ -108,7 +108,7 @@
     if (dialog) return dialog;
     dialog = document.createElement("dialog");
     dialog.className = "feed-entry-dialog";
-    dialog.innerHTML = `<form class="feed-entry-card" id="feedEntryForm" novalidate><header><div><span class="eyebrow">FEED MANAGEMENT</span><h2 id="feedEntryTitle">New record</h2></div><button type="button" class="icon-button" data-dialog-close aria-label="Close">×</button></header><div id="feedEntryFields" class="feed-entry-fields"></div><p id="feedEntryError" class="form-error" role="alert"></p><footer><button type="button" class="btn btn-outline" data-dialog-close>Cancel</button><button type="submit" class="btn btn-primary">Save record</button></footer></form>`;
+    dialog.innerHTML = `<form class="feed-entry-card" id="feedEntryForm" novalidate><header><div><span class="eyebrow">FEED MANAGEMENT</span><h2 id="feedEntryTitle">New record</h2></div><button type="button" class="icon-button" data-dialog-close aria-label="Close">×</button></header><div id="feedEntryFields" class="feed-entry-fields"></div><p id="feedEntryHelp" class="form-help" hidden></p><p id="feedEntryError" class="form-error" role="alert"></p><footer><button type="button" class="btn btn-outline" data-dialog-close>Cancel</button><button type="submit" class="btn btn-primary">Save record</button></footer></form>`;
     document.body.append(dialog);
     dialog.addEventListener("click", e => { if (e.target === dialog || e.target.closest("[data-dialog-close]")) dialog.close(); });
     return dialog;
@@ -126,6 +126,8 @@
     $("#feedEntryTitle",d).textContent=title;
     $("#feedEntryFields",d).innerHTML=fields.join("");
     $("#feedEntryError",d).textContent="";
+    const help=$("#feedEntryHelp",d);
+    if(help){const guidance=title==="Record feed consumption"?"Enter feed actually eaten: feed given to the birds minus leftovers and recorded waste. This is the amount used to calculate grams per bird.":title==="Allocate feed to batch"?"Cost per kilogram is taken automatically from the saved feed formula and its current ingredient prices.":"";help.textContent=guidance;help.hidden=!guidance;}
     form.onsubmit=async e=>{
       e.preventDefault();
       const submit=form.querySelector('button[type="submit"]');
@@ -485,7 +487,7 @@
         openForm("Record feed consumption",[
           field("batchId","Batch","select",{options:batchOptions(),value:selectedBatch}),
           field("allocationId","Feed allocation","select",{options:[]}),
-          field("quantity","Quantity consumed (kg)","number",{min:0.01,step:"0.01"}),
+          field("quantity","Feed actually eaten (kg)","number",{min:0.01,step:"0.01"}),
           field("date","Date","date",{value:new Date().toISOString().slice(0,10)})
         ],async v=>{const record=await APP.recordConsumption(v);await syncFeedConsumptionToBroiler(record);});
       }
