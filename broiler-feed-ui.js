@@ -1,6 +1,6 @@
 /* ============================================================
    AGRIPREDICT — BROILER FEED MANAGEMENT UI
-   Connects the existing 12-tab HTML to broiler-feed.js.
+   Connects the feed management screens to broiler-feed.js.
    All feed transactions are persisted by the feed engine.
 ============================================================ */
 (() => {
@@ -496,8 +496,8 @@
         prices:{headers:["Purchase date","Supplier","Ingredient","Quantity (kg)","Unit price (UGX/kg)","Total (UGX)"],rows:state.purchases.map(x=>[x.date,APP.getSupplier(x.supplierId)?.name||"",APP.getIngredient(x.ingredientId)?.name||"",x.quantity,x.unitPrice,x.totalCost])}
       };
       const report=reportMap[type]||reportMap.inventory;
-      const csv=[report.headers,...report.rows].map(row=>row.map(value=>`"${String(value??"").replace(/"/g,'""')}"`).join(",")).join("\\n");
-      const blob=new Blob(["\\uFEFF"+csv],{type:"text/csv;charset=utf-8;"});
+      const csv=[report.headers,...report.rows].map(row=>row.map(value=>`"${String(value??"").replace(/"/g,'""')}"`).join(",")).join("\n");
+      const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8;"});
       const url=URL.createObjectURL(blob);
       const link=document.createElement("a");
       link.href=url;link.download=`agripredict_feed_${type}_report.csv`;
