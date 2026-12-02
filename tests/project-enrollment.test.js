@@ -21,7 +21,7 @@ test("farmer enrolment records the actual farm start date through the protected 
 test("a farmer can request an exit but the application does not unenrol immediately", () => {
   assert.match(app, /from\("project_unenrollment_requests"\)\s*\.insert/);
   assert.match(app, /status:\s*"pending"/);
-  assert.match(app, /administrator must approve the exit/);
+  assert.match(dashboard, /administrator must approve the exit/i);
   assert.match(app, /Exit request pending/);
   assert.match(admin, /admin_review_unenrollment/);
 });
