@@ -1317,57 +1317,6 @@
   });
 
   
-  function renderLivePriceSimulation() {
-    const output = $("#priceSimulationOutput");
-    const batch = getBatch();
-    if (!output || !batch) return;
-    const change = number($("#priceSimulationChange")?.value);
-    $("#priceChangeValue").textContent = `${change > 0 ? "+" : ""}${change}%`;
-    const days = number($("#priceSimulationHorizon")?.value) || 60;
-    const scope = $("#priceSimulationScope")?.value || "active";
-    const batches = scope === "farm" ? data.batches : [batch];
-    let baselineFeed = 0;
-    let feedCost = 0;
-    let currentRevenue = 0;
-    let recordedCosts = 0;
-    const rows = batches.map(b => {
-      const estimate = estimateBatchFeed(b, days);
-      const unitPrice = number($("#feedPriceAssumption")?.value) || number(latestFeedPrice(b));
-      baselineFeed += estimate.projected;
-      feedCost += estimate.projected * unitPrice;
-      const s = estimate.stats;
-      currentRevenue += s.revenue;
-      recordedCosts += s.totalCosts;
-      return {name:b.name || "Batch", feed:estimate.projected, price:unitPrice, cost:estimate.projected*unitPrice};
-    });
-    const simulatedFeedCost = feedCost * (1 + change/100);
-    const delta = simulatedFeedCost - feedCost;
-    const projectedCost = recordedCosts + simulatedFeedCost;
-    const projectedProfit = currentRevenue - projectedCost;
-    output.innerHTML = `
-      <div class="simulation-results-grid">
-        <div class="simulation-result"><span>Forecast feed requirement</span><strong>${formatNumber(baselineFeed)} kg</strong></div>
-        <div class="simulation-result"><span>Current-price feed budget</span><strong>${money(feedCost)}</strong></div>
-        <div class="simulation-result"><span>Simulated feed budget</span><strong>${money(simulatedFeedCost)}</strong></div>
-        <div class="simulation-result"><span>Budget impact</span><strong class="${delta > 0 ? "negative-value" : "positive-value"}">${delta > 0 ? "+" : ""}${money(delta)}</strong></div>
-        <div class="simulation-result"><span>Estimated costs incl. forecast feed</span><strong>${money(projectedCost)}</strong></div>
-        <div class="simulation-result"><span>Illustrative profit / loss</span><strong>${money(projectedProfit)}</strong></div>
-      </div>
-      <div class="table-container"><table><thead><tr><th>Batch</th><th>Forecast feed</th><th>Current price/kg</th><th>Simulated feed cost</th></tr></thead><tbody>
-      ${rows.map(r=>`<tr><td>${escapeHTML(r.name)}</td><td>${formatNumber(r.feed)} kg</td><td>${money(r.price)}</td><td>${money(r.cost*(1+change/100))}</td></tr>`).join("")}
-      </tbody></table></div>
-      <p class="form-help">Simulation only: actual price history and transactions are unchanged. Profit estimate adds forecast feed to recorded costs and compares it with revenue already recorded; it is not a final-batch profit forecast. Enter a selling-price assumption separately in batch setup/records to improve revenue projections.</p>`;
-  }
-
-  $("#priceSimulationChange")?.addEventListener("input", renderLivePriceSimulation);
-  $("#priceSimulationHorizon")?.addEventListener("change", renderLivePriceSimulation);
-  $("#priceSimulationScope")?.addEventListener("change", renderLivePriceSimulation);
-  $("#runPriceSimulationBtn")?.addEventListener("click", renderLivePriceSimulation);
-
-function renderPriceSimulation() {
-    renderLivePriceSimulation();
-  }
-
   function renderPrices() {
     const batch = getBatch();
 
@@ -1427,7 +1376,6 @@ function renderPriceSimulation() {
         </table>`
       : '<p class="empty-message">No price changes recorded yet.</p>';
 
-    renderLivePriceSimulation();
   }
 
   /* =======================================================
