@@ -37,6 +37,18 @@
   let currentUser = null;
   let farmPromise = null;
   const enterprisePromises = new Map();
+  // Last successfully loaded/saved feed snapshot for each signed-in user.
+  // It lets subsequent saves send only changed rows, while the first save
+  // after a fresh page load still performs a full safe sync.
+  const feedSnapshotsByUser = new Map();
+
+  const cloneFeedSnapshot = value => JSON.parse(JSON.stringify(value));
+
+  function changedFeedRows(rows, previousRows) {
+    if (!Array.isArray(previousRows)) return rows;
+    const previousById = new Map(previousRows.map(row => [String(row.id), JSON.stringify(row)]));
+    return rows.filter(row => previousById.get(String(row.id)) !== JSON.stringify(row));
+  }
 
   function client() {
     const db = window.supabaseClient;
@@ -404,21 +416,7 @@
   async function saveFeedState(feedState) {
     if (!feedState || typeof feedState !== "object") throw new Error("Feed data is missing.");
     const { user } = await ready();
-    const farm = await ensureFarm();
-    const enterprise = await ensureEnterprise("broiler", "Broiler Farming");
-    const db = client();
     const now = new Date().toISOString();
-    // Feed hydration already includes the authoritative cloud batch IDs. Reuse
-    // that in-memory list instead of re-reading every broiler batch on each save.
-    const batches = Array.isArray(feedState.batches)
-      ? feedState.batches
-      : await cloudBatchesForFeed();
-    const batchIdByLocal = new Map();
-    batches.forEach(batch => {
-      const localId = String(batch?.id || "");
-      const cloudId = batch?.cloudId || (UUID_RE.test(localId) ? localId : null);
-      if (localId && cloudId) batchIdByLocal.set(localId, cloudId);
-    });
 
     const ingredients = Array.isArray(feedState.ingredients) ? feedState.ingredients : [];
     const suppliers = Array.isArray(feedState.suppliers) ? feedState.suppliers : [];
@@ -434,11 +432,45 @@
       list.forEach(ensureUuid);
     }
 
-    if (ingredients.length) {
-      const priorPrices = await select("feed_ingredients", "id,current_price",
-        query => query.eq("enterprise_id", enterprise.id));
+    const baseline = feedSnapshotsByUser.get(user.id) || null;
+    const changedIngredients = changedFeedRows(ingredients, baseline?.ingredients);
+    const changedSuppliers = changedFeedRows(suppliers, baseline?.suppliers);
+    const changedPurchases = changedFeedRows(purchases, baseline?.purchases);
+    const changedRawMovements = changedFeedRows(rawMovements, baseline?.rawMovements);
+    const changedFormulas = changedFeedRows(formulas, baseline?.formulas);
+    const changedProduction = changedFeedRows(production, baseline?.production);
+    const changedFinishedMovements = changedFeedRows(finishedMovements, baseline?.finishedMovements);
+    const changedAllocations = changedFeedRows(allocations, baseline?.allocations);
+    const changedConsumption = changedFeedRows(consumption, baseline?.consumption);
+
+    const changedLists = [
+      changedIngredients, changedSuppliers, changedPurchases, changedRawMovements,
+      changedFormulas, changedProduction, changedFinishedMovements,
+      changedAllocations, changedConsumption
+    ];
+    if (!changedLists.some(rows => rows.length)) {
+      feedSnapshotsByUser.set(user.id, cloneFeedSnapshot(feedState));
+      return { farmId: null, enterpriseId: null, syncedAt: now, unchanged: true };
+    }
+
+    const farm = await ensureFarm();
+    const enterprise = await ensureEnterprise("broiler", "Broiler Farming");
+
+    if (changedIngredients.length) {
+      const previousIngredients = new Map((baseline?.ingredients || []).map(item => [String(item.id), item]));
+      const priceCandidates = changedIngredients.filter(item => {
+        const nextPrice = Number(item.currentPrice || 0);
+        if (nextPrice <= 0) return false;
+        if (!baseline) return true;
+        return Number(previousIngredients.get(String(item.id))?.currentPrice || 0) !== nextPrice;
+      });
+      const priorPrices = priceCandidates.length
+        ? await select("feed_ingredients", "id,current_price",
+          query => query.eq("enterprise_id", enterprise.id).in("id", priceCandidates.map(item => item.id)))
+        : [];
       const priorPriceById = new Map(priorPrices.map(row => [row.id, Number(row.current_price || 0)]));
-      const rows = ingredients.map(item => ({
+
+      const rows = changedIngredients.map(item => ({
         id: item.id, enterprise_id: enterprise.id, name: String(item.name || "Ingredient"),
         category: String(item.category || "other"), unit: item.unit || "kg",
         current_price: Number(item.currentPrice || 0),
@@ -454,9 +486,9 @@
       }));
       await upsert("feed_ingredients", rows, "id");
 
-      const changedPrices = ingredients.filter(item => {
+      const changedPrices = priceCandidates.filter(item => {
         const next = Number(item.currentPrice || 0);
-        return next > 0 && (!priorPriceById.has(item.id) || priorPriceById.get(item.id) !== next);
+        return !priorPriceById.has(item.id) || priorPriceById.get(item.id) !== next;
       }).map(item => ({
         id: crypto.randomUUID(), farm_id: farm.id, enterprise_id: enterprise.id,
         price_category: "feed_ingredient", item_name: String(item.name || "Feed ingredient"),
@@ -467,8 +499,8 @@
       if (changedPrices.length) await insert("farm_price_history", changedPrices);
     }
 
-    if (suppliers.length) {
-      const rows = suppliers.map(item => ({
+    if (changedSuppliers.length) {
+      const rows = changedSuppliers.map(item => ({
         id: item.id, farm_id: farm.id, name: String(item.name || "Supplier"),
         contact_person: item.contact || null, telephone: item.telephone || null,
         address: item.address || null, notes: item.notes || null,
@@ -477,76 +509,76 @@
       await upsert("feed_suppliers", rows, "id");
     }
 
-    const formulaById = new Map(formulas.map(item => [item.id, item]));
-    const rootIds = new Set(formulas.map(item => rootFormulaId(item, formulaById)));
-    const rootRows = [...rootIds].map(rootId => {
-      const versions = formulas.filter(item => rootFormulaId(item, formulaById) === rootId);
-      const newest = versions.reduce((a, b) => Number(a.version || 1) >= Number(b.version || 1) ? a : b);
-      return {
-        id: rootId, enterprise_id: enterprise.id, name: newest.name || "Feed formula",
-        stage: newest.stage || "custom",
-        status: versions.some(item => item.status === "active") ? "active" : "archived",
-        notes: newest.notes || null, created_by: user.id, updated_at: now
-      };
-    });
-    if (rootRows.length) await upsert("feed_formulas", rootRows, "id");
+    if (changedFormulas.length) {
+      const formulaById = new Map(formulas.map(item => [item.id, item]));
+      const changedRootIds = new Set(changedFormulas.map(item => rootFormulaId(item, formulaById)));
+      const rootRows = [...changedRootIds].map(rootId => {
+        const versions = formulas.filter(item => rootFormulaId(item, formulaById) === rootId);
+        const newest = versions.reduce((a, b) => Number(a.version || 1) >= Number(b.version || 1) ? a : b);
+        return {
+          id: rootId, enterprise_id: enterprise.id, name: newest.name || "Feed formula",
+          stage: newest.stage || "custom",
+          status: versions.some(item => item.status === "active") ? "active" : "archived",
+          notes: newest.notes || null, created_by: user.id, updated_at: now
+        };
+      });
+      if (rootRows.length) await upsert("feed_formulas", rootRows, "id");
 
-    const versionRows = formulas.map(item => ({
-      id: item.id,
-      formula_id: rootFormulaId(item, formulaById),
-      version_number: Math.max(1, Number(item.version) || 1),
-      status: ["active", "superseded", "archived"].includes(item.status) ? item.status : "active",
-      total_weight: Number(item.totalWeight || 0),
-      total_cost: Number(item.totalCost || 0),
-      cost_per_kg: Number(item.costPerKg || 0),
-      nutrient_profile: item.nutrients || {},
-      target_weight: item.targetWeight == null ? null : Number(item.targetWeight),
-      notes: item.notes || null,
-      previous_version_id: UUID_RE.test(item.previousVersionId || "") ? item.previousVersionId : null,
-      created_by: user.id
-    }));
-    if (versionRows.length) await upsert("feed_formula_versions", versionRows, "id");
-
-    // Read all current formula items in one request, then bulk-upsert the
-    // replacement rows. The previous per-formula loop caused an N+1 request
-    // pattern as the farm added more formulas.
-    const formulaVersionIds = formulas.map(formula => formula.id);
-    const existingFormulaItems = formulaVersionIds.length
-      ? await select("feed_formula_items", "id,formula_version_id,ingredient_id",
-        query => query.in("formula_version_id", formulaVersionIds))
-      : [];
-    const existingItemsByVersion = new Map();
-    existingFormulaItems.forEach(item => {
-      if (!existingItemsByVersion.has(item.formula_version_id)) {
-        existingItemsByVersion.set(item.formula_version_id, new Map());
-      }
-      existingItemsByVersion.get(item.formula_version_id).set(item.ingredient_id, item);
-    });
-
-    const itemRows = formulas.flatMap(formula => {
-      const existingByIngredient = existingItemsByVersion.get(formula.id) || new Map();
-      return (Array.isArray(formula.items) ? formula.items : []).map(item => ({
-        id: existingByIngredient.get(item.ingredientId)?.id || crypto.randomUUID(),
-        formula_version_id: formula.id,
-        ingredient_id: item.ingredientId,
-        quantity: Number(item.quantity || 0),
-        unit_price: Number(item.unitPrice || 0),
-        line_cost: Number(item.cost ?? (Number(item.quantity || 0) * Number(item.unitPrice || 0))),
-        inclusion_rate: item.inclusionRate == null ? null : Number(item.inclusionRate),
-        nutrient_snapshot: item.nutrients || {}
+      const versionRows = changedFormulas.map(item => ({
+        id: item.id,
+        formula_id: rootFormulaId(item, formulaById),
+        version_number: Math.max(1, Number(item.version) || 1),
+        status: ["active", "superseded", "archived"].includes(item.status) ? item.status : "active",
+        total_weight: Number(item.totalWeight || 0),
+        total_cost: Number(item.totalCost || 0),
+        cost_per_kg: Number(item.costPerKg || 0),
+        nutrient_profile: item.nutrients || {},
+        target_weight: item.targetWeight == null ? null : Number(item.targetWeight),
+        notes: item.notes || null,
+        previous_version_id: UUID_RE.test(item.previousVersionId || "") ? item.previousVersionId : null,
+        created_by: user.id
       }));
-    });
-    if (itemRows.length) await upsert("feed_formula_items", itemRows, "id");
-    const keepFormulaItemIds = new Set(itemRows.map(item => item.id));
-    const staleFormulaItemIds = existingFormulaItems
-      .filter(item => !keepFormulaItemIds.has(item.id))
-      .map(item => item.id);
-    if (staleFormulaItemIds.length) {
-      await remove("feed_formula_items", query => query.in("id", staleFormulaItemIds));
+      if (versionRows.length) await upsert("feed_formula_versions", versionRows, "id");
+
+      // Reconcile child ingredients for changed versions only, using one
+      // select, one bulk upsert, and at most one stale-row delete.
+      const changedFormulaIds = changedFormulas.map(item => item.id);
+      const existingFormulaItems = changedFormulaIds.length
+        ? await select("feed_formula_items", "id,formula_version_id,ingredient_id",
+          query => query.in("formula_version_id", changedFormulaIds))
+        : [];
+      const existingItemsByVersion = new Map();
+      existingFormulaItems.forEach(item => {
+        if (!existingItemsByVersion.has(item.formula_version_id)) {
+          existingItemsByVersion.set(item.formula_version_id, new Map());
+        }
+        existingItemsByVersion.get(item.formula_version_id).set(item.ingredient_id, item);
+      });
+      const itemRows = changedFormulas.flatMap(formula => {
+        const existingByIngredient = existingItemsByVersion.get(formula.id) || new Map();
+        return (Array.isArray(formula.items) ? formula.items : []).map(item => ({
+          id: existingByIngredient.get(item.ingredientId)?.id || crypto.randomUUID(),
+          formula_version_id: formula.id,
+          ingredient_id: item.ingredientId,
+          quantity: Number(item.quantity || 0),
+          unit_price: Number(item.unitPrice || 0),
+          line_cost: Number(item.cost ?? (Number(item.quantity || 0) * Number(item.unitPrice || 0))),
+          inclusion_rate: item.inclusionRate == null ? null : Number(item.inclusionRate),
+          nutrient_snapshot: item.nutrients || {}
+        }));
+      });
+      if (itemRows.length) await upsert("feed_formula_items", itemRows, "id");
+      const keepFormulaItemIds = new Set(itemRows.map(item => item.id));
+      const staleFormulaItemIds = existingFormulaItems
+        .filter(item => !keepFormulaItemIds.has(item.id))
+        .map(item => item.id);
+      if (staleFormulaItemIds.length) {
+        await remove("feed_formula_items", query => query.in("id", staleFormulaItemIds));
+      }
     }
 
-    if (purchases.length) {
-      const rows = purchases.map(item => ({
+    if (changedPurchases.length) {
+      const rows = changedPurchases.map(item => ({
         id: item.id, enterprise_id: enterprise.id,
         ingredient_id: item.ingredientId,
         supplier_id: item.supplierId || null,
@@ -562,7 +594,7 @@
       }));
       await upsert("feed_purchases", rows, "id");
 
-      const priceRows = purchases.filter(item => Number(item.landedUnitCost) >= 0).map(item => {
+      const priceRows = changedPurchases.filter(item => Number(item.landedUnitCost) >= 0).map(item => {
         const ingredient = ingredients.find(x => x.id === item.ingredientId);
         return {
           id: item.id, farm_id: farm.id, enterprise_id: enterprise.id,
@@ -574,7 +606,7 @@
       });
       if (priceRows.length) await upsert("farm_price_history", priceRows, "id");
 
-      const paymentRows = purchases.flatMap(purchase =>
+      const paymentRows = changedPurchases.flatMap(purchase =>
         (Array.isArray(purchase.payments) ? purchase.payments : []).map(payment => {
           ensureUuid(payment);
           return {
@@ -591,8 +623,8 @@
       if (paymentRows.length) await upsert("farm_transactions", paymentRows, "id");
     }
 
-    if (rawMovements.length) {
-      await upsert("feed_stock_movements", rawMovements.map(item => ({
+    if (changedRawMovements.length) {
+      await upsert("feed_stock_movements", changedRawMovements.map(item => ({
         id: item.id, enterprise_id: enterprise.id, ingredient_id: item.ingredientId,
         movement_type: item.type, quantity_change: Number(item.quantity || 0),
         unit_cost: Number(item.unitCost || 0), reference: item.reference || null,
@@ -600,8 +632,8 @@
       })), "id");
     }
 
-    if (production.length) {
-      await upsert("feed_production", production.map(item => ({
+    if (changedProduction.length) {
+      await upsert("feed_production", changedProduction.map(item => ({
         id: item.id, enterprise_id: enterprise.id,
         formula_version_id: item.formulaId, quantity: Number(item.quantity || 0),
         production_cost: Number(item.productionCost || 0),
@@ -611,8 +643,8 @@
       })), "id");
     }
 
-    if (finishedMovements.length) {
-      await upsert("finished_feed_movements", finishedMovements.map(item => ({
+    if (changedFinishedMovements.length) {
+      await upsert("finished_feed_movements", changedFinishedMovements.map(item => ({
         id: item.id, enterprise_id: enterprise.id,
         formula_version_id: item.formulaId, movement_type: item.type,
         quantity_change: Number(item.quantity || 0),
@@ -621,41 +653,55 @@
       })), "id");
     }
 
-    if (allocations.length) {
-      const rows = allocations.map(item => {
-        const cloudBatchId = batchIdByLocal.get(String(item.batchId));
-        if (!cloudBatchId) throw new Error("A feed allocation refers to a batch that has not been synchronised to the cloud.");
-        return {
-          id: item.id, enterprise_id: enterprise.id,
-          livestock_batch_id: cloudBatchId,
-          formula_version_id: item.formulaId,
-          quantity: Number(item.quantity || 0),
-          cost_per_kg: Number(item.costPerKg || 0),
-          total_cost: Number(item.totalCost || 0),
-          allocated_on: item.date, notes: item.notes || null,
-          recorded_by: user.id
-        };
+    const changedBatchRecords = changedAllocations.length || changedConsumption.length;
+    if (changedBatchRecords) {
+      const batches = Array.isArray(feedState.batches)
+        ? feedState.batches
+        : await cloudBatchesForFeed();
+      const batchIdByLocal = new Map();
+      batches.forEach(batch => {
+        const localId = String(batch?.id || "");
+        const cloudId = batch?.cloudId || (UUID_RE.test(localId) ? localId : null);
+        if (localId && cloudId) batchIdByLocal.set(localId, cloudId);
       });
-      await upsert("feed_allocations", rows, "id");
+
+      if (changedAllocations.length) {
+        const rows = changedAllocations.map(item => {
+          const cloudBatchId = batchIdByLocal.get(String(item.batchId));
+          if (!cloudBatchId) throw new Error("A feed allocation refers to a batch that has not been synchronised to the cloud.");
+          return {
+            id: item.id, enterprise_id: enterprise.id,
+            livestock_batch_id: cloudBatchId,
+            formula_version_id: item.formulaId,
+            quantity: Number(item.quantity || 0),
+            cost_per_kg: Number(item.costPerKg || 0),
+            total_cost: Number(item.totalCost || 0),
+            allocated_on: item.date, notes: item.notes || null,
+            recorded_by: user.id
+          };
+        });
+        await upsert("feed_allocations", rows, "id");
+      }
+
+      if (changedConsumption.length) {
+        const rows = changedConsumption.map(item => {
+          const cloudBatchId = batchIdByLocal.get(String(item.batchId));
+          if (!cloudBatchId) throw new Error("A feed consumption record refers to a batch that has not been synchronised to the cloud.");
+          return {
+            id: item.id, enterprise_id: enterprise.id,
+            allocation_id: item.allocationId,
+            livestock_batch_id: cloudBatchId,
+            quantity: Number(item.quantity || 0),
+            consumed_on: item.date, notes: item.notes || null,
+            recorded_by: user.id
+          };
+        });
+        await upsert("feed_consumption", rows, "id");
+      }
     }
 
-    if (consumption.length) {
-      const rows = consumption.map(item => {
-        const cloudBatchId = batchIdByLocal.get(String(item.batchId));
-        if (!cloudBatchId) throw new Error("A feed consumption record refers to a batch that has not been synchronised to the cloud.");
-        return {
-          id: item.id, enterprise_id: enterprise.id,
-          allocation_id: item.allocationId,
-          livestock_batch_id: cloudBatchId,
-          quantity: Number(item.quantity || 0),
-          consumed_on: item.date, notes: item.notes || null,
-          recorded_by: user.id
-        };
-      });
-      await upsert("feed_consumption", rows, "id");
-    }
-
-    return { farmId: farm.id, enterpriseId: enterprise.id, syncedAt: now };
+    feedSnapshotsByUser.set(user.id, cloneFeedSnapshot(feedState));
+    return { farmId: farm.id, enterpriseId: enterprise.id, syncedAt: now, unchanged: false };
   }
 
   async function loadFeedState(createIfMissing = true) {
