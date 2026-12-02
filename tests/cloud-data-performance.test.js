@@ -51,3 +51,13 @@ test("broiler feed navigation refreshes the feed module batch ID cache", async (
   const dashboard = await readFile(new URL("../broiler-dashboard.js", import.meta.url), "utf8");
   assert.match(dashboard, /AgriPredictFeed\?\.setBatches\?\.\(data\.batches, activeBatchId\)/);
 });
+
+test("workspace startup renders the dashboard only through navigation", async () => {
+  const dashboard = await readFile(new URL("../broiler-dashboard.js", import.meta.url), "utf8");
+  const start = dashboard.indexOf("function openWorkspace()");
+  const end = dashboard.indexOf("function populateBatchSelect()", start);
+  assert.ok(start >= 0 && end > start, "Workspace opening function is missing");
+  const opener = dashboard.slice(start, end);
+  assert.match(opener, /navigate\("home"\)/);
+  assert.ok(!/renderDashboard\(\)/.test(opener), "Startup should not render home twice");
+});
