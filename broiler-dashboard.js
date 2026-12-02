@@ -1294,6 +1294,10 @@
     const batch = getBatch();
     if (!batch) return;
 
+    // Keep the feed module's batch-to-cloud ID map current when a flock is
+    // created or edited after the feed module's initial hydration.
+    window.AgriPredictFeed?.setBatches?.(data.batches, activeBatchId);
+
     const stats = calculate(batch);
     const consumed = $("#feedTotalConsumed");
     if (consumed) consumed.textContent = `${formatNumber(stats.feedConsumed)} kg`;
