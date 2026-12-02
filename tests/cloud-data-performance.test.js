@@ -46,3 +46,8 @@ test("feed hydration requests only fields it uses and overlaps broiler batch loa
   assert.match(loader, /const ingredientById = new Map/);
   assert.match(loader, /const formulaById = new Map/);
 });
+
+test("broiler feed navigation refreshes the feed module batch ID cache", async () => {
+  const dashboard = await readFile(new URL("../broiler-dashboard.js", import.meta.url), "utf8");
+  assert.match(dashboard, /AgriPredictFeed\?\.setBatches\?\.\(data\.batches, activeBatchId\)/);
+});
