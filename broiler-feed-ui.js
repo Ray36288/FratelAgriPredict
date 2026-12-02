@@ -305,7 +305,7 @@
     try {
       const saved = await window.FratelCloud.saveLivestockBatch(batch, "broiler");
       batch.cloudId = saved.cloudId;
-      window.dispatchEvent(new CustomEvent("agripredict:broiler-data-updated"));
+      document.dispatchEvent(new CustomEvent("agripredict:broiler-data-updated"));
     } catch(error) {
       batch.records = batch.records.filter(item => item.id !== record.id);
       throw error;
