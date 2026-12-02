@@ -98,7 +98,8 @@
         targetAgeDays:n(b.targetAgeDays)||28,targetWeight:n(b.targetWeight),targetFeedPerBird:n(b.targetFeedPerBird),active:true
       };
     });
-    const requestedId = $("#batchSelect")?.value || "";\n    const selectedId = mapped.some(batch => batch.id === requestedId) ? requestedId : (mapped[0]?.id || "");
+    const requestedId = $("#batchSelect")?.value || "";
+    const selectedId = mapped.some(batch => batch.id === requestedId) ? requestedId : (mapped[0]?.id || "");
     APP.setBatches(mapped, selectedId);
     return mapped[0] || null;
   }
