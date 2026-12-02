@@ -134,8 +134,8 @@
       if(submit)submit.disabled=true;
       try {
         const values=Object.fromEntries(new FormData(form).entries());
-        await onSave(values);
-        d.close(); refresh(); notify("Feed record saved to Supabase.");
+        const savedResult=await onSave(values);
+        d.close(); refresh(); notify(savedResult?.message || "Feed record saved to Supabase.");
       } catch(err) {
         $("#feedEntryError",d).textContent=err.message || "Could not save record online.";
       } finally { if(submit)submit.disabled=false; }
@@ -302,9 +302,14 @@
       notes:"Recorded through Feed Management"
     });
     if (!window.FratelCloud) throw new Error("Supabase broiler storage is unavailable.");
-    const saved = await window.FratelCloud.saveLivestockBatch(batch, "broiler");
-    batch.cloudId = saved.cloudId;
-    window.dispatchEvent(new CustomEvent("agripredict:broiler-data-updated"));
+    try {
+      const saved = await window.FratelCloud.saveLivestockBatch(batch, "broiler");
+      batch.cloudId = saved.cloudId;
+      window.dispatchEvent(new CustomEvent("agripredict:broiler-data-updated"));
+    } catch(error) {
+      batch.records = batch.records.filter(item => item.id !== record.id);
+      throw error;
+    }
   }
 
   function switchTab(name) {
@@ -489,7 +494,11 @@
           field("allocationId","Feed allocation","select",{options:[]}),
           field("quantity","Feed actually eaten (kg)","number",{min:0.01,step:"0.01"}),
           field("date","Date","date",{value:new Date().toISOString().slice(0,10)})
-        ],async v=>{const record=await APP.recordConsumption(v);await syncFeedConsumptionToBroiler(record);});
+        ],async v=>{
+          const record=await APP.recordConsumption(v);
+          try { await syncFeedConsumptionToBroiler(record); }
+          catch(error) { return {message:"Feed consumption was saved in Feed Management, but the broiler daily record could not sync: "+error.message}; }
+        });
       }
     });
     $("#runFeedSensitivityBtn")?.addEventListener("click",()=>{const id=$("#sensitivityIngredient")?.value;const change=n($("#sensitivityPriceChange")?.value);const formula=state.formulas.find(f=>f.status==="active");const out=$("#feedSensitivityResults");if(!out)return;if(!formula)return out.textContent="Create a formula first.";try{const result=APP.formulaPriceSimulation(formula.id,{[id]:change});out.textContent=`Estimated formula cost: ${money(result.simulatedCostPerKg)} per kg (${result.percentageChange>=0?"+":""}${fmt(result.percentageChange)}%).`; }catch(err){out.textContent=err.message;}});
@@ -546,6 +555,8 @@
       catch (error) { notify("Feed records could not be loaded from Supabase: " + (error.message || "Check your connection.")); }
     }
     currentBatch();
+    document.addEventListener("agripredict:broiler-data-updated", () => { currentBatch(); render(); });
+    document.addEventListener("change", event => { if (event.target.id === "batchSelect") { currentBatch(); render(); } });
     document.addEventListener("agripredict:feed-data-updated", () => render());
     document.addEventListener("agripredict:cloud-save-error", event => {
       if (event.detail?.module === "feed") notify("Feed cloud sync failed: " + (event.detail.message || "Check your connection."));
