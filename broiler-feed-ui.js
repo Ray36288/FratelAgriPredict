@@ -101,7 +101,7 @@
     const requestedId = $("#batchSelect")?.value || "";
     const selectedId = mapped.some(batch => batch.id === requestedId) ? requestedId : (mapped[0]?.id || "");
     APP.setBatches(mapped, selectedId);
-    return mapped[0] || null;
+    return mapped.find(batch => batch.id === selectedId) || mapped[0] || null;
   }
 
   function ensureDialog() {
@@ -473,7 +473,7 @@
       if(button.id==="allocateFeedBtn") openForm("Allocate feed to batch",[field("batchId","Broiler batch","select",{options:batchOptions()}),field("formulaId","Feed formula","select",{options:formulaOptions()}),field("quantity","Quantity (kg)","number",{min:0.01,step:"0.01"}),field("date","Allocation date","date",{value:new Date().toISOString().slice(0,10)})],v=>APP.allocateFeed(v));
       if(button.id==="recordDailyFeedBtn") {
         if(!state.allocations.length) { notify("First record feed production and allocate finished feed to a broiler batch."); return; }
-        const selectedBatch=state.selectedBatch||state.batches[0]?.id||"";
+        const selectedBatch=$("#batchSelect")?.value||state.selectedBatch||state.batches[0]?.id||"";
         openForm("Record feed consumption",[
           field("batchId","Batch","select",{options:batchOptions(),value:selectedBatch}),
           field("allocationId","Feed allocation","select",{options:[]}),
