@@ -22,7 +22,7 @@ test("planner change handler routes the remaining controls in capture phase", ()
   for (const id of ["bwiFlockSource", "bwiStage"]) {
     assert.ok(handler.includes('t.id==="' + id + '"'), "Dropdown " + id + " is not routed");
   }
-  assert.ok(handler.includes('[data-week-formula]'), "Weekly formula selection is not routed");
+  assert.ok(handler.includes("t.dataset.weekFormula"), "Weekly formula selection is not routed");
   assert.ok(handler.includes('[data-intake-day]'), "Daily intake inputs are not routed");
   assert.ok(handler.includes(",true);"), "Change listener must use capture phase");
 });
