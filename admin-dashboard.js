@@ -417,8 +417,7 @@
     openModal('Add project enrolment', 'enrolment', `
       <div class="field"><label>Farmer account</label><select name="farmer_id" required><option value="">Select farmer</option>${activeFarmers.map(person => `<option value="${escapeHtml(person.id)}">${escapeHtml(person.full_name || person.email || person.id)}${person.email ? ` — ${escapeHtml(person.email)}` : ''}</option>`).join('')}</select></div>
       <div class="field"><label>Active project</label><select name="project_id" required><option value="">Select project</option>${activeProjects.map(project => `<option value="${escapeHtml(project.id)}">${escapeHtml(project.name)}</option>`).join('')}</select></div>
-      <div class="field"><label>System enrolment date</label><input name="enrolled_at" type="date" required value="${new Date().toISOString().slice(0,10)}"></div>
-      <div class="field"><label>Farm/project start date</label><input name="project_started_on" type="date" max="${new Date().toISOString().slice(0,10)}" required value="${new Date().toISOString().slice(0,10)}"><span class="field-help">For a farmer whose operation already exists, enter the real historical start date. This is kept separately from the date they joined AgriPredict.</span></div>
+      <div class="field"><label>Farm/project start date</label><input name="project_started_on" type="date" max="${new Date().toISOString().slice(0,10)}" required value="${new Date().toISOString().slice(0,10)}"><span class="field-help">For a farmer whose operation already exists, enter the real historical start date. The system enrolment timestamp is recorded automatically.</span></div>
       <p class="field-help">A farmer can enrol once in each project. Re-entry after an approved exit requires a one-use administrator permission.</p>`);
   }
 
