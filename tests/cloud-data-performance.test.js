@@ -42,7 +42,8 @@ test("feed hydration requests only fields it uses and overlaps broiler batch loa
   assert.ok(start >= 0 && end > start, "Feed load function is missing");
   const loader = source.slice(start, end);
   assert.match(loader, /const batchesPromise = loadLivestockBatches\("broiler", createIfMissing\)/);
-  assert.match(loader, /batchesPromise\s*\n\s*\]\s*=\s*await Promise\.all/);
+  assert.match(loader, /const \\[([\\s\\S]*?)\\bbatches\\]\\s*=\\s*await Promise\\.all\\(\\[/);
+  assert.match(loader, /batchesPromise\\s*\\]\\);/);
   assert.match(loader, /select\("feed_ingredients", "id,name,category,unit,current_price/);
   assert.ok(!/select\("feed_ingredients", "\*"/.test(loader));
   assert.match(loader, /const ingredientById = new Map/);
