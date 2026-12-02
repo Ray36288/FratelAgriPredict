@@ -547,7 +547,7 @@
     const paidAmount = number(data.paidAmount);
     const purchase = {
       id: uid(),
-      supplierId: supplier.id,
+      supplierId: supplier?.id || null,
       ingredientId: ingredient.id,
       invoiceNumber: data.invoiceNumber || "",
       date: data.date || today(),
