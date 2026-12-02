@@ -1084,9 +1084,10 @@
   });
 
   client().auth.onAuthStateChange((_event, session) => {
-    currentUser = session?.user || null;
+    const nextUser = session?.user || null;
+    if (currentUser?.id !== nextUser?.id) feedSnapshotsByUser.clear();
+    currentUser = nextUser;
     farmPromise = null;
     enterprisePromises.clear();
-    feedSnapshotsByUser.clear();
   });
 })();
