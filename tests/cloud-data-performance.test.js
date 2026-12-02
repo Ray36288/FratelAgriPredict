@@ -35,6 +35,8 @@ test("formula ingredient rows are reconciled in bulk, not in a per-formula reque
 });
 
 test("feed hydration requests only fields it uses and overlaps broiler batch loading", () => {
+  assert.match(source, /const livestockBatchLoadPromises = new Map\(\)/);
+  assert.match(source, /if \(pending\) return pending/);
   const start = source.indexOf("async function loadFeedState(");
   const end = source.indexOf("async function saveForecastRun(", start);
   assert.ok(start >= 0 && end > start, "Feed load function is missing");
