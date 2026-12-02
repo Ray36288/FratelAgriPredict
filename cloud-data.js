@@ -37,6 +37,7 @@
   let currentUser = null;
   let farmPromise = null;
   const enterprisePromises = new Map();
+  const livestockBatchLoadPromises = new Map();
   // Last successfully loaded/saved feed snapshot for each signed-in user.
   // It lets subsequent saves send only changed rows, while the first save
   // after a fresh page load still performs a full safe sync.
@@ -233,32 +234,47 @@
   }
 
   async function loadLivestockBatches(enterpriseType = "broiler", createIfMissing = true) {
+    const { user } = await ready();
     const enterpriseKey = normaliseEnterpriseType(enterpriseType);
-    const enterprise = createIfMissing
-      ? await ensureEnterprise(enterpriseKey, enterpriseDisplayName(enterpriseKey))
-      : await findEnterprise(enterpriseKey);
-    if (!enterprise) return [];
-    const rows = await select("livestock_batches", "*", query =>
-      query.eq("enterprise_id", enterprise.id).order("start_date", { ascending: false })
-    );
-    return rows.map(row => {
-      const saved = row.metadata?.appBatch && typeof row.metadata.appBatch === "object"
-        ? row.metadata.appBatch : {};
-      return {
-        ...saved,
-        id: row.metadata?.localId || row.id,
-        cloudId: row.id,
-        name: saved.name || row.batch_name,
-        breed: saved.breed || row.breed || "",
-        placementDate: saved.placementDate || row.start_date,
-        initialBirds: saved.initialBirds ?? row.opening_quantity,
-        initialWeight: saved.initialWeight ?? (row.opening_avg_weight_kg ? row.opening_avg_weight_kg * 1000 : 0),
-        targetAgeDays: saved.targetAgeDays ?? null,
-        notes: saved.notes || row.notes || "",
-        records: Array.isArray(saved.records) ? saved.records : [],
-        priceChanges: Array.isArray(saved.priceChanges) ? saved.priceChanges : []
-      };
-    });
+    const cacheKey = `${user.id}:${enterpriseKey}:${createIfMissing ? "create" : "read"}`;
+    const pending = livestockBatchLoadPromises.get(cacheKey);
+    if (pending) return pending;
+
+    const loadPromise = (async () => {
+      const enterprise = createIfMissing
+        ? await ensureEnterprise(enterpriseKey, enterpriseDisplayName(enterpriseKey))
+        : await findEnterprise(enterpriseKey);
+      if (!enterprise) return [];
+      const rows = await select("livestock_batches", "*", query =>
+        query.eq("enterprise_id", enterprise.id).order("start_date", { ascending: false })
+      );
+      return rows.map(row => {
+        const saved = row.metadata?.appBatch && typeof row.metadata.appBatch === "object"
+          ? row.metadata.appBatch : {};
+        return {
+          ...saved,
+          id: row.metadata?.localId || row.id,
+          cloudId: row.id,
+          name: saved.name || row.batch_name,
+          breed: saved.breed || row.breed || "",
+          placementDate: saved.placementDate || row.start_date,
+          initialBirds: saved.initialBirds ?? row.opening_quantity,
+          initialWeight: saved.initialWeight ?? (row.opening_avg_weight_kg ? row.opening_avg_weight_kg * 1000 : 0),
+          targetAgeDays: saved.targetAgeDays ?? null,
+          notes: saved.notes || row.notes || "",
+          records: Array.isArray(saved.records) ? saved.records : [],
+          priceChanges: Array.isArray(saved.priceChanges) ? saved.priceChanges : []
+        };
+      });
+    })();
+    livestockBatchLoadPromises.set(cacheKey, loadPromise);
+    try {
+      return await loadPromise;
+    } finally {
+      if (livestockBatchLoadPromises.get(cacheKey) === loadPromise) {
+        livestockBatchLoadPromises.delete(cacheKey);
+      }
+    }
   }
 
   async function saveLivestockBatch(batch, enterpriseType = "broiler") {
@@ -1085,7 +1101,10 @@
 
   client().auth.onAuthStateChange((_event, session) => {
     const nextUser = session?.user || null;
-    if (currentUser?.id !== nextUser?.id) feedSnapshotsByUser.clear();
+    if (currentUser?.id !== nextUser?.id) {
+      feedSnapshotsByUser.clear();
+      livestockBatchLoadPromises.clear();
+    }
     currentUser = nextUser;
     farmPromise = null;
     enterprisePromises.clear();
