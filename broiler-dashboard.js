@@ -347,7 +347,7 @@
     $("#workspaceView").hidden = false;
 
     populateBatchSelect();
-    renderDashboard();
+    // navigate("home") performs the dashboard render; avoid rendering it twice.
     navigate("home");
   }
 
