@@ -1086,6 +1086,9 @@
                 id,
                 project_id,
                 enrolled_at,
+                project_started_on,
+                status,
+                unenrolled_at,
                 projects (
                     id,
                     name,
@@ -1111,27 +1114,34 @@
             return;
         }
 
-        const enrolledProjects = (enrollments || [])
+        const [{ data: exitRequests, error: exitError }, { data: reentryPermissions, error: permissionError }] = await Promise.all([
+            supabase
+                .from("project_unenrollment_requests")
+                .select("id,enrollment_id,status,reason,requested_at,admin_response")
+                .eq("farmer_id", farmerId)
+                .order("requested_at", { ascending: false }),
+            supabase
+                .from("project_enrollment_permissions")
+                .select("id,project_id,granted_at,reason,consumed_at")
+                .eq("farmer_id", farmerId)
+                .order("granted_at", { ascending: false })
+        ]);
+
+        if (exitError) throw exitError;
+        if (permissionError) throw permissionError;
+
+        const activeEnrollmentRows = (enrollments || []).filter(item => item.status === "active");
+        const enrolledProjects = activeEnrollmentRows
             .map(item => item.projects)
             .filter(Boolean);
 
         updateProjectCount(enrolledProjects.length);
-
-        renderProjectCatalogue(
-            projects || [],
-            enrollments || []
-        );
-
-        renderMyProjects(enrolledProjects);
-
+        renderProjectCatalogue(projects || [], enrollments || [], reentryPermissions || []);
+        renderMyProjects(activeEnrollmentRows, exitRequests || []);
         renderDashboardProjectSummary(enrolledProjects);
 
-        // Connect enrolled project context to the read-only whole-farm
-        // portfolio module. This does not write or alter any farm records.
-        window.AgriPredictFarmPortfolio?.setProjects(
-            enrolledProjects,
-            enrollments || []
-        );
+        // Connect active enterprise context to the read-only whole-farm portfolio.
+        window.AgriPredictFarmPortfolio?.setProjects(enrolledProjects, activeEnrollmentRows);
     }
 
 
@@ -1215,153 +1225,212 @@
        15. DISPLAY AVAILABLE PROJECTS
     ===================================================== */
 
-    function renderProjectCatalogue(projects, enrollments) {
-        const enrolledIds = new Set(
-            enrollments.map(item => item.project_id)
-        );
+    function renderProjectCatalogue(projects, enrollments, permissions = []) {
+        const activeIds = new Set(enrollments.filter(item => item.status === "active").map(item => item.project_id));
+        const historyIds = new Set(enrollments.map(item => item.project_id));
+        const availablePermissions = new Set(permissions.filter(item => !item.consumed_at).map(item => item.project_id));
 
         projects.forEach(project => {
-            const slug = project.slug?.toLowerCase();
-
-            const controls = PROJECT_CONTROLS[slug];
-
+            const controls = PROJECT_CONTROLS[project.slug?.toLowerCase()];
             if (!controls) return;
-
-            const button = document.getElementById(
-                controls.button
-            );
-
-            const status = document.getElementById(
-                controls.status
-            );
-
+            const button = document.getElementById(controls.button);
+            const status = document.getElementById(controls.status);
             if (!button) {
-                console.warn(
-                    "Project enrollment button not found:",
-                    controls.button
-                );
+                console.warn("Project enrollment button not found:", controls.button);
                 return;
             }
 
-            const isEnrolled = enrolledIds.has(project.id);
-
-            button.disabled = isEnrolled;
-
-            button.textContent = isEnrolled
+            const isActive = activeIds.has(project.id);
+            const hasHistory = historyIds.has(project.id);
+            const canReenter = hasHistory && availablePermissions.has(project.id);
+            button.disabled = isActive || (hasHistory && !canReenter);
+            button.textContent = isActive
                 ? "Already Enrolled"
-                : "Enroll Now";
+                : hasHistory
+                    ? (canReenter ? "Enroll Again" : "Admin Approval Required")
+                    : "Enroll Now";
 
             if (status) {
-                status.textContent = isEnrolled
+                status.textContent = isActive
                     ? "Enrolled"
-                    : "Available";
+                    : hasHistory
+                        ? (canReenter ? "Re-entry approved" : "Re-entry requires administrator approval")
+                        : "Available";
             }
 
             button.onclick = null;
-
-            if (!isEnrolled) {
-                button.onclick = () => {
-                    enrollInProject(project);
-                };
-            }
+            if (!button.disabled) button.onclick = () => enrollInProject(project);
         });
     }
-
 
     /* =====================================================
        16. ENROLL IN A PROJECT
     ===================================================== */
 
+    function localDateInputValue() {
+        const now = new Date();
+        return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
+    }
+
+    function chooseProjectStartDate(project) {
+        const dialog = document.getElementById("projectEnrollmentDialog");
+        const form = document.getElementById("projectEnrollmentForm");
+        if (!dialog || !form) {
+            alert("The project enrolment form is unavailable. Refresh the page and try again.");
+            return Promise.resolve(null);
+        }
+        const today = localDateInputValue();
+        const dateInput = form.elements.project_started_on;
+        document.getElementById("projectEnrollmentTitle").textContent = `Enrol in ${project.name}`;
+        dateInput.value = today;
+        dateInput.max = today;
+
+        return new Promise(resolve => {
+            let finished = false;
+            const finish = value => {
+                if (finished) return;
+                finished = true;
+                form.onsubmit = null;
+                document.getElementById("cancelProjectEnrollment").onclick = null;
+                dialog.oncancel = null;
+                if (dialog.open) dialog.close();
+                resolve(value);
+            };
+            form.onsubmit = event => {
+                event.preventDefault();
+                if (!form.reportValidity()) return;
+                finish(dateInput.value);
+            };
+            document.getElementById("cancelProjectEnrollment").onclick = () => finish(null);
+            dialog.oncancel = event => {
+                event.preventDefault();
+                finish(null);
+            };
+            dialog.showModal();
+        });
+    }
+
+    function chooseProjectExitReason(project) {
+        const dialog = document.getElementById("projectExitDialog");
+        const form = document.getElementById("projectExitForm");
+        if (!dialog || !form) {
+            alert("The project exit request form is unavailable. Refresh the page and try again.");
+            return Promise.resolve(null);
+        }
+        document.getElementById("projectExitTitle").textContent = `Request to leave ${project.name}`;
+        form.elements.reason.value = "";
+
+        return new Promise(resolve => {
+            let finished = false;
+            const finish = value => {
+                if (finished) return;
+                finished = true;
+                form.onsubmit = null;
+                document.getElementById("cancelProjectExit").onclick = null;
+                dialog.oncancel = null;
+                if (dialog.open) dialog.close();
+                resolve(value);
+            };
+            form.onsubmit = event => {
+                event.preventDefault();
+                if (!form.reportValidity()) return;
+                finish(form.elements.reason.value.trim());
+            };
+            document.getElementById("cancelProjectExit").onclick = () => finish(null);
+            dialog.oncancel = event => {
+                event.preventDefault();
+                finish(null);
+            };
+            dialog.showModal();
+        });
+    }
+
     async function enrollInProject(project) {
         const supabase = getSupabase();
-
         if (!supabase) return;
-
         if (!project?.id || !project?.name) {
             alert("Invalid project information.");
             return;
         }
 
+        let button = null;
         try {
-            const {
-                data: sessionData,
-                error: sessionError
-            } = await supabase.auth.getSession();
-
+            const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
             if (sessionError) throw sessionError;
-
             const user = sessionData?.session?.user;
-
             if (!user) {
                 window.location.href = "auth.html";
                 return;
             }
 
-            const confirmed = confirm(
-                `Enroll in ${project.name}?\n\n` +
-                "You will be able to manage this farming project from My Projects."
-            );
-
-            if (!confirmed) return;
-
-            const controls = PROJECT_CONTROLS[
-                project.slug?.toLowerCase()
-            ];
-
-            const button = controls
-                ? document.getElementById(controls.button)
-                : null;
-
+            const controls = PROJECT_CONTROLS[project.slug?.toLowerCase()];
+            button = controls ? document.getElementById(controls.button) : null;
             if (button?.disabled) return;
 
-            setButtonLoading(
-                button,
-                true,
-                "Enrolling..."
-            );
+            const projectStartedOn = await chooseProjectStartDate(project);
+            if (!projectStartedOn) return;
+            setButtonLoading(button, true, "Saving...");
 
-            const { error } = await supabase
-                .from("project_enrollments")
-                .insert({
-                    farmer_id: user.id,
-                    project_id: project.id
-                });
-
+            const { error } = await supabase.rpc("farmer_enroll_project", {
+                p_project_id: project.id,
+                p_project_started_on: projectStartedOn
+            });
             if (error) throw error;
 
-            alert(
-                `You have successfully enrolled in ${project.name}.`
-            );
-
-            await loadFarmerProjects(
-                supabase,
-                user.id
-            );
-
+            alert(`You have successfully enrolled in ${project.name}. Your farm's actual start date has been saved.`);
+            await loadFarmerProjects(supabase, user.id);
         } catch (error) {
             console.error("Enrollment error:", error);
-
-            alert(
-                getErrorMessage(
-                    error,
-                    "Unable to enroll in this project."
-                )
-            );
-
-            const controls = PROJECT_CONTROLS[
-                project.slug?.toLowerCase()
-            ];
-
-            const button = controls
-                ? document.getElementById(controls.button)
-                : null;
-
-            setButtonLoading(button, false, "Enroll Now");
+            alert(getErrorMessage(error, "Unable to enroll in this project."));
+            const { data } = await supabase.auth.getUser();
+            if (data?.user) {
+                await loadFarmerProjects(supabase, data.user.id).catch(loadError => {
+                    console.error("Could not refresh project enrolment status:", loadError);
+                });
+            }
+            if (button && !button.disabled) setButtonLoading(button, false, "Enroll Now");
         }
     }
 
+    async function requestProjectUnenrollment(enrollment, project, button) {
+        const supabase = getSupabase();
+        if (!supabase || !enrollment?.id || !project?.id) return;
 
+        try {
+            const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+            if (sessionError) throw sessionError;
+            const user = sessionData?.session?.user;
+            if (!user) {
+                window.location.href = "auth.html";
+                return;
+            }
 
+            const reason = await chooseProjectExitReason(project);
+            if (!reason) return;
+            if (button) {
+                button.disabled = true;
+                button.textContent = "Submitting...";
+            }
+
+            const { error } = await supabase.from("project_unenrollment_requests").insert({
+                enrollment_id: enrollment.id,
+                farmer_id: user.id,
+                reason,
+                status: "pending"
+            });
+            if (error) throw error;
+
+            alert("Your request has been sent. The project remains active until an administrator approves the exit.");
+            await loadFarmerProjects(supabase, user.id);
+        } catch (error) {
+            console.error("Project exit request error:", error);
+            alert(getErrorMessage(error, "Unable to submit the exit request."));
+            if (button) {
+                button.disabled = false;
+                button.textContent = "Request exit";
+            }
+        }
+    }
 
     /* =====================================================
        FARM PROJECT VISUALS
@@ -1408,114 +1477,82 @@
        17. DISPLAY MY PROJECTS
     ===================================================== */
 
-    function renderMyProjects(projects) {
+    function renderMyProjects(enrollmentRows, exitRequests = []) {
         const section = document.getElementById("myProjects");
-
         if (!section) return;
 
-        let container = section.querySelector(
-            "#myProjectsContainer, .my-projects-container"
-        );
-
+        let container = section.querySelector("#myProjectsContainer, .my-projects-container");
         if (!container) {
             container = document.createElement("div");
             container.id = "myProjectsContainer";
             container.className = "my-projects-container";
-
             section.appendChild(container);
         }
 
         container.innerHTML = "";
-
-        if (!projects.length) {
+        if (!enrollmentRows.length) {
             container.innerHTML = `
                 <div class="dashboard-panel empty-state">
                     <div class="empty-state-icon">🌱</div>
-
-                    <h3>You have not enrolled in a project yet</h3>
-
-                    <p>
-                        Explore the available agricultural projects
-                        and choose the enterprises you want to manage.
-                    </p>
-
-                    <button
-                        type="button"
-                        class="primary-action"
-                        data-dashboard-section="availableProjects">
-                        Explore Projects
-                    </button>
-                </div>
-            `;
-
-            container.querySelector("button")
-                ?.addEventListener("click", () => {
-                    const link = document.querySelector('.sidebar-link[href="#availableProjects"]');
-                    if (link) link.click();
-                    else {
-                        const target = document.getElementById("availableProjects");
-                        target?.classList.add("active-section");
-                    }
-                });
-
+                    <h3>You have no active project enrolments</h3>
+                    <p>Choose a project below. For a farm already operating, enter the date it actually started. Re-entry after an approved exit requires administrator permission.</p>
+                    <button type="button" class="primary-action" data-dashboard-section="availableProjects">Explore Projects</button>
+                </div>`;
+            container.querySelector("button")?.addEventListener("click", () => {
+                const link = document.querySelector('.sidebar-link[href="#availableProjects"]');
+                if (link) link.click();
+                else document.getElementById("availableProjects")?.classList.add("active-section");
+            });
             return;
         }
 
-        projects.forEach(project => {
+        enrollmentRows.forEach(enrollment => {
+            const project = enrollment.projects;
+            if (!project) return;
+            const pendingRequest = exitRequests.find(request =>
+                request.enrollment_id === enrollment.id && request.status === "pending"
+            );
+            const visual = projectVisual(project);
             const card = document.createElement("article");
-
             card.className = "agri-project-card";
 
-            const visual = projectVisual(project);
+            const formatDate = value => {
+                if (!value) return "Not recorded";
+                const date = new Date(`${String(value).slice(0,10)}T00:00:00`);
+                return Number.isNaN(date.getTime())
+                    ? "Not recorded"
+                    : new Intl.DateTimeFormat(undefined, { day: "2-digit", month: "short", year: "numeric" }).format(date);
+            };
 
             card.innerHTML = `
                 <div class="project-image project-image-enrolled">
-                    <img class="project-photo"
-                        src="${escapeHTML(visual.src)}"
+                    <img class="project-photo" src="${escapeHTML(visual.src)}"
                         data-fallback="${escapeHTML(visual.fallback)}"
-                        alt="${escapeHTML(project.name)} farming project"
-                        loading="lazy">
+                        alt="${escapeHTML(project.name)} farming project" loading="lazy">
                     <span class="project-image-symbol" aria-hidden="true">${visual.icon}</span>
                     <span class="project-image-state">ENROLLED</span>
                 </div>
-
                 <div class="project-card-content">
-                    <span class="project-category">
-                        ${escapeHTML(
-                            project.category || "Agriculture"
-                        )}
-                    </span>
-
-                    <h3>
-                        ${escapeHTML(project.name)}
-                    </h3>
-
-                    <p>
-                        ${escapeHTML(
-                            project.description ||
-                            "Manage your farming enterprise."
-                        )}
-                    </p>
-
-                    <div class="project-card-footer">
-                        <span class="enrollment-status">
-                            Active project
-                        </span>
-
-                        <button
-                            type="button"
-                            class="project-enroll-button open-project-button">
-                            Open Project
-                        </button>
+                    <span class="project-category">${escapeHTML(project.category || "Agriculture")}</span>
+                    <h3>${escapeHTML(project.name)}</h3>
+                    <p>${escapeHTML(project.description || "Manage your farming enterprise.")}</p>
+                    <p class="project-date-detail">Farm/project started: <strong>${escapeHTML(formatDate(enrollment.project_started_on))}</strong></p>
+                    <div class="project-card-footer project-card-footer-actions">
+                        <span class="enrollment-status">${pendingRequest ? "Exit request pending review" : "Active project"}</span>
+                        <div class="project-management-actions">
+                            <button type="button" class="project-enroll-button open-project-button">Open Project</button>
+                            <button type="button" class="project-exit-request-button" ${pendingRequest ? "disabled" : ""}>
+                                ${pendingRequest ? "Exit request pending" : "Request exit"}
+                            </button>
+                        </div>
                     </div>
-                </div>
-            `;
+                </div>`;
 
-            card.querySelector(
-                ".open-project-button"
-            )?.addEventListener("click", () => {
-                openFarmerProject(project);
-            });
+            card.querySelector(".open-project-button")?.addEventListener("click", () => openFarmerProject(project));
+            const exitButton = card.querySelector(".project-exit-request-button");
+            if (exitButton && !pendingRequest) {
+                exitButton.addEventListener("click", () => requestProjectUnenrollment(enrollment, project, exitButton));
+            }
 
             container.appendChild(card);
             bindProjectImageFallback(card);
