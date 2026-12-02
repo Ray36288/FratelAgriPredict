@@ -21,7 +21,7 @@ test("feed saves diff against a per-user baseline instead of re-upserting unchan
   assert.match(source, /const changedIngredients = changedFeedRows\(ingredients, baseline\?\.ingredients\)/);
   assert.match(source, /const changedConsumption = changedFeedRows\(consumption, baseline\?\.consumption\)/);
   assert.match(source, /feedSnapshotsByUser\.set\(user\.id, cloneFeedSnapshot\(loadedState\)\)/);
-  assert.match(source, /feedSnapshotsByUser\.clear\(\)/, "Account changes must invalidate cached feed state");
+  assert.match(source, /if\s*\(currentUser\?\.id !== nextUser\?\.id\) feedSnapshotsByUser\.clear\(\)/, "Only account changes should invalidate cached feed state");
 });
 
 test("formula ingredient rows are reconciled in bulk, not in a per-formula request loop", () => {
