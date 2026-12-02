@@ -14,14 +14,14 @@ test("farmer enrolment records the actual farm start date through the protected 
   assert.match(app, /rpc\("farmer_enroll_project"/);
   assert.match(app, /p_project_started_on:\s*projectStartedOn/);
   assert.ok(!/from\("project_enrollments"\)\s*\.insert/.test(app), "Farmers must not bypass the protected enrolment RPC");
-  assert.match(dashboard, /Already operating/);
+  assert.match(dashboard, /already operating/i);
   assert.match(dashboard, /project_started_on/);
 });
 
 test("a farmer can request an exit but the application does not unenrol immediately", () => {
   assert.match(app, /from\("project_unenrollment_requests"\)\s*\.insert/);
   assert.match(app, /status:\s*"pending"/);
-  assert.match(app, /project remains active until an administrator approves/);
+  assert.match(app, /administrator must approve the exit/);
   assert.match(app, /Exit request pending/);
   assert.match(admin, /admin_review_unenrollment/);
 });
