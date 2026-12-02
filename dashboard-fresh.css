@@ -241,3 +241,45 @@ body.dashboard-page{margin:0}*{box-sizing:border-box}.dashboard-layout{min-heigh
 .quick-action-card:nth-child(2) > span { background: var(--ap-teal-pale) !important; color: #0B8278 !important; }
 .quick-action-card:nth-child(3) > span { background: var(--ap-blue-pale) !important; color: #1479B0 !important; }
 .dashboard-message { background: var(--ap-red-pale) !important; border-color: #F5D4D5 !important; color: #A92E35 !important; }
+
+
+/* Controlled project enrolment and administrator-approved exit dialogs */
+.dashboard-action-dialog {
+  width: min(520px, calc(100% - 28px));
+  max-width: 520px;
+  border: 1px solid var(--ap-border, #dce7df);
+  border-radius: 18px;
+  padding: 0;
+  color: var(--ap-text, #173328);
+  background: var(--ap-surface, #fff);
+  box-shadow: 0 24px 80px rgba(12, 42, 29, .24);
+}
+.dashboard-action-dialog::backdrop { background: rgba(9, 28, 20, .56); backdrop-filter: blur(3px); }
+.dashboard-action-dialog form { padding: 26px; }
+.dashboard-dialog-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:14px; }
+.dashboard-dialog-heading h2 { margin:5px 0 0; font-size:1.35rem; line-height:1.25; }
+.dashboard-dialog-heading .section-eyebrow { font-size:.68rem; font-weight:800; letter-spacing:.12em; color:var(--ap-green,#17854b); }
+.dashboard-dialog-close { width:36px; height:36px; border:0; border-radius:50%; background:#f1f5f2; color:#31483b; font-size:1.4rem; cursor:pointer; flex:0 0 auto; }
+.dashboard-action-dialog form > p { color:var(--ap-muted,#617469); line-height:1.55; margin:0 0 18px; }
+.dashboard-dialog-field { display:grid; gap:8px; color:var(--ap-text,#173328); font-weight:700; font-size:.92rem; }
+.dashboard-dialog-field input,.dashboard-dialog-field textarea { width:100%; box-sizing:border-box; border:1px solid #cad8ce; border-radius:10px; padding:12px 13px; font:inherit; color:inherit; background:#fff; }
+.dashboard-dialog-field input:focus,.dashboard-dialog-field textarea:focus { outline:3px solid rgba(30,145,79,.15); border-color:#238e53; }
+.dashboard-dialog-help { margin:10px 0 0 !important; font-size:.82rem; }
+.dashboard-dialog-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:24px; }
+.dashboard-dialog-actions button { min-height:42px; border-radius:10px; padding:0 16px; font:inherit; font-weight:700; cursor:pointer; }
+.dashboard-dialog-secondary { border:1px solid #cfdbd2; color:#31483a; background:#fff; }
+.dashboard-dialog-primary { border:1px solid #187b43; color:#fff; background:#187b43; }
+.dashboard-dialog-primary:hover { background:#126b39; }
+.project-date-detail { color:var(--ap-muted,#617469); font-size:.82rem; margin:8px 0 14px; }
+.project-card-footer-actions { align-items:flex-start; flex-wrap:wrap; gap:12px; }
+.project-management-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.project-exit-request-button { border:1px solid #dfbdb9; border-radius:9px; padding:9px 12px; background:#fff; color:#93453d; font:inherit; font-size:.82rem; font-weight:700; cursor:pointer; }
+.project-exit-request-button:hover { background:#fff6f4; }
+.project-exit-request-button:disabled { opacity:.65; cursor:not-allowed; color:#66736b; border-color:#d7dfd9; }
+@media (max-width:540px) {
+  .dashboard-action-dialog form { padding:20px; }
+  .dashboard-dialog-actions { flex-direction:column-reverse; }
+  .dashboard-dialog-actions button { width:100%; }
+  .project-management-actions { width:100%; }
+  .project-management-actions button { flex:1 1 auto; }
+}
