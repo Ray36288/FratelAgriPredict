@@ -705,17 +705,19 @@
   }
 
   async function loadFeedState(createIfMissing = true) {
-    await ready();
+    const { user } = await ready();
     const farm = createIfMissing ? await ensureFarm() : await findFarm();
     const enterprise = createIfMissing
       ? await ensureEnterprise("broiler", "Broiler Farming")
       : await findEnterprise("broiler");
     if (!farm || !enterprise) {
-      return {
+      const emptyState = {
         ingredients: [], suppliers: [], purchases: [], rawMovements: [], formulas: [],
         production: [], finishedMovements: [], allocations: [], consumption: [],
         priceHistory: [], batches: [], selectedBatch: "", activeTab: "overview"
       };
+      feedSnapshotsByUser.set(user.id, cloneFeedSnapshot(emptyState));
+      return emptyState;
     }
     // Start the batch lookup alongside the feed-table reads so it does not
     // add another sequential network round-trip to initial hydration.
@@ -850,11 +852,13 @@
       date: row.consumed_on, notes: row.notes || "", createdAt: row.created_at
     }));
 
-    return {
+    const loadedState = {
       ingredients, suppliers, purchases, rawMovements, formulas, production,
       finishedMovements, allocations, consumption, priceHistory, batches,
       selectedBatch: batches[0]?.id || "", activeTab: "overview"
     };
+    feedSnapshotsByUser.set(user.id, cloneFeedSnapshot(loadedState));
+    return loadedState;
   }
 
 
@@ -1080,5 +1084,6 @@
     currentUser = session?.user || null;
     farmPromise = null;
     enterprisePromises.clear();
+    feedSnapshotsByUser.clear();
   });
 })();
