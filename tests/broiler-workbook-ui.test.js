@@ -5,26 +5,30 @@ import { readFile } from "node:fs/promises";
 const source = await readFile(new URL("../broiler-workbook-intelligence.js", import.meta.url), "utf8");
 const engine = await readFile(new URL("../broiler-workbook-engine.js", import.meta.url), "utf8");
 
-test("every Daily Feed Planner dropdown is present", () => {
-  for (const id of ["bwiFlockSource", "bwiStage", "bwiWeek7Stage", "bwiIngredient", "bwiSellWeek", "bwiModalFeedSource"]) {
+test("only relevant broiler planner dropdowns remain", () => {
+  for (const id of ["bwiFlockSource", "bwiStage", "bwiModalFeedSource"]) {
     assert.ok(source.includes(id), "Missing dropdown " + id);
+  }
+  for (const removed of ["bwiWeek7Stage", "bwiIngredient", "bwiSellWeek", "bwiEggs"]) {
+    assert.ok(!source.includes(removed), "Unnecessary control remains: " + removed);
   }
 });
 
-test("planner dropdown changes are bound locally in capture phase", () => {
+test("planner change handler routes the remaining controls in capture phase", () => {
   const start = source.indexOf('planner.addEventListener("change"');
-  const end = source.indexOf('planner.addEventListener("input"', start);
+  const end = source.indexOf('planner.addEventListener("click"', start);
   assert.ok(start >= 0 && end > start, "Planner change handler is not bound");
   const handler = source.slice(start, end);
-  for (const id of ["bwiFlockSource", "bwiStage", "bwiWeek7Stage", "bwiIngredient"]) {
+  for (const id of ["bwiFlockSource", "bwiStage"]) {
     assert.ok(handler.includes('t.id==="' + id + '"'), "Dropdown " + id + " is not routed");
   }
-  assert.ok(handler.includes('["bwiSellWeek","bwiSellBirds"'), "Sale week selector is not routed through the sale recalculation handler");
+  assert.ok(handler.includes('[data-week-formula]'), "Weekly formula selection is not routed");
+  assert.ok(handler.includes('[data-intake-day]'), "Daily intake inputs are not routed");
   assert.ok(handler.includes(",true);"), "Change listener must use capture phase");
 });
 
-test("formula and bird-count controls are routed through the planner handler", () => {
-  assert.ok(source.includes('[data-kg],[data-price],[data-intake-day],[data-days],[data-birds],[data-laying],[data-eggdays]'));
+test("formula, intake and bird-count controls are routed through the planner handler", () => {
+  assert.ok(source.includes('[data-kg],[data-price],[data-intake-day],[data-days],[data-birds]'));
   assert.ok(source.includes('function renderManualBirdCounts()'));
   assert.ok(source.includes('model.birdCountByWeek[weekIndex]=birds'));
 });
@@ -44,10 +48,13 @@ test("returning to the planner does not reload over unsaved edits", () => {
   assert.ok(!handler.includes("load()"), "Tab switching must not reload and overwrite unsaved edits");
 });
 
-test("save and use-selected-batch buttons are bound directly to the planner", () => {
+test("save, workbook import and actual-consumption actions are bound to the planner", () => {
   assert.ok(source.includes('planner.addEventListener("click"'));
   assert.ok(source.includes('target.closest("#bwiSave")'));
-  assert.ok(source.includes('target.closest("#bwiUseFlock")'));
+  assert.ok(source.includes('target.closest("#bwiImportIngredients")'));
+  assert.ok(source.includes('target.closest("#bwiRecordConsumption")'));
+  assert.ok(source.includes('importWorkbookIngredients(model.ingredients.map'));
+  assert.ok(!source.includes('target.closest("#bwiUseFlock")'));
 });
 
 test("weekly formula selectors use saved ingredient-catalogue formulas", () => {
@@ -84,4 +91,10 @@ test("planner summaries are calculated from live flock and workbook results", ()
 test("reference workbook and detailed reports are collapsed by default", () => {
   assert.ok(source.includes('<details class=\\\"bwi-details bwi-reference\\\">'));
   assert.ok(source.includes('<details class=\\\"bwi-details bwi-report-details\\\">'));
+});
+
+test("Daily Planner states its workbook coverage and keeps the pullet stage unassigned", () => {
+  assert.ok(source.includes("first 49 days"));
+  assert.ok(source.includes("Later days need actual farm records"));
+  assert.ok(!source.includes("bwiWeek7Stage"));
 });
