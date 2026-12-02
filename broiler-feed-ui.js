@@ -160,8 +160,11 @@
             return '<option value="' + esc(item.id) + '">' +
               esc(formula?.name || "Feed") + ' · ' + fmt(remaining) + ' kg remaining</option>';
           }).join("");
+        const hasAllocations = state.allocations.some(item => item.batchId === batchSelect.value);
         $("#feedEntryError",d).textContent = available.length
-          ? "" : "No feed is allocated to this batch yet. Allocate finished feed before recording consumption.";
+          ? "" : hasAllocations
+            ? "All feed allocated to this batch has been used. Allocate more finished feed to continue."
+            : "No feed is allocated to this batch yet. Allocate finished feed before recording consumption.";
       };
       batchSelect?.addEventListener("change", syncAllocations);
       syncAllocations();
@@ -484,8 +487,10 @@
       if(button.id==="allocateFeedBtn") openForm("Allocate feed to batch",[field("batchId","Broiler batch","select",{options:batchOptions()}),field("formulaId","Feed formula","select",{options:formulaOptions()}),field("quantity","Quantity (kg)","number",{min:0.01,step:"0.01"}),field("date","Allocation date","date",{value:new Date().toISOString().slice(0,10)})],v=>APP.allocateFeed(v));
       if(button.id==="recordDailyFeedBtn") {
         const selectedBatch=$("#batchSelect")?.value||state.selectedBatch||state.batches[0]?.id||"";
-        if(!state.allocations.some(item=>item.batchId===selectedBatch)) {
-          notify("No feed is allocated to this flock yet. Allocate finished feed first.");
+        const hasAvailableFeed=state.allocations.some(item=>item.batchId===selectedBatch&&
+          state.consumption.filter(row=>row.type==="feed"&&row.allocationId===item.id).reduce((total,row)=>total+n(row.quantity),0)<n(item.quantity));
+        if(!hasAvailableFeed) {
+          notify("No allocated feed remains for this flock. Produce and allocate more finished feed before recording consumption.");
           switchTab("allocation");
           return;
         }
