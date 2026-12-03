@@ -2,11 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [app, admin, dashboard, migration] = await Promise.all([
+const [app, admin, dashboard, migration, broilerDashboard, cloudData] = await Promise.all([
   readFile(new URL("../app.js", import.meta.url), "utf8"),
   readFile(new URL("../admin-dashboard.js", import.meta.url), "utf8"),
   readFile(new URL("../dashboard.html", import.meta.url), "utf8"),
-  readFile(new URL("../supabase/migrations/20261202153000_controlled_project_enrollment.sql", import.meta.url), "utf8")
+  readFile(new URL("../supabase/migrations/20261202153000_controlled_project_enrollment.sql", import.meta.url), "utf8"),
+  readFile(new URL("../broiler-dashboard.html", import.meta.url), "utf8"),
+  readFile(new URL("../cloud-data.js", import.meta.url), "utf8")
 ]);
 
 test("farmer enrolment records the actual farm start date through the protected RPC", () => {
@@ -59,4 +61,17 @@ test("linked farm enterprises use the project's original start date", () => {
   assert.match(migration, /add column if not exists project_started_on date/);
   assert.match(migration, /coalesce\(fe\.start_date, pe\.enrolled_at::date, current_date\)/);
   assert.match(migration, /coalesce\(new\.project_started_on, new\.enrolled_at::date, current_date\)/);
+});
+
+
+test("successful enrolment creates the enterprise used by farm data-entry screens", () => {
+  assert.match(migration, /create trigger project_enrollment_create_enterprise\\s+after insert on public\\.project_enrollments/i);
+  assert.match(migration, /execute function agripredict_private\\.create_enterprise_for_enrollment\\(\\)/i);
+  assert.match(migration, /project_enrollment_id, enterprise_type, name, start_date/);
+  assert.match(migration, /coalesce\\(new\\.project_started_on, new\\.enrolled_at::date, current_date\\)/);
+  assert.match(cloudData, /async function saveLivestockBatch/);
+  assert.match(cloudData, /start_date:\s*batch\\.placementDate \\|\\| batch\\.startDate/);
+  assert.match(cloudData, /occurred_at:\s*record\\.date/);
+  assert.match(broilerDashboard, /name="placementDate"/);
+  assert.match(broilerDashboard, /name="initialBirds"/);
 });
