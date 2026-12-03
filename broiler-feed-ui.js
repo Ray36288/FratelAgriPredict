@@ -184,20 +184,20 @@
     const alertBox=$("#feedStockAlerts"); if(alertBox)alertBox.innerHTML=alerts.join("")||'<p class="empty-state">No low-stock alerts.</p>';
     const cat=$("#feedCategorySummary"); if(cat)cat.innerHTML=ingredients.length?ingredients.reduce((acc,x)=>{acc[x.category]=(acc[x.category]||0)+Math.max(0,APP.rawStock(x.id));return acc;},{} ) && Object.entries(ingredients.reduce((a,x)=>(a[x.category]=(a[x.category]||0)+Math.max(0,APP.rawStock(x.id)),a),{})).map(([k,v])=>`<p>${esc(k)} <strong>${fmt(v)} kg</strong></p>`).join(""):'<p class="empty-state">No ingredients yet.</p>';
     renderTable("#ingredientTableBody",Array(10).fill(""),ingredients.map(x=>[esc(x.name),esc(x.category),esc(x.unit||"kg"),money(x.currentPrice),x.protein==null?"—":fmt(x.protein),x.energy==null?"—":fmt(x.energy),x.fibre==null?"—":fmt(x.fibre),`${fmt(APP.rawStock(x.id))} kg`,APP.rawStock(x.id)>0?"In stock":"Out of stock",`<button type="button" class="text-button" data-feed-edit="ingredient" data-id="${esc(x.id)}">Edit</button> <button type="button" class="text-button danger-text" data-feed-delete="ingredient" data-id="${esc(x.id)}">Delete</button>`]),"No ingredients recorded yet.");
-    renderTable("#feedSupplierTableBody",Array(7).fill(""),state.suppliers.map(x=>[esc(x.name),esc(x.contact),esc(x.telephone),esc(x.address),esc(x.notes),x.active?"Active":"Archived",`<span>—</span>`]),"No suppliers recorded yet.");
-    const purchaseRows=state.purchases.map(p=>{
+    renderTable("#feedSupplierTableBody",Array(7).fill(""),state.suppliers.map(x=>[esc(x.name),esc(x.contact),esc(x.telephone),esc(x.address),esc(x.notes),x.active?"Active":"Archived",`<button type="button" class="text-button" data-supplier-edit="${esc(x.id)}">Edit</button> <button type="button" class="text-button danger-text" data-supplier-delete="${esc(x.id)}">Delete</button>`]),"No suppliers recorded yet.");
+    const purchaseRows=state.purchases.filter(p=>!p.voidedAt).map(p=>{
       const i=APP.getIngredient(p.ingredientId),supplier=APP.getSupplier(p.supplierId);
       const tracked=Number.isFinite(Number(p.paidAmount));
       const paid=tracked?n(p.paidAmount):0;
       const balance=tracked?Math.max(0,n(p.totalCost)-paid):0;
       const status=tracked?(balance<=0.005?"Paid":paid>0?"Part paid":"Unpaid"):"Not tracked";
-      const action=tracked&&balance>0?`<button type="button" class="text-button" data-purchase-payment="${esc(p.id)}">Record payment</button>`:"—";
+      const action=[tracked&&balance>0?`<button type="button" class="text-button" data-purchase-payment="${esc(p.id)}">Record payment</button>`:"",`<button type="button" class="text-button" data-purchase-edit="${esc(p.id)}">Edit</button>`,`<button type="button" class="text-button danger-text" data-purchase-delete="${esc(p.id)}">Delete</button>`].filter(Boolean).join(" ");
       return [date(p.date),esc(p.invoiceNumber||p.id.slice(0,8)),esc(supplier?.name||"—"),esc(i?.name||"—"),`${fmt(p.quantity)} kg`,money(p.unitPrice),money(n(p.transportCost)+n(p.otherCost)),money(p.totalCost),status,action];
     });
     renderTable("#feedPurchaseTableBody",Array(10).fill(""),purchaseRows,"No purchases recorded yet.");
-    set("#feedPurchaseTotal",money(state.purchases.reduce((s,x)=>s+n(x.totalCost),0)));
-    set("#feedOutstandingPayments",money(state.purchases.reduce((s,x)=>s+(Number.isFinite(Number(x.paidAmount))?Math.max(0,n(x.totalCost)-n(x.paidAmount)):0),0)));
-    set("#feedMonthlyPurchases",money(state.purchases.filter(x=>String(x.date).slice(0,7)===new Date().toISOString().slice(0,7)).reduce((s,x)=>s+n(x.totalCost),0)));
+    set("#feedPurchaseTotal",money(state.purchases.filter(x=>!x.voidedAt).reduce((s,x)=>s+n(x.totalCost),0)));
+    set("#feedOutstandingPayments",money(state.purchases.filter(x=>!x.voidedAt).reduce((s,x)=>s+(Number.isFinite(Number(x.paidAmount))?Math.max(0,n(x.totalCost)-n(x.paidAmount)):0),0)));
+    set("#feedMonthlyPurchases",money(state.purchases.filter(x=>!x.voidedAt&&String(x.date).slice(0,7)===new Date().toISOString().slice(0,7)).reduce((s,x)=>s+n(x.totalCost),0)));
     renderTable("#rawInventoryTableBody",Array(8).fill(""),ingredients.map(x=>{const movements=state.rawMovements.filter(m=>m.ingredientId===x.id);const purchased=movements.filter(m=>m.type==="purchase").reduce((a,m)=>a+n(m.quantity),0);const used=movements.filter(m=>m.type==="production_use").reduce((a,m)=>a+Math.abs(n(m.quantity)),0);const adjustments=movements.filter(m=>String(m.type).startsWith("adjustment_")).reduce((a,m)=>a+n(m.quantity),0);const stock=APP.rawStock(x.id);return [esc(x.name),"0 kg",`${fmt(purchased)} kg`,`${fmt(used)} kg`,`${fmt(adjustments)} kg`,`${fmt(stock)} kg`,"Not set",money(Math.max(0,stock)*n(x.currentPrice))];}),"No inventory records available.");
     renderTable("#finishedInventoryTableBody",Array(7).fill(""),state.formulas.map(x=>{const produced=state.production.filter(p=>p.formulaId===x.id).reduce((a,p)=>a+n(p.quantity),0);const issued=state.allocations.filter(a=>a.formulaId===x.id).reduce((a,p)=>a+n(p.quantity),0);const stock=APP.finishedStock(x.id);return [esc(x.name),`${fmt(produced)} kg`,`${fmt(issued)} kg`,`0 kg`,`${fmt(stock)} kg`,money(x.costPerKg),money(stock*n(x.costPerKg))];}),"No finished feed recorded yet.");
     renderTable("#feedMovementTableBody",Array(7).fill(""),state.rawMovements.filter(x=>!x.voidedAt).map(x=>[date(x.date),esc(APP.getIngredient(x.ingredientId)?.name||"—"),esc(x.type),x.quantity>0?`${fmt(x.quantity)} kg`:"—",x.quantity<0?`${fmt(Math.abs(x.quantity))} kg`:"—",esc(x.reference||"—"),"—"]),"No stock movements recorded yet.");
@@ -224,7 +224,7 @@
       const opening=Math.max(0,n(allocation?.quantity)-prior),closing=Math.max(0,opening-n(x.quantity)),birds=APP.liveBirds(x.batchId);
       return [date(x.date),esc(APP.getBatch(x.batchId)?.name||"—"),`${APP.batchAge(APP.getBatch(x.batchId),x.date)} days`,esc(state.formulas.find(f=>f.id===allocation?.formulaId)?.name||"—"),`${fmt(opening)} kg`,`${fmt(x.quantity)} kg`,`${fmt(closing)} kg`,fmt(birds),`${fmt(birds>0?n(x.quantity)/birds:0)} kg`,"—"];
     }),"No feed consumption recorded.");
-    set("#feedTotalExpenditure",money(state.purchases.reduce((s,x)=>s+n(x.totalCost),0)));
+    set("#feedTotalExpenditure",money(state.purchases.filter(x=>!x.voidedAt).reduce((s,x)=>s+n(x.totalCost),0)));
     set("#feedCostBirdAnalysis",money(activeSummary&&activeSummary.liveBirds>0?activeSummary.feedCost/activeSummary.liveBirds:0));
     const mainBatch=(window.FratelAgriPredictDashboard?.getBatches?.()||[]).find(b=>b.id===activeBatch?.id);
     const weightRecords=(mainBatch?.records||[]).filter(x=>x.type==="weight").sort((a,b)=>String(a.date).localeCompare(String(b.date)));
@@ -352,6 +352,43 @@
         if($("#formulaTargetWeight"))$("#formulaTargetWeight").value=formula.targetWeight||formula.totalWeight||"";
         if($("#formulaNotes"))$("#formulaNotes").value=formula.notes||"";
         renderDraftFormula();notify(`Editing ${formula.name}. Save Formula to create a new version.`);return;
+      }
+      const supplierEdit=e.target.closest("[data-supplier-edit]");
+      if(supplierEdit){
+        const supplier=APP.getSupplier(supplierEdit.dataset.supplierEdit); if(!supplier)return;
+        openForm("Edit supplier",[
+          field("name","Supplier name","text",{value:supplier.name}),
+          field("contact","Contact person","text",{required:false,value:supplier.contact||""}),
+          field("telephone","Telephone","tel",{required:false,value:supplier.telephone||""}),
+          field("address","Location","text",{required:false,value:supplier.address||""}),
+          field("notes","Payment terms / notes","text",{required:false,value:supplier.notes||""})
+        ],v=>APP.updateSupplier(supplier.id,v)); return;
+      }
+      const supplierDelete=e.target.closest("[data-supplier-delete]");
+      if(supplierDelete){
+        const supplier=APP.getSupplier(supplierDelete.dataset.supplierDelete); if(!supplier)return;
+        if(!window.confirm(`Delete supplier "${supplier.name}"? Suppliers linked to purchases will be archived so purchase history is preserved.`))return;
+        try{const result=await APP.deleteSupplier(supplier.id);refresh();notify(result.archived?"Supplier archived because purchase history depends on it.":"Supplier deleted.");}catch(err){notify(err.message||"Could not delete supplier.");} return;
+      }
+      const purchaseEdit=e.target.closest("[data-purchase-edit]");
+      if(purchaseEdit){
+        const purchase=state.purchases.find(x=>x.id===purchaseEdit.dataset.purchaseEdit&&!x.voidedAt); if(!purchase)return;
+        openForm("Edit recorded purchase",[
+          field("supplierId","Supplier","select",{value:purchase.supplierId,options:state.suppliers.map(x=>({value:x.id,label:x.name+(x.active?"":" (archived)")}))}),
+          field("ingredientId","Ingredient","select",{value:purchase.ingredientId,options:state.ingredients.map(x=>({value:x.id,label:x.name+(x.active?"":" (archived)")}))}),
+          field("invoiceNumber","Invoice / reference","text",{required:false,value:purchase.invoiceNumber||""}),
+          field("quantity","Quantity (kg)","number",{min:0.01,step:"0.01",value:purchase.quantity}),
+          field("unitPrice","Price per kg (UGX)","number",{min:0.01,step:"0.01",value:purchase.unitPrice}),
+          field("transportCost","Transport cost (UGX)","number",{required:false,min:0,step:"0.01",value:purchase.transportCost||0}),
+          field("otherCost","Other cost (UGX)","number",{required:false,min:0,step:"0.01",value:purchase.otherCost||0}),
+          field("date","Purchase date","date",{value:purchase.date})
+        ],v=>APP.updatePurchase(purchase.id,v)); return;
+      }
+      const purchaseDelete=e.target.closest("[data-purchase-delete]");
+      if(purchaseDelete){
+        const purchase=state.purchases.find(x=>x.id===purchaseDelete.dataset.purchaseDelete&&!x.voidedAt); if(!purchase)return;
+        if(!window.confirm(`Delete purchase ${purchase.invoiceNumber||purchase.id.slice(0,8)}? The record will be voided, its stock entry reversed and its payments retained in the audit history.`))return;
+        try{await APP.deletePurchase(purchase.id);refresh();notify("Purchase voided and removed from active totals.");}catch(err){notify(err.message||"Could not delete purchase.");} return;
       }
       const editIngredient=e.target.closest('[data-feed-edit="ingredient"]');
       if(editIngredient){
