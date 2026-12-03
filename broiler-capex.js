@@ -82,13 +82,14 @@
     const life = Math.max(0, number(asset.usefulLifeMonths));
     let additionalDep = 0;
     let annualCharge = 0;
+    let monthsAfterOpening = 0;
 
     const depreciatesInUse = ["in_service","under_repair","idle","disposed","retired"].includes(status);
     if (cost > 0 && depreciatesInUse && method !== "not_depreciated" && life > 0 && available && parseDate(available) && parseDate(cutoff) && cutoff > available) {
-      const openingDate = asset.openingBalanceAsAt && parseDate(asset.openingBalanceAsAt);
+      const openingDate = openingDep > 0 && asset.openingBalanceAsAt ? parseDate(asset.openingBalanceAsAt) : null;
       const effectiveStart = openingDate && openingDate > parseDate(available) ? asset.openingBalanceAsAt : available;
       const monthsAtOpening = monthsBetween(available, effectiveStart);
-      const monthsAfterOpening = monthsBetween(effectiveStart, cutoff);
+      monthsAfterOpening = monthsBetween(effectiveStart, cutoff);
       const remainingLife = Math.max(0, life - monthsAtOpening);
       const openingCarrying = Math.max(residual, cost - openingDep);
 
