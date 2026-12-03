@@ -4183,7 +4183,7 @@ select, input, textarea {
 .capex-principles{padding:17px 19px;margin:15px 0 18px;border:1px solid #cfe6d9;border-left:4px solid #0b9b68;border-radius:12px;background:#f3faf6}
 .capex-principles strong{display:block;color:#0c6547;font-size:13px;margin-bottom:5px}
 .capex-principles p{margin:0;color:#456257;font-size:11px;line-height:1.65}
-.capex-kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0 20px}
+.capex-kpi-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0 20px}
 .capex-kpi-grid .metric-card{min-width:0}
 .capex-kpi-grid .metric-value{overflow-wrap:anywhere}
 .capex-register-panel{margin-bottom:18px}
@@ -4210,7 +4210,7 @@ select, input, textarea {
 .capex-list-controls select{width:auto;min-width:135px}
 .capex-archived-toggle{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:10px;white-space:nowrap}
 .capex-archived-toggle input{width:auto;accent-color:var(--green)}
-.capex-table{width:100%;min-width:1100px;border-collapse:collapse}
+.capex-table{width:100%;min-width:1280px;border-collapse:collapse}
 .capex-table th,.capex-table td{padding:11px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:10px}
 .capex-table th{background:var(--surface-soft);color:var(--muted);font-size:9px;letter-spacing:.4px;text-transform:uppercase}
 .capex-table td strong,.capex-table td small,.capex-asset-name{display:block}
@@ -4252,3 +4252,8 @@ select, input, textarea {
 .capex-invoice-equivalent span{font-size:10px;font-weight:700;color:var(--muted)}
 .capex-invoice-equivalent strong{font-size:15px;color:var(--green)}
 .capex-invoice-equivalent small{font-size:9px;line-height:1.45;color:var(--muted)}
+
+.capex-over-budget{color:#b42318;font-weight:800}
+.capex-under-budget{color:#08734c;font-weight:800}
+.capex-on-budget{color:var(--muted);font-weight:700}
+.capex-under-budget-value{color:#08734c !important}
