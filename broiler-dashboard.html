@@ -1682,6 +1682,8 @@
 
         <div class="inventory-tab-content active" id="inventoryTab-raw">
             <h3>Raw Material Inventory</h3>
+            <p id="formulaStockStatus" class="formula-stock-summary" aria-live="polite">Stock availability will appear as you add ingredients.</p>
+
             <div class="table-container">
                 <table>
                     <thead>
@@ -1860,12 +1862,13 @@
                             <th>Price/kg</th>
                             <th>Cost</th>
                             <th>Inclusion Rate (%)</th>
+                            <th>Stock Availability</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
                     <tbody id="formulaIngredientTableBody">
                         <tr>
-                            <td colspan="6">Add ingredients to begin formulating.</td>
+                            <td colspan="7">Add ingredients to begin formulating.</td>
                         </tr>
                     </tbody>
                     <tfoot>
