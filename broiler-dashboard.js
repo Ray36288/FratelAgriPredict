@@ -1246,7 +1246,7 @@
     const html = records.length
       ? records.map(record => {
           const actions = record.type === "sale"
-            ? '<div class="activity-actions"><button type="button" class="text-button" data-sale-record-edit="' + escapeHTML(record.id) + '">Edit sale</button></div>'
+            ? '<div class="activity-actions"><button type="button" class="text-button" data-sale-record-edit="' + escapeHTML(record.id) + '">Edit sale</button> <button type="button" class="text-button danger-text" data-sale-record-delete="' + escapeHTML(record.id) + '">Delete sale</button></div>'
             : record.type === "feed" && ["feed-management", "feed-consumption"].includes(record.source)
               ? '<div class="activity-actions"><button type="button" class="text-button" data-feed-record-edit="' +
                 escapeHTML(record.id) + '">Edit</button> <button type="button" class="text-button danger-text" data-feed-record-delete="' +
@@ -1308,6 +1308,30 @@
   document.addEventListener("click", async event => {
     const saleEdit = event.target.closest("[data-sale-record-edit]");
     if (saleEdit) { openBirdSaleEdit(saleEdit.dataset.saleRecordEdit); return; }
+
+    const saleDelete = event.target.closest("[data-sale-record-delete]");
+    if (saleDelete) {
+      const batch = getBatch();
+      const saleIndex = batch?.records?.findIndex(item => item.id === saleDelete.dataset.saleRecordDelete && item.type === "sale") ?? -1;
+      if (!batch || saleIndex < 0) { notify("The bird sale could not be found. Refresh the page."); return; }
+      const sale = batch.records[saleIndex];
+      const saleValue = money(number(sale.amount));
+      if (!window.confirm("Delete this bird sale of " + formatNumber(sale.quantity) + " birds (" + saleValue + ")? This will remove it from sales totals, bird balances and financial reports. This cannot be undone.")) return;
+      batch.records.splice(saleIndex, 1);
+      try {
+        await saveData();
+        renderDashboard();
+        renderCurrentPage();
+        notify("Bird sale deleted from your online farm records.");
+      } catch (error) {
+        batch.records.splice(saleIndex, 0, sale);
+        renderDashboard();
+        renderCurrentPage();
+        notify("Could not delete bird sale. The original sale has been restored: " + (error.message || "Please try again."));
+      }
+      return;
+    }
+
     const edit = event.target.closest("[data-feed-record-edit]");
     if (edit) {
       openFeedConsumptionEdit(edit.dataset.feedRecordEdit);
