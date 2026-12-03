@@ -1749,6 +1749,11 @@
       <p class="form-help">${priceBasisAvailable ? "Simulation only: actual price history and transactions are unchanged. Price basis is the entered feed-price assumption, otherwise the batch's latest recorded feed price or average recorded feed-production cost." : "The slider is active, but no feed-price basis exists yet. Enter a price assumption or record a feed purchase/production cost to calculate the budget impact."} Feed demand uses recorded use where available, otherwise editable age-based standards. The profit figure is illustrative, not a final-batch profit forecast.</p>`;
   }
 
+  document.addEventListener("click", event => {
+    if (event.target.closest('[data-view="feed-planner"]')) {
+      setTimeout(renderLivePriceSimulation, 0);
+    }
+  });
   $("#priceSimulationChange")?.addEventListener("input", renderLivePriceSimulation);
   ["priceSimulationHorizon","priceSimulationScope","feedPriceAssumption","feedStandardStarter","feedStandardGrower","feedStandardFinisher"].forEach(id => {
     $(`#${id}`)?.addEventListener("input", renderLivePriceSimulation);
