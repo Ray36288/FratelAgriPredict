@@ -8,7 +8,8 @@ const capexSource = await readFile(new URL("../broiler-capex.js", import.meta.ur
 const cloudSource = await readFile(new URL("../cloud-data.js", import.meta.url), "utf8");
 const dashboardHtml = await readFile(new URL("../broiler-dashboard.html", import.meta.url), "utf8");
 const dashboardJs = await readFile(new URL("../broiler-dashboard.js", import.meta.url), "utf8");
-const capexMigration = await readFile(new URL("../supabase/migrations/20261203115000_create_broiler_capex_asset_register.sql", import.meta.url), "utf8");
+const capexMigration = await readFile(new URL("../supabase/migrations/20261203115351_create_broiler_capex_asset_register.sql", import.meta.url), "utf8");
+const capexFxMigration = await readFile(new URL("../supabase/migrations/20261203120613_add_broiler_capex_invoice_ugx_equivalent.sql", import.meta.url), "utf8");
 
 test("Broiler Overview provides independent financial and ingredient analysis controls", () => {
   for (const id of [
@@ -130,6 +131,47 @@ test("CAPEX stores directly attributable cost components and applies enterprise 
   assert.ok(cloudSource.includes("loadBroilerCapexAssets"));
   assert.ok(cloudSource.includes("saveBroilerCapexAsset"));
   assert.ok(cloudSource.includes("archiveBroilerCapexAsset"));
+  assert.ok(cloudSource.includes("invoiceAmountUgx"));
+  assert.ok(capexFxMigration.includes("invoice_amount_ugx numeric(18,2) generated always"));
+});
+
+test("CAPEX capitalized cost separates recoverable taxes and applies direct-cost components", async () => {
+  const document = { readyState:"complete", querySelector(){return null;}, addEventListener(){} };
+  const window = {
+    FratelCloud: { ready: async()=>({user:{id:"test-user"}}), loadBroilerCapexAssets: async()=>[] },
+    addEventListener(){}
+  };
+  vm.runInNewContext(capexSource, { window, document, console, Date, Math, Map, Set, String, Number, Array, Object, Boolean, setTimeout });
+  const total = window.FratelBroilerCapex.capitalizedCost({
+    purchasePrice:1000000, deliveryCost:100000, sitePreparationCost:50000,
+    installationCost:20000, nonrecoverableTaxCost:10000, professionalFees:15000,
+    otherDirectCost:5000, discountAmount:100000, recoverableTaxAmount:180000
+  });
+  assert.equal(total, 1000000);
+});
+
+test("CAPEX validation rejects missing disposal details, future opening balances and depreciated land", async () => {
+  const document = { readyState:"complete", querySelector(){return null;}, addEventListener(){} };
+  const window = {
+    FratelCloud: { ready: async()=>({user:{id:"test-user"}}), loadBroilerCapexAssets: async()=>[] },
+    addEventListener(){}
+  };
+  vm.runInNewContext(capexSource, { window, document, console, Date, Math, Map, Set, String, Number, Array, Object, Boolean, setTimeout });
+  const valid = {
+    assetName:"Standby generator", assetCategory:"power_system", assetClass:"machinery_equipment",
+    acquisitionMethod:"purchased", acquiredOn:"2025-01-01", availableForUseOn:"2025-02-01",
+    status:"in_service", purchasePrice:"120000", deliveryCost:"0", sitePreparationCost:"0",
+    installationCost:"0", nonrecoverableTaxCost:"0", professionalFees:"0", otherDirectCost:"0",
+    discountAmount:"0", recoverableTaxAmount:"0", exchangeRateToUgx:"1",
+    depreciationMethod:"straight_line", usefulLifeMonths:"60", residualValue:"0",
+    openingAccumulatedDepreciation:"0", openingBalanceAsAt:"", disposalDate:""
+  };
+  const validate = window.FratelBroilerCapex.validateAsset;
+  assert.equal(validate(valid), "");
+  assert.match(validate({ ...valid, assetClass:"land", depreciationMethod:"straight_line" }), /Land must be classified as not depreciated/);
+  assert.match(validate({ ...valid, status:"disposed", disposalDate:"" }), /Enter the disposal date/);
+  assert.match(validate({ ...valid, openingAccumulatedDepreciation:"1000", openingBalanceAsAt:"2099-01-01" }), /cannot be in the future/);
+  assert.match(validate({ ...valid, availableForUseOn:"2099-01-01" }), /cannot have a future available-for-use date/);
 });
 
 test("CAPEX page includes custody, commissioning, lifecycle, cost and depreciation controls", () => {
