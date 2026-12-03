@@ -187,6 +187,25 @@
 
   function validateAsset(values) {
     const cost = capitalizedCost(values);
+    const nonNegativeFields = [
+      "invoiceAmount","budgetedCost","purchasePrice","deliveryCost","sitePreparationCost",
+      "installationCost","nonrecoverableTaxCost","professionalFees","otherDirectCost",
+      "discountAmount","recoverableTaxAmount","residualValue","openingAccumulatedDepreciation",
+      "disposalProceeds","disposalCosts"
+    ];
+    for (const field of nonNegativeFields) {
+      if (values[field] !== undefined && values[field] !== "" &&
+        (!Number.isFinite(Number(values[field])) || Number(values[field]) < 0)) {
+        return field + " must be a valid non-negative amount.";
+      }
+    }
+    if (!/^[A-Z]{3}$/.test(String(values.invoiceCurrency || "").trim().toUpperCase())) {
+      return "Enter a valid three-letter source invoice currency code, such as UGX or USD.";
+    }
+    if (values.usefulLifeMonths !== undefined && values.usefulLifeMonths !== "" &&
+      (!Number.isInteger(Number(values.usefulLifeMonths)) || Number(values.usefulLifeMonths) <= 0)) {
+      return "Useful life must be a positive whole number of months.";
+    }
     if (!String(values.assetName || "").trim()) return "Enter the asset name.";
     if (!values.assetCategory || !values.assetClass) return "Select the asset category and asset class.";
     if (!values.status) return "Select the asset status.";
