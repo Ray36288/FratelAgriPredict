@@ -33,7 +33,6 @@
     finishedMovements: [],
     allocations: [],
     consumption: [],
-    transfers: [],
     priceHistory: [],
     ownerId: null,
     batches: [],
@@ -107,7 +106,6 @@
       arrayKeys.forEach(key => { state[key] = Array.isArray(remote[key]) ? remote[key] : []; });
       state.ingredients.forEach(ingredient => refreshActiveFormulaCosts(ingredient.id));
       state.batches = Array.isArray(remote.batches) ? remote.batches : [];
-      state.transfers = state.consumption.filter(item => item.type === "transfer_out").map(item => { try { return JSON.parse(String(item.notes || "").replace(/^AGRI_FEED_TRANSFER:/, "")); } catch (_) { return null; } }).filter(Boolean);
       state.ownerId = user.id;
       state.selectedBatch = state.batches.some(batch => batch.id === state.selectedBatch)
         ? state.selectedBatch : (state.batches[0]?.id || "");
@@ -1062,6 +1060,78 @@
     return allocation;
   }
 
+  function allocationUsed(allocationId) {
+    return sum(state.consumption.filter(item =>
+      item.allocationId === allocationId && ["feed", "transfer_out"].includes(item.type)
+    ), item => item.quantity);
+  }
+
+  function updateAllocation(allocationId, changes) {
+    const allocation = state.allocations.find(item => item.id === allocationId);
+    if (!allocation) throw new Error("Feed allocation not found.");
+    const formula = state.formulas.find(item => item.id === changes.formulaId);
+    const batch = getBatch(changes.batchId);
+    if (!formula) throw new Error("Select a valid generated feed formula.");
+    if (!batch) throw new Error("Select a valid broiler batch.");
+    const qty = positive(changes.quantity, "Allocation quantity");
+    const dateValue = changes.date || allocation.date || today();
+    assertDate(dateValue, "Allocation date");
+    const used = allocationUsed(allocation.id);
+    const hasUsage = used > 0.000001;
+    if (qty + 0.000001 < used) throw new Error(`Quantity cannot be less than ${quantity(used)} kg already consumed or transferred from this allocation.`);
+    if (hasUsage && (batch.id !== allocation.batchId || formula.id !== allocation.formulaId)) {
+      throw new Error("Batch and feed formula cannot be changed after feed has been consumed or transferred from this allocation.");
+    }
+    const oldFormulaId = allocation.formulaId;
+    const oldQty = number(allocation.quantity);
+    const oldMovement = state.finishedMovements.find(item =>
+      item.reference === allocation.id && item.type === "allocation"
+    );
+    const stockCredit = oldFormulaId === formula.id ? oldQty : 0;
+    if (finishedStock(formula.id) + stockCredit + 0.000001 < qty) {
+      throw new Error("Insufficient finished-feed stock for this revised allocation.");
+    }
+    if (oldMovement) {
+      oldMovement.formulaId = formula.id;
+      oldMovement.quantity = -qty;
+      oldMovement.unitCost = hasUsage ? number(allocation.costPerKg) : number(formula.costPerKg);
+      oldMovement.date = dateValue;
+    } else {
+      addFinishedMovement({
+        formulaId: formula.id, type: "allocation", quantity: qty,
+        unitCost: number(formula.costPerKg), reference: allocation.id, date: dateValue
+      });
+    }
+    allocation.batchId = batch.id;
+    allocation.formulaId = formula.id;
+    allocation.quantity = qty;
+    if (!hasUsage) allocation.costPerKg = number(formula.costPerKg);
+    allocation.totalCost = qty * number(allocation.costPerKg);
+    allocation.date = dateValue;
+    allocation.notes = String(changes.notes || allocation.notes || "").trim();
+    return allocation;
+  }
+
+  function deleteAllocation(allocationId) {
+    const index = state.allocations.findIndex(item => item.id === allocationId);
+    if (index < 0) throw new Error("Feed allocation not found.");
+    const allocation = state.allocations[index];
+    const used = allocationUsed(allocation.id);
+    if (used > 0.000001) {
+      throw new Error(`This allocation has ${quantity(used)} kg already consumed or transferred. It cannot be deleted; edit it only if the remaining balance allows.`);
+    }
+    const movement = state.finishedMovements.find(item =>
+      item.reference === allocation.id && item.type === "allocation"
+    );
+    if (!movement) throw new Error("The original finished-feed stock movement is missing. Allocation was not deleted to avoid an incorrect stock balance.");
+    // Retain an audit trail and return the allocated feed to finished stock.
+    movement.type = "allocation_reversal";
+    movement.quantity = Math.abs(number(movement.quantity));
+    movement.notes = [movement.notes, `Allocation ${allocation.id} deleted and stock returned.`].filter(Boolean).join(" ");
+    state.allocations.splice(index, 1);
+    return { id: allocation.id, quantity: allocation.quantity, formulaId: allocation.formulaId };
+  }
+
   function recordConsumption(data) {
     const batch = getBatch(data.batchId);
 
@@ -1113,60 +1183,6 @@
       item.allocationId === allocation.id && ["feed", "transfer_out"].includes(item.type)
     ), item => item.quantity);
     return Math.max(0, number(allocation.quantity) - used);
-  }
-
-  function transferableAllocations() {
-    return state.allocations.map(allocation => ({
-      ...allocation,
-      available: allocationRemaining(allocation)
-    })).filter(allocation => allocation.available > 0.000001);
-  }
-
-  function transferFeed(data) {
-    const source = getBatch(data.sourceBatchId);
-    const destination = getBatch(data.destinationBatchId);
-    if (!source || !destination) throw new Error("Select valid sending and receiving batches.");
-    if (source.id === destination.id) throw new Error("Choose two different batches in this project.");
-    // Feed Management is loaded for one broiler enterprise/project; only its batches are selectable.
-    if (!state.batches.some(batch => batch.id === source.id) || !state.batches.some(batch => batch.id === destination.id)) {
-      throw new Error("Transfers are limited to batches in the current farm project.");
-    }
-    const allocation = state.allocations.find(item => item.id === data.sourceAllocationId && item.batchId === source.id);
-    if (!allocation) throw new Error("Select a valid feed allocation from the sending batch.");
-    const formula = state.formulas.find(item => item.id === allocation.formulaId);
-    if (!formula) throw new Error("The original feed formula could not be found.");
-    const qty = positive(data.quantity, "Transfer quantity");
-    const available = allocationRemaining(allocation);
-    if (qty > available + 0.000001) throw new Error(`Only ${quantity(available)} kg of this allocation remains available to transfer.`);
-    const dateValue = data.date || today();
-    assertDate(dateValue, "Transfer date");
-    const reason = assertText(data.reason, "Transfer reason");
-    const transferId = uid();
-    const receivingAllocationId = uid();
-    const transfer = {
-      id: transferId, sourceBatchId: source.id, destinationBatchId: destination.id,
-      sourceAllocationId: allocation.id, destinationAllocationId: receivingAllocationId,
-      formulaId: allocation.formulaId, formulaName: formula.name,
-      quantity: qty, costPerKg: number(allocation.costPerKg),
-      totalCost: qty * number(allocation.costPerKg), date: dateValue,
-      reason, notes: String(data.notes || "").trim(), createdAt: new Date().toISOString()
-    };
-    const receivingAllocation = {
-      id: receivingAllocationId, batchId: destination.id, formulaId: allocation.formulaId,
-      quantity: qty, costPerKg: transfer.costPerKg, totalCost: transfer.totalCost,
-      date: dateValue, notes: `Received by transfer ${transferId.slice(0, 8)} from ${source.name}`,
-      transferId, createdAt: transfer.createdAt
-    };
-    const outgoing = {
-      id: uid(), type: "transfer_out", batchId: source.id, allocationId: allocation.id,
-      quantity: qty, date: dateValue,
-      notes: "AGRI_FEED_TRANSFER:" + JSON.stringify(transfer),
-      createdAt: transfer.createdAt
-    };
-    state.allocations.push(receivingAllocation);
-    state.consumption.push(outgoing);
-    state.transfers.push(transfer);
-    return transfer;
   }
 
   function recordMortality(data) {
@@ -1559,8 +1575,8 @@
     batchAge,
     liveBirds,
     allocateFeed: persistAfter(allocateFeed),
-    transferableAllocations,
-    transferFeed: persistAfter(transferFeed),
+    updateAllocation: persistAfter(updateAllocation),
+    deleteAllocation: persistAfter(deleteAllocation),
     recordConsumption: persistAfter(recordConsumption),
     recordMortality: persistAfter(recordMortality),
     birdsAliveOnDate,
