@@ -1471,7 +1471,6 @@
         <button type="button" data-feed-tab="formulation">Formulation</button>
         <button type="button" data-feed-tab="production">Production</button>
         <button type="button" data-feed-tab="allocation">Batch Allocation</button>
-        <button type="button" data-feed-tab="transfers">Feed Transfers</button>
         <button type="button" data-feed-tab="consumption">Consumption</button>
         <button type="button" data-feed-tab="costing">Cost Analysis</button>
         <button type="button" data-feed-tab="forecast">Forecasting</button>
@@ -2039,27 +2038,6 @@
                 </table>
             </div>
         </div>
-    </div>
-
-    <!-- 8A. FEED TRANSFERS WITHIN THIS PROJECT -->
-    <div class="feed-tab-content" id="feedTab-transfers">
-        <div class="section-header">
-            <div>
-                <h2>Feed Transfers</h2>
-                <p>Move unused allocated feed between batches in this farm project. Feed cost follows the transferred quantity.</p>
-            </div>
-            <button type="button" class="btn btn-primary" id="createFeedTransferBtn">+ Transfer Feed</button>
-        </div>
-        <div class="dashboard-card">
-            <h3>Transfer history</h3>
-            <div class="table-container">
-                <table>
-                    <thead><tr><th>Date</th><th>Reference</th><th>From batch</th><th>To batch</th><th>Feed</th><th>Quantity</th><th>Cost/kg</th><th>Reason</th></tr></thead>
-                    <tbody id="feedTransferHistoryBody"><tr><td colspan="8">No feed transfers recorded yet.</td></tr></tbody>
-                </table>
-            </div>
-        </div>
-        <p class="form-help">Transfers use feed already allocated to the sending batch. They do not create a purchase, production record or additional farm expenditure.</p>
     </div>
 
     <!-- 9. DAILY CONSUMPTION -->

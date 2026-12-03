@@ -230,9 +230,8 @@
     const produced=state.production.reduce((s,x)=>s+n(x.quantity),0);const productionCost=state.production.reduce((s,x)=>s+n(x.productionCost),0);set("#totalFeedProduced",`${fmt(produced)} kg`);set("#totalFeedProductionCost",money(productionCost));set("#productionAverageCost",money(produced>0?productionCost/produced:0));
     const activity=$("#feedRecentActivity");if(activity){const items=[...state.purchases.map(x=>({date:x.date,label:"Ingredient purchase",detail:money(x.totalCost)})),...state.production.map(x=>({date:x.date,label:"Feed production",detail:`${fmt(x.quantity)} kg`})),...state.allocations.map(x=>({date:x.date,label:"Feed allocation",detail:`${fmt(x.quantity)} kg`}))].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,6);activity.innerHTML=items.length?items.map(x=>`<p>${date(x.date)} · <strong>${esc(x.label)}</strong> · ${esc(x.detail)}</p>`).join(""):'<p class="empty-state">No feed activity yet.</p>'; }
     renderTable("#feedProductionTableBody",Array(9).fill(""),state.production.map(x=>[date(x.date),esc(x.id.slice(0,8)),esc(state.formulas.find(f=>f.id===x.formulaId)?.name||"—"),`${fmt(x.quantity)} kg`,"0 kg",`${fmt(x.quantity)} kg`,money(x.productionCost),money(x.costPerKg),"—"]),"No production records yet.");
-    renderTable("#feedAllocationTableBody",Array(8).fill(""),state.allocations.map(x=>[date(x.date),esc(APP.getBatch(x.batchId)?.name||"—"),esc(state.formulas.find(f=>f.id===x.formulaId)?.name||"—"),`${fmt(x.quantity)} kg`,money(x.costPerKg),money(x.totalCost),"—","—"]),"No feed allocations yet.");
+    renderTable("#feedAllocationTableBody",Array(8).fill(""),state.allocations.map(x=>[date(x.date),esc(APP.getBatch(x.batchId)?.name||"—"),esc(state.formulas.find(f=>f.id===x.formulaId)?.name||"—"),`${fmt(x.quantity)} kg`,money(x.costPerKg),money(x.totalCost),"—",`<button type="button" class="text-button" data-allocation-edit="${esc(x.id)}">Edit</button> <button type="button" class="text-button danger" data-allocation-delete="${esc(x.id)}">Delete</button>`]),"No feed allocations yet.");
     renderTable("#batchFeedBalanceTableBody",Array(6).fill(""),state.batches.map(b=>{const x=APP.batchFeedSummary(b.id);return [esc(b.name),`${fmt(x.allocated)} kg`,`${fmt(x.consumed)} kg`,`${fmt(x.remainingAllocated)} kg`,money(x.feedCost),money(x.liveBirds>0?x.feedCost/x.liveBirds:0)];}),"No batch balances available.");
-    renderTable("#feedTransferHistoryBody",Array(8).fill(""),(state.transfers||[]).slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(x=>[date(x.date),esc(x.id.slice(0,8)),esc(APP.getBatch(x.sourceBatchId)?.name||"—"),esc(APP.getBatch(x.destinationBatchId)?.name||"—"),esc(x.formulaName||"—"),`${fmt(x.quantity)} kg`,money(x.costPerKg),esc(x.reason)]),"No feed transfers recorded in this project.");
     renderTable("#dailyFeedConsumptionTableBody",Array(10).fill(""),state.consumption.filter(x=>x.type==="feed").map(x=>{
       const allocation=state.allocations.find(a=>a.id===x.allocationId);
       const prior=state.consumption.filter(c=>c.type==="feed"&&c.allocationId===x.allocationId&&String(c.date)<String(x.date)).reduce((sum,c)=>sum+n(c.quantity),0);
@@ -408,6 +407,36 @@
         if(!window.confirm(`Delete purchase ${purchase.invoiceNumber||purchase.id.slice(0,8)}? The record will be voided, its stock entry reversed and its payments retained in the audit history.`))return;
         try{await APP.deletePurchase(purchase.id);refresh();notify("Purchase voided and removed from active totals.");}catch(err){notify(err.message||"Could not delete purchase.");} return;
       }
+      const editAllocation=e.target.closest("[data-allocation-edit]");
+      if(editAllocation){
+        const allocation=state.allocations.find(x=>x.id===editAllocation.dataset.allocationEdit);
+        if(!allocation)return;
+        const used=state.consumption.filter(x=>x.allocationId===allocation.id&&["feed","transfer_out"].includes(x.type)).reduce((sum,x)=>sum+n(x.quantity),0);
+        openForm("Edit batch allocation",[
+          field("batchId","Broiler batch","select",{value:allocation.batchId,options:used>0.000001?[{value:allocation.batchId,label:APP.getBatch(allocation.batchId)?.name||"Current batch"}]:batchOptions()}),
+          field("formulaId","Generated formula","select",{value:allocation.formulaId,options:used>0.000001?[{value:allocation.formulaId,label:state.formulas.find(x=>x.id===allocation.formulaId)?.name||"Current formula"}]:formulaOptions()}),
+          field("quantity","Quantity issued (kg)","number",{min:Math.max(0.01,used),step:"0.01",value:allocation.quantity}),
+          field("date","Allocation date","date",{value:allocation.date}),
+          field("notes","Notes","text",{required:false,value:allocation.notes||""})
+        ],v=>APP.updateAllocation(allocation.id,v));
+        if(used>0.000001){
+          const batchField=$('#feedEntryFields select[name="batchId"]');
+          const formulaField=$('#feedEntryFields select[name="formulaId"]');
+          const hint=document.createElement("p");hint.className="form-help";hint.textContent=`${fmt(used)} kg has already been consumed or transferred. Batch and formula are locked; quantity cannot be reduced below this amount.`;
+          $('#feedEntryFields')?.append(hint);
+        }
+        return;
+      }
+      const deleteAllocation=e.target.closest("[data-allocation-delete]");
+      if(deleteAllocation){
+        const allocation=state.allocations.find(x=>x.id===deleteAllocation.dataset.allocationDelete);
+        if(!allocation)return;
+        const used=state.consumption.filter(x=>x.allocationId===allocation.id&&["feed","transfer_out"].includes(x.type)).reduce((sum,x)=>sum+n(x.quantity),0);
+        if(!window.confirm(`Delete this allocation of ${fmt(allocation.quantity)} kg to ${APP.getBatch(allocation.batchId)?.name||"the batch"}? The finished-feed stock will be returned. This is only allowed if none of this allocation has been consumed or transferred.`))return;
+        try{await APP.deleteAllocation(allocation.id);refresh();notify("Allocation deleted and finished-feed stock returned.");}
+        catch(err){notify(err.message||"Could not delete allocation.");}
+        return;
+      }
       const editIngredient=e.target.closest('[data-feed-edit="ingredient"]');
       if(editIngredient){
         const ingredient=APP.getIngredient(editIngredient.dataset.id);
@@ -451,7 +480,7 @@
         }catch(err){notify(err.message||"Could not delete ingredient.");}
         return;
       }
-      const button=e.target.closest("#addIngredientBtn,#addFeedSupplierBtn,#addFeedPurchaseBtn,#addStockAdjustmentBtn,#createFeedFormulaBtn,#addFormulaIngredientBtn,#addNewFormulaIngredientBtn,#saveFormulaDraftBtn,#saveFeedFormulaBtn,#addProductionRecordBtn,#allocateFeedBtn,#createFeedTransferBtn,#recordDailyFeedBtn,#recordFeedProductionBtn,#feedReportsBtn"); if(!button)return;
+      const button=e.target.closest("#addIngredientBtn,#addFeedSupplierBtn,#addFeedPurchaseBtn,#addStockAdjustmentBtn,#createFeedFormulaBtn,#addFormulaIngredientBtn,#addNewFormulaIngredientBtn,#saveFormulaDraftBtn,#saveFeedFormulaBtn,#addProductionRecordBtn,#allocateFeedBtn,#recordDailyFeedBtn,#recordFeedProductionBtn,#feedReportsBtn"); if(!button)return;
       if(button.id==="feedReportsBtn"){switchTab("reports");return;}
       if(button.id==="createFeedFormulaBtn"){clearFormulaEditor();notify("New formula draft started.");return;}
       if(button.id==="addFormulaIngredientBtn"){
@@ -489,41 +518,6 @@
       if(button.id==="addFeedPurchaseBtn"){const firstIngredient=state.ingredients.find(x=>x.active);openForm("Record ingredient purchase",[field("supplierId","Supplier","select",{options:supplierOptions()}),field("ingredientId","Ingredient","select",{value:firstIngredient?.id,options:ingredientOptions()}),field("invoiceNumber","Invoice / reference","text",{required:false}),field("quantity","Quantity (kg)","number",{min:0.01,step:"0.01"}),field("unitPrice","Price per kg (UGX)","number",{min:0.01,step:"0.01",value:firstIngredient?.currentPrice??""}),field("transportCost","Transport cost (UGX)","number",{required:false,min:0,step:"0.01",value:0}),field("otherCost","Other cost (UGX)","number",{required:false,min:0,step:"0.01",value:0}),field("paidAmount","Amount paid now (UGX)","number",{required:false,min:0,step:"0.01",value:0}),field("date","Purchase date","date",{value:new Date().toISOString().slice(0,10)})],v=>APP.recordPurchase(v));const ingredientSelect=$("#feedEntryFields select[name=\"ingredientId\"]"),priceInput=$("#feedEntryFields input[name=\"unitPrice\"]");ingredientSelect?.addEventListener("change",()=>{const selected=APP.getIngredient(ingredientSelect.value);if(selected&&priceInput)priceInput.value=Number(selected.currentPrice||0);});}
       if(button.id==="addStockAdjustmentBtn") openForm("Adjust raw-material stock",[field("ingredientId","Ingredient","select",{options:ingredientOptions()}),field("type","Movement","select",{options:[{value:"adjustment_in",label:"Stock increase"},{value:"adjustment_out",label:"Stock decrease"}]}),field("quantity","Quantity (kg)","number",{min:0.01,step:"0.01"}),field("reference","Reference / reason","text",{required:false})],v=>APP.addRawMovement(v));
       if(button.id==="addProductionRecordBtn"||button.id==="recordFeedProductionBtn") openForm("Record feed production",[field("formulaId","Formula","select",{options:formulaOptions()}),field("quantity","Quantity produced (kg)","number",{min:0.01,step:"0.01"}),field("batchNumber","Production lot","text",{required:false}),field("date","Production date","date",{value:new Date().toISOString().slice(0,10)})],v=>APP.produceFeed(v));
-      if(button.id==="createFeedTransferBtn") {
-        const transferable=APP.transferableAllocations();
-        if(!transferable.length)return notify("No batch has unconsumed allocated feed available to transfer.");
-        const sourceOptions=transferable.map(x=>({value:x.id,label:`${APP.getBatch(x.batchId)?.name||"Batch"} · ${state.formulas.find(f=>f.id===x.formulaId)?.name||"Feed"} · ${fmt(x.available)} kg available`}));
-        if(state.batches.length<2)return notify("Create another batch in this project before transferring feed.");
-        openForm("Transfer feed between batches",[
-          field("sourceAllocationId","Feed to transfer from","select",{options:sourceOptions}),
-          field("destinationBatchId","Receiving batch","select",{options:batchOptions()}),
-          field("quantity","Quantity to transfer (kg)","number",{min:0.01,step:"0.01"}),
-          field("date","Transfer date","date",{value:new Date().toISOString().slice(0,10)}),
-          field("reason","Reason for transfer","select",{options:["Surplus feed","Emergency shortage","Balancing batch stock","Other"].map(x=>({value:x,label:x}))}),
-          field("notes","Notes","text",{required:false})
-        ],async v=>{const sourceAllocation=state.allocations.find(x=>x.id===v.sourceAllocationId);const result=await APP.transferFeed({...v,sourceBatchId:sourceAllocation?.batchId});refresh();notify(`${fmt(result.quantity)} kg transferred successfully to ${APP.getBatch(result.destinationBatchId)?.name||"the receiving batch"}.`);});
-        const sourceSelect=$('#feedEntryFields select[name="sourceAllocationId"]');
-        const destinationSelect=$('#feedEntryFields select[name="destinationBatchId"]');
-        const quantityInput=$('#feedEntryFields input[name="quantity"]');
-        const updateTransferFields=()=>{
-          const allocation=state.allocations.find(x=>x.id===sourceSelect?.value);
-          const sourceBatchId=allocation?.batchId;
-          const destinations=batchOptions().filter(x=>x.value!==sourceBatchId);
-          if(destinationSelect){
-            const previous=destinationSelect.value;
-            destinationSelect.innerHTML=destinations.map(x=>`<option value="${esc(x.value)}">${esc(x.label)}</option>`).join("");
-            if(destinations.some(x=>x.value===previous))destinationSelect.value=previous;
-          }
-          if(quantityInput){
-            const available=allocation?APP.transferableAllocations().find(x=>x.id===allocation.id)?.available||0:0;
-            quantityInput.max=String(available);
-            quantityInput.placeholder=available? `Maximum ${fmt(available)} kg` : "Select a source allocation";
-          }
-        };
-        sourceSelect?.addEventListener("change",updateTransferFields);
-        updateTransferFields();
-        return;
-      }
       if(button.id==="allocateFeedBtn") {
         openForm("Allocate feed to batch",[
           field("batchId","Broiler batch","select",{options:batchOptions()}),
