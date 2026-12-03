@@ -37,6 +37,19 @@
   let currentUser = null;
   let farmPromise = null;
   const enterprisePromises = new Map();
+  const livestockBatchLoadPromises = new Map();
+  // Last successfully loaded/saved feed snapshot for each signed-in user.
+  // It lets subsequent saves send only changed rows, while the first save
+  // after a fresh page load still performs a full safe sync.
+  const feedSnapshotsByUser = new Map();
+
+  const cloneFeedSnapshot = value => JSON.parse(JSON.stringify(value));
+
+  function changedFeedRows(rows, previousRows) {
+    if (!Array.isArray(previousRows)) return rows;
+    const previousById = new Map(previousRows.map(row => [String(row.id), JSON.stringify(row)]));
+    return rows.filter(row => previousById.get(String(row.id)) !== JSON.stringify(row));
+  }
 
   function client() {
     const db = window.supabaseClient;
@@ -192,12 +205,14 @@
     return data;
   }
 
-  async function upsert(name, rows, conflictColumns, returning = "*") {
+  async function upsert(name, rows, conflictColumns, returning = null) {
     await ready();
     const options = conflictColumns ? { onConflict: conflictColumns } : undefined;
-    const { data, error } = await table(name).upsert(rows, options).select(returning);
+    let request = table(name).upsert(rows, options);
+    if (returning) request = request.select(returning);
+    const { data, error } = await request;
     if (error) throw error;
-    return data;
+    return data || [];
   }
 
   async function update(name, values, configure, returning = "*") {
@@ -219,32 +234,47 @@
   }
 
   async function loadLivestockBatches(enterpriseType = "broiler", createIfMissing = true) {
+    const { user } = await ready();
     const enterpriseKey = normaliseEnterpriseType(enterpriseType);
-    const enterprise = createIfMissing
-      ? await ensureEnterprise(enterpriseKey, enterpriseDisplayName(enterpriseKey))
-      : await findEnterprise(enterpriseKey);
-    if (!enterprise) return [];
-    const rows = await select("livestock_batches", "*", query =>
-      query.eq("enterprise_id", enterprise.id).order("start_date", { ascending: false })
-    );
-    return rows.map(row => {
-      const saved = row.metadata?.appBatch && typeof row.metadata.appBatch === "object"
-        ? row.metadata.appBatch : {};
-      return {
-        ...saved,
-        id: row.metadata?.localId || row.id,
-        cloudId: row.id,
-        name: saved.name || row.batch_name,
-        breed: saved.breed || row.breed || "",
-        placementDate: saved.placementDate || row.start_date,
-        initialBirds: saved.initialBirds ?? row.opening_quantity,
-        initialWeight: saved.initialWeight ?? (row.opening_avg_weight_kg ? row.opening_avg_weight_kg * 1000 : 0),
-        targetAgeDays: saved.targetAgeDays ?? null,
-        notes: saved.notes || row.notes || "",
-        records: Array.isArray(saved.records) ? saved.records : [],
-        priceChanges: Array.isArray(saved.priceChanges) ? saved.priceChanges : []
-      };
-    });
+    const cacheKey = `${user.id}:${enterpriseKey}:${createIfMissing ? "create" : "read"}`;
+    const pending = livestockBatchLoadPromises.get(cacheKey);
+    if (pending) return pending;
+
+    const loadPromise = (async () => {
+      const enterprise = createIfMissing
+        ? await ensureEnterprise(enterpriseKey, enterpriseDisplayName(enterpriseKey))
+        : await findEnterprise(enterpriseKey);
+      if (!enterprise) return [];
+      const rows = await select("livestock_batches", "*", query =>
+        query.eq("enterprise_id", enterprise.id).order("start_date", { ascending: false })
+      );
+      return rows.map(row => {
+        const saved = row.metadata?.appBatch && typeof row.metadata.appBatch === "object"
+          ? row.metadata.appBatch : {};
+        return {
+          ...saved,
+          id: row.metadata?.localId || row.id,
+          cloudId: row.id,
+          name: saved.name || row.batch_name,
+          breed: saved.breed || row.breed || "",
+          placementDate: saved.placementDate || row.start_date,
+          initialBirds: saved.initialBirds ?? row.opening_quantity,
+          initialWeight: saved.initialWeight ?? (row.opening_avg_weight_kg ? row.opening_avg_weight_kg * 1000 : 0),
+          targetAgeDays: saved.targetAgeDays ?? null,
+          notes: saved.notes || row.notes || "",
+          records: Array.isArray(saved.records) ? saved.records : [],
+          priceChanges: Array.isArray(saved.priceChanges) ? saved.priceChanges : []
+        };
+      });
+    })();
+    livestockBatchLoadPromises.set(cacheKey, loadPromise);
+    try {
+      return await loadPromise;
+    } finally {
+      if (livestockBatchLoadPromises.get(cacheKey) === loadPromise) {
+        livestockBatchLoadPromises.delete(cacheKey);
+      }
+    }
   }
 
   async function saveLivestockBatch(batch, enterpriseType = "broiler") {
@@ -402,12 +432,7 @@
   async function saveFeedState(feedState) {
     if (!feedState || typeof feedState !== "object") throw new Error("Feed data is missing.");
     const { user } = await ready();
-    const farm = await ensureFarm();
-    const enterprise = await ensureEnterprise("broiler", "Broiler Farming");
-    const db = client();
     const now = new Date().toISOString();
-    const batches = await cloudBatchesForFeed();
-    const batchIdByLocal = new Map(batches.map(batch => [String(batch.id), batch.cloudId || batch.id]));
 
     const ingredients = Array.isArray(feedState.ingredients) ? feedState.ingredients : [];
     const suppliers = Array.isArray(feedState.suppliers) ? feedState.suppliers : [];
@@ -423,11 +448,45 @@
       list.forEach(ensureUuid);
     }
 
-    if (ingredients.length) {
-      const priorPrices = await select("feed_ingredients", "id,current_price",
-        query => query.eq("enterprise_id", enterprise.id));
+    const baseline = feedSnapshotsByUser.get(user.id) || null;
+    const changedIngredients = changedFeedRows(ingredients, baseline?.ingredients);
+    const changedSuppliers = changedFeedRows(suppliers, baseline?.suppliers);
+    const changedPurchases = changedFeedRows(purchases, baseline?.purchases);
+    const changedRawMovements = changedFeedRows(rawMovements, baseline?.rawMovements);
+    const changedFormulas = changedFeedRows(formulas, baseline?.formulas);
+    const changedProduction = changedFeedRows(production, baseline?.production);
+    const changedFinishedMovements = changedFeedRows(finishedMovements, baseline?.finishedMovements);
+    const changedAllocations = changedFeedRows(allocations, baseline?.allocations);
+    const changedConsumption = changedFeedRows(consumption, baseline?.consumption);
+
+    const changedLists = [
+      changedIngredients, changedSuppliers, changedPurchases, changedRawMovements,
+      changedFormulas, changedProduction, changedFinishedMovements,
+      changedAllocations, changedConsumption
+    ];
+    if (!changedLists.some(rows => rows.length)) {
+      feedSnapshotsByUser.set(user.id, cloneFeedSnapshot(feedState));
+      return { farmId: null, enterpriseId: null, syncedAt: now, unchanged: true };
+    }
+
+    const farm = await ensureFarm();
+    const enterprise = await ensureEnterprise("broiler", "Broiler Farming");
+
+    if (changedIngredients.length) {
+      const previousIngredients = new Map((baseline?.ingredients || []).map(item => [String(item.id), item]));
+      const priceCandidates = changedIngredients.filter(item => {
+        const nextPrice = Number(item.currentPrice || 0);
+        if (nextPrice <= 0) return false;
+        if (!baseline) return true;
+        return Number(previousIngredients.get(String(item.id))?.currentPrice || 0) !== nextPrice;
+      });
+      const priorPrices = priceCandidates.length
+        ? await select("feed_ingredients", "id,current_price",
+          query => query.eq("enterprise_id", enterprise.id).in("id", priceCandidates.map(item => item.id)))
+        : [];
       const priorPriceById = new Map(priorPrices.map(row => [row.id, Number(row.current_price || 0)]));
-      const rows = ingredients.map(item => ({
+
+      const rows = changedIngredients.map(item => ({
         id: item.id, enterprise_id: enterprise.id, name: String(item.name || "Ingredient"),
         category: String(item.category || "other"), unit: item.unit || "kg",
         current_price: Number(item.currentPrice || 0),
@@ -443,9 +502,9 @@
       }));
       await upsert("feed_ingredients", rows, "id");
 
-      const changedPrices = ingredients.filter(item => {
+      const changedPrices = priceCandidates.filter(item => {
         const next = Number(item.currentPrice || 0);
-        return next > 0 && (!priorPriceById.has(item.id) || priorPriceById.get(item.id) !== next);
+        return !priorPriceById.has(item.id) || priorPriceById.get(item.id) !== next;
       }).map(item => ({
         id: crypto.randomUUID(), farm_id: farm.id, enterprise_id: enterprise.id,
         price_category: "feed_ingredient", item_name: String(item.name || "Feed ingredient"),
@@ -456,8 +515,8 @@
       if (changedPrices.length) await insert("farm_price_history", changedPrices);
     }
 
-    if (suppliers.length) {
-      const rows = suppliers.map(item => ({
+    if (changedSuppliers.length) {
+      const rows = changedSuppliers.map(item => ({
         id: item.id, farm_id: farm.id, name: String(item.name || "Supplier"),
         contact_person: item.contact || null, telephone: item.telephone || null,
         address: item.address || null, notes: item.notes || null,
@@ -466,58 +525,76 @@
       await upsert("feed_suppliers", rows, "id");
     }
 
-    const formulaById = new Map(formulas.map(item => [item.id, item]));
-    const rootIds = new Set(formulas.map(item => rootFormulaId(item, formulaById)));
-    const rootRows = [...rootIds].map(rootId => {
-      const versions = formulas.filter(item => rootFormulaId(item, formulaById) === rootId);
-      const newest = versions.reduce((a, b) => Number(a.version || 1) >= Number(b.version || 1) ? a : b);
-      return {
-        id: rootId, enterprise_id: enterprise.id, name: newest.name || "Feed formula",
-        stage: newest.stage || "custom",
-        status: versions.some(item => item.status === "active") ? "active" : "archived",
-        notes: newest.notes || null, created_by: user.id, updated_at: now
-      };
-    });
-    if (rootRows.length) await upsert("feed_formulas", rootRows, "id");
+    if (changedFormulas.length) {
+      const formulaById = new Map(formulas.map(item => [item.id, item]));
+      const changedRootIds = new Set(changedFormulas.map(item => rootFormulaId(item, formulaById)));
+      const rootRows = [...changedRootIds].map(rootId => {
+        const versions = formulas.filter(item => rootFormulaId(item, formulaById) === rootId);
+        const newest = versions.reduce((a, b) => Number(a.version || 1) >= Number(b.version || 1) ? a : b);
+        return {
+          id: rootId, enterprise_id: enterprise.id, name: newest.name || "Feed formula",
+          stage: newest.stage || "custom",
+          status: versions.some(item => item.status === "active") ? "active" : "archived",
+          notes: newest.notes || null, created_by: user.id, updated_at: now
+        };
+      });
+      if (rootRows.length) await upsert("feed_formulas", rootRows, "id");
 
-    const versionRows = formulas.map(item => ({
-      id: item.id,
-      formula_id: rootFormulaId(item, formulaById),
-      version_number: Math.max(1, Number(item.version) || 1),
-      status: ["active", "superseded", "archived"].includes(item.status) ? item.status : "active",
-      total_weight: Number(item.totalWeight || 0),
-      total_cost: Number(item.totalCost || 0),
-      cost_per_kg: Number(item.costPerKg || 0),
-      nutrient_profile: item.nutrients || {},
-      target_weight: item.targetWeight == null ? null : Number(item.targetWeight),
-      notes: item.notes || null,
-      previous_version_id: UUID_RE.test(item.previousVersionId || "") ? item.previousVersionId : null,
-      created_by: user.id
-    }));
-    if (versionRows.length) await upsert("feed_formula_versions", versionRows, "id");
-
-    for (const formula of formulas) {
-      const existingItems = await select("feed_formula_items", "id,ingredient_id",
-        query => query.eq("formula_version_id", formula.id));
-      const existingByIngredient = new Map(existingItems.map(item => [item.ingredient_id, item]));
-      const itemRows = (Array.isArray(formula.items) ? formula.items : []).map(item => ({
-        id: existingByIngredient.get(item.ingredientId)?.id || crypto.randomUUID(),
-        formula_version_id: formula.id,
-        ingredient_id: item.ingredientId,
-        quantity: Number(item.quantity || 0),
-        unit_price: Number(item.unitPrice || 0),
-        line_cost: Number(item.cost ?? (Number(item.quantity || 0) * Number(item.unitPrice || 0))),
-        inclusion_rate: item.inclusionRate == null ? null : Number(item.inclusionRate),
-        nutrient_snapshot: item.nutrients || {}
+      const versionRows = changedFormulas.map(item => ({
+        id: item.id,
+        formula_id: rootFormulaId(item, formulaById),
+        version_number: Math.max(1, Number(item.version) || 1),
+        status: ["active", "superseded", "archived"].includes(item.status) ? item.status : "active",
+        total_weight: Number(item.totalWeight || 0),
+        total_cost: Number(item.totalCost || 0),
+        cost_per_kg: Number(item.costPerKg || 0),
+        nutrient_profile: item.nutrients || {},
+        target_weight: item.targetWeight == null ? null : Number(item.targetWeight),
+        notes: item.notes || null,
+        previous_version_id: UUID_RE.test(item.previousVersionId || "") ? item.previousVersionId : null,
+        created_by: user.id
       }));
+      if (versionRows.length) await upsert("feed_formula_versions", versionRows, "id");
+
+      // Reconcile child ingredients for changed versions only, using one
+      // select, one bulk upsert, and at most one stale-row delete.
+      const changedFormulaIds = changedFormulas.map(item => item.id);
+      const existingFormulaItems = changedFormulaIds.length
+        ? await select("feed_formula_items", "id,formula_version_id,ingredient_id",
+          query => query.in("formula_version_id", changedFormulaIds))
+        : [];
+      const existingItemsByVersion = new Map();
+      existingFormulaItems.forEach(item => {
+        if (!existingItemsByVersion.has(item.formula_version_id)) {
+          existingItemsByVersion.set(item.formula_version_id, new Map());
+        }
+        existingItemsByVersion.get(item.formula_version_id).set(item.ingredient_id, item);
+      });
+      const itemRows = changedFormulas.flatMap(formula => {
+        const existingByIngredient = existingItemsByVersion.get(formula.id) || new Map();
+        return (Array.isArray(formula.items) ? formula.items : []).map(item => ({
+          id: existingByIngredient.get(item.ingredientId)?.id || crypto.randomUUID(),
+          formula_version_id: formula.id,
+          ingredient_id: item.ingredientId,
+          quantity: Number(item.quantity || 0),
+          unit_price: Number(item.unitPrice || 0),
+          line_cost: Number(item.cost ?? (Number(item.quantity || 0) * Number(item.unitPrice || 0))),
+          inclusion_rate: item.inclusionRate == null ? null : Number(item.inclusionRate),
+          nutrient_snapshot: item.nutrients || {}
+        }));
+      });
       if (itemRows.length) await upsert("feed_formula_items", itemRows, "id");
-      const keep = new Set(itemRows.map(item => item.id));
-      const staleIds = existingItems.filter(item => !keep.has(item.id)).map(item => item.id);
-      if (staleIds.length) await remove("feed_formula_items", query => query.in("id", staleIds));
+      const keepFormulaItemIds = new Set(itemRows.map(item => item.id));
+      const staleFormulaItemIds = existingFormulaItems
+        .filter(item => !keepFormulaItemIds.has(item.id))
+        .map(item => item.id);
+      if (staleFormulaItemIds.length) {
+        await remove("feed_formula_items", query => query.in("id", staleFormulaItemIds));
+      }
     }
 
-    if (purchases.length) {
-      const rows = purchases.map(item => ({
+    if (changedPurchases.length) {
+      const rows = changedPurchases.map(item => ({
         id: item.id, enterprise_id: enterprise.id,
         ingredient_id: item.ingredientId,
         supplier_id: item.supplierId || null,
@@ -533,7 +610,7 @@
       }));
       await upsert("feed_purchases", rows, "id");
 
-      const priceRows = purchases.filter(item => Number(item.landedUnitCost) >= 0).map(item => {
+      const priceRows = changedPurchases.filter(item => Number(item.landedUnitCost) >= 0).map(item => {
         const ingredient = ingredients.find(x => x.id === item.ingredientId);
         return {
           id: item.id, farm_id: farm.id, enterprise_id: enterprise.id,
@@ -545,7 +622,7 @@
       });
       if (priceRows.length) await upsert("farm_price_history", priceRows, "id");
 
-      const paymentRows = purchases.flatMap(purchase =>
+      const paymentRows = changedPurchases.flatMap(purchase =>
         (Array.isArray(purchase.payments) ? purchase.payments : []).map(payment => {
           ensureUuid(payment);
           return {
@@ -562,8 +639,8 @@
       if (paymentRows.length) await upsert("farm_transactions", paymentRows, "id");
     }
 
-    if (rawMovements.length) {
-      await upsert("feed_stock_movements", rawMovements.map(item => ({
+    if (changedRawMovements.length) {
+      await upsert("feed_stock_movements", changedRawMovements.map(item => ({
         id: item.id, enterprise_id: enterprise.id, ingredient_id: item.ingredientId,
         movement_type: item.type, quantity_change: Number(item.quantity || 0),
         unit_cost: Number(item.unitCost || 0), reference: item.reference || null,
@@ -571,8 +648,8 @@
       })), "id");
     }
 
-    if (production.length) {
-      await upsert("feed_production", production.map(item => ({
+    if (changedProduction.length) {
+      await upsert("feed_production", changedProduction.map(item => ({
         id: item.id, enterprise_id: enterprise.id,
         formula_version_id: item.formulaId, quantity: Number(item.quantity || 0),
         production_cost: Number(item.productionCost || 0),
@@ -582,8 +659,8 @@
       })), "id");
     }
 
-    if (finishedMovements.length) {
-      await upsert("finished_feed_movements", finishedMovements.map(item => ({
+    if (changedFinishedMovements.length) {
+      await upsert("finished_feed_movements", changedFinishedMovements.map(item => ({
         id: item.id, enterprise_id: enterprise.id,
         formula_version_id: item.formulaId, movement_type: item.type,
         quantity_change: Number(item.quantity || 0),
@@ -592,76 +669,96 @@
       })), "id");
     }
 
-    if (allocations.length) {
-      const rows = allocations.map(item => {
-        const cloudBatchId = batchIdByLocal.get(String(item.batchId));
-        if (!cloudBatchId) throw new Error("A feed allocation refers to a batch that has not been synchronised to the cloud.");
-        return {
-          id: item.id, enterprise_id: enterprise.id,
-          livestock_batch_id: cloudBatchId,
-          formula_version_id: item.formulaId,
-          quantity: Number(item.quantity || 0),
-          cost_per_kg: Number(item.costPerKg || 0),
-          total_cost: Number(item.totalCost || 0),
-          allocated_on: item.date, notes: item.notes || null,
-          recorded_by: user.id
-        };
+    const changedBatchRecords = changedAllocations.length || changedConsumption.length;
+    if (changedBatchRecords) {
+      const batches = Array.isArray(feedState.batches)
+        ? feedState.batches
+        : await cloudBatchesForFeed();
+      const batchIdByLocal = new Map();
+      batches.forEach(batch => {
+        const localId = String(batch?.id || "");
+        const cloudId = batch?.cloudId || (UUID_RE.test(localId) ? localId : null);
+        if (localId && cloudId) batchIdByLocal.set(localId, cloudId);
       });
-      await upsert("feed_allocations", rows, "id");
+
+      if (changedAllocations.length) {
+        const rows = changedAllocations.map(item => {
+          const cloudBatchId = batchIdByLocal.get(String(item.batchId));
+          if (!cloudBatchId) throw new Error("A feed allocation refers to a batch that has not been synchronised to the cloud.");
+          return {
+            id: item.id, enterprise_id: enterprise.id,
+            livestock_batch_id: cloudBatchId,
+            formula_version_id: item.formulaId,
+            quantity: Number(item.quantity || 0),
+            cost_per_kg: Number(item.costPerKg || 0),
+            total_cost: Number(item.totalCost || 0),
+            allocated_on: item.date, notes: item.notes || null,
+            recorded_by: user.id
+          };
+        });
+        await upsert("feed_allocations", rows, "id");
+      }
+
+      if (changedConsumption.length) {
+        const rows = changedConsumption.map(item => {
+          const cloudBatchId = batchIdByLocal.get(String(item.batchId));
+          if (!cloudBatchId) throw new Error("A feed consumption record refers to a batch that has not been synchronised to the cloud.");
+          return {
+            id: item.id, enterprise_id: enterprise.id,
+            allocation_id: item.allocationId,
+            livestock_batch_id: cloudBatchId,
+            quantity: Number(item.quantity || 0),
+            consumed_on: item.date, notes: item.notes || null,
+            recorded_by: user.id
+          };
+        });
+        await upsert("feed_consumption", rows, "id");
+      }
     }
 
-    if (consumption.length) {
-      const rows = consumption.map(item => {
-        const cloudBatchId = batchIdByLocal.get(String(item.batchId));
-        if (!cloudBatchId) throw new Error("A feed consumption record refers to a batch that has not been synchronised to the cloud.");
-        return {
-          id: item.id, enterprise_id: enterprise.id,
-          allocation_id: item.allocationId,
-          livestock_batch_id: cloudBatchId,
-          quantity: Number(item.quantity || 0),
-          consumed_on: item.date, notes: item.notes || null,
-          recorded_by: user.id
-        };
-      });
-      await upsert("feed_consumption", rows, "id");
-    }
-
-    return { farmId: farm.id, enterpriseId: enterprise.id, syncedAt: now };
+    feedSnapshotsByUser.set(user.id, cloneFeedSnapshot(feedState));
+    return { farmId: farm.id, enterpriseId: enterprise.id, syncedAt: now, unchanged: false };
   }
 
   async function loadFeedState(createIfMissing = true) {
-    await ready();
+    const { user } = await ready();
     const farm = createIfMissing ? await ensureFarm() : await findFarm();
     const enterprise = createIfMissing
       ? await ensureEnterprise("broiler", "Broiler Farming")
       : await findEnterprise("broiler");
     if (!farm || !enterprise) {
-      return {
+      const emptyState = {
         ingredients: [], suppliers: [], purchases: [], rawMovements: [], formulas: [],
         production: [], finishedMovements: [], allocations: [], consumption: [],
         priceHistory: [], batches: [], selectedBatch: "", activeTab: "overview"
       };
+      feedSnapshotsByUser.set(user.id, cloneFeedSnapshot(emptyState));
+      return emptyState;
     }
-    const [ingredientRows, supplierRows, purchaseRows, movementRows, formulaRows, productionRows, finishedRows, allocationRows, consumptionRows, priceHistoryRows, paymentRows] = await Promise.all([
-      select("feed_ingredients", "*", q => q.eq("enterprise_id", enterprise.id)),
-      select("feed_suppliers", "*", q => q.eq("farm_id", farm.id)),
-      select("feed_purchases", "*", q => q.eq("enterprise_id", enterprise.id)),
-      select("feed_stock_movements", "*", q => q.eq("enterprise_id", enterprise.id)),
-      select("feed_formulas", "*", q => q.eq("enterprise_id", enterprise.id)),
-      select("feed_production", "*", q => q.eq("enterprise_id", enterprise.id)),
-      select("finished_feed_movements", "*", q => q.eq("enterprise_id", enterprise.id)),
-      select("feed_allocations", "*", q => q.eq("enterprise_id", enterprise.id)),
-      select("feed_consumption", "*", q => q.eq("enterprise_id", enterprise.id)),
-      select("farm_price_history", "*", q => q.eq("enterprise_id", enterprise.id).eq("price_category", "feed_ingredient")),
-      select("farm_transactions", "*", q => q.eq("enterprise_id", enterprise.id).eq("category", "feed_purchase_payment"))
+    // Start the batch lookup alongside the feed-table reads so it does not
+    // add another sequential network round-trip to initial hydration.
+    const batchesPromise = loadLivestockBatches("broiler", createIfMissing);
+    const [ingredientRows, supplierRows, purchaseRows, movementRows, formulaRows, productionRows, finishedRows, allocationRows, consumptionRows, priceHistoryRows, paymentRows, batches] = await Promise.all([
+      select("feed_ingredients", "id,name,category,unit,current_price,protein,energy,fibre,calcium,phosphorus,lysine,methionine,nutrient_profile,is_active,created_at", q => q.eq("enterprise_id", enterprise.id)),
+      select("feed_suppliers", "id,name,contact_person,telephone,address,notes,is_active,created_at", q => q.eq("farm_id", farm.id)),
+      select("feed_purchases", "id,supplier_id,ingredient_id,invoice_number,purchased_on,quantity,unit_price,transport_cost,other_cost,total_cost,landed_unit_cost,notes,created_at", q => q.eq("enterprise_id", enterprise.id)),
+      select("feed_stock_movements", "id,ingredient_id,movement_type,quantity_change,unit_cost,reference,occurred_on,notes,created_at", q => q.eq("enterprise_id", enterprise.id)),
+      select("feed_formulas", "id,name,stage", q => q.eq("enterprise_id", enterprise.id)),
+      select("feed_production", "id,formula_version_id,quantity,production_cost,cost_per_kg,produced_on,batch_number,notes,created_at", q => q.eq("enterprise_id", enterprise.id)),
+      select("finished_feed_movements", "id,formula_version_id,movement_type,quantity_change,unit_cost,reference,occurred_on,notes,created_at", q => q.eq("enterprise_id", enterprise.id)),
+      select("feed_allocations", "id,livestock_batch_id,formula_version_id,quantity,cost_per_kg,total_cost,allocated_on,notes,created_at", q => q.eq("enterprise_id", enterprise.id)),
+      select("feed_consumption", "id,allocation_id,livestock_batch_id,quantity,consumed_on,notes,created_at", q => q.eq("enterprise_id", enterprise.id)),
+      select("farm_price_history", "id,item_name,unit,price,effective_date,price_category,notes", q => q.eq("enterprise_id", enterprise.id).eq("price_category", "feed_ingredient")),
+      select("farm_transactions", "id,reference,amount,transaction_date,notes", q => q.eq("enterprise_id", enterprise.id).eq("category", "feed_purchase_payment")),
+      batchesPromise
     ]);
     const formulaIds = formulaRows.map(formula => formula.id);
     const versionRows = formulaIds.length
-      ? await select("feed_formula_versions", "*", q => q.in("formula_id", formulaIds))
+      ? await select("feed_formula_versions", "id,formula_id,version_number,status,total_weight,total_cost,cost_per_kg,nutrient_profile,target_weight,notes,previous_version_id,created_at", q => q.in("formula_id", formulaIds))
       : [];
     const versionIds = versionRows.map(version => version.id);
     const itemRows = versionIds.length
-      ? await select("feed_formula_items", "*", q => q.in("formula_version_id", versionIds))
+      ? await select("feed_formula_items", "id,formula_version_id,ingredient_id,quantity,unit_price,line_cost,inclusion_rate,nutrient_snapshot", q => q.in("formula_version_id", versionIds))
       : [];
 
     const ingredients = ingredientRows.map(row => ({
@@ -719,10 +816,12 @@
       category: row.price_category, notes: row.notes || ""
     }));
 
+    const ingredientById = new Map(ingredients.map(item => [item.id, item]));
+    const formulaById = new Map(formulaRows.map(formula => [formula.id, formula]));
     const itemsByVersion = new Map();
     itemRows.forEach(row => {
       if (!itemsByVersion.has(row.formula_version_id)) itemsByVersion.set(row.formula_version_id, []);
-      const ingredient = ingredients.find(item => item.id === row.ingredient_id);
+      const ingredient = ingredientById.get(row.ingredient_id);
       itemsByVersion.get(row.formula_version_id).push({
         ingredientId: row.ingredient_id, name: ingredient?.name || "Ingredient",
         quantity: Number(row.quantity), unitPrice: Number(row.unit_price),
@@ -732,8 +831,8 @@
     });
     const formulas = versionRows.map(row => ({
       id: row.id,
-      name: formulaRows.find(formula => formula.id === row.formula_id)?.name || "Feed formula",
-      stage: formulaRows.find(formula => formula.id === row.formula_id)?.stage || "custom",
+      name: formulaById.get(row.formula_id)?.name || "Feed formula",
+      stage: formulaById.get(row.formula_id)?.stage || "custom",
       version: Number(row.version_number), status: row.status,
       items: itemsByVersion.get(row.id) || [],
       totalWeight: Number(row.total_weight), totalCost: Number(row.total_cost),
@@ -743,9 +842,10 @@
       createdAt: row.created_at
     }));
 
+    const formulaVersionById = new Map(formulas.map(formula => [formula.id, formula]));
     const production = productionRows.map(row => ({
       id: row.id, formulaId: row.formula_version_id,
-      formulaVersion: Number(formulas.find(f => f.id === row.formula_version_id)?.version || 1),
+      formulaVersion: Number(formulaVersionById.get(row.formula_version_id)?.version || 1),
       quantity: Number(row.quantity), productionCost: Number(row.production_cost),
       costPerKg: Number(row.cost_per_kg), date: row.produced_on,
       batchNumber: row.batch_number || "", notes: row.notes || "", createdAt: row.created_at
@@ -757,7 +857,6 @@
       notes: row.notes || "", createdAt: row.created_at
     }));
 
-    const batches = await loadLivestockBatches("broiler", createIfMissing);
     const localBatchIdByCloud = new Map(batches.map(batch => [String(batch.cloudId || batch.id), String(batch.id)]));
     const allocations = allocationRows.map(row => ({
       id: row.id, batchId: localBatchIdByCloud.get(String(row.livestock_batch_id)) || row.livestock_batch_id,
@@ -772,11 +871,13 @@
       date: row.consumed_on, notes: row.notes || "", createdAt: row.created_at
     }));
 
-    return {
+    const loadedState = {
       ingredients, suppliers, purchases, rawMovements, formulas, production,
       finishedMovements, allocations, consumption, priceHistory, batches,
       selectedBatch: batches[0]?.id || "", activeTab: "overview"
     };
+    feedSnapshotsByUser.set(user.id, cloneFeedSnapshot(loadedState));
+    return loadedState;
   }
 
 
@@ -940,7 +1041,7 @@
       model_data: modelData,
       updated_by: user.id,
       updated_at: new Date().toISOString()
-    }], "enterprise_id");
+    }], "enterprise_id", "*");
     const row = saved?.[0];
     if (!row) throw new Error("Supabase did not confirm that the workbook model was saved.");
     return {
@@ -999,7 +1100,12 @@
   });
 
   client().auth.onAuthStateChange((_event, session) => {
-    currentUser = session?.user || null;
+    const nextUser = session?.user || null;
+    if (currentUser?.id !== nextUser?.id) {
+      feedSnapshotsByUser.clear();
+      livestockBatchLoadPromises.clear();
+    }
+    currentUser = nextUser;
     farmPromise = null;
     enterprisePromises.clear();
   });
