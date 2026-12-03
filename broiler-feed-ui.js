@@ -236,7 +236,7 @@
       const allocation=state.allocations.find(a=>a.id===x.allocationId);
       const prior=state.consumption.filter(c=>c.type==="feed"&&c.allocationId===x.allocationId&&String(c.date)<String(x.date)).reduce((sum,c)=>sum+n(c.quantity),0);
       const opening=Math.max(0,n(allocation?.quantity)-prior),closing=Math.max(0,opening-n(x.quantity)),birds=APP.liveBirds(x.batchId);
-      return [date(x.date),esc(APP.getBatch(x.batchId)?.name||"—"),`${APP.batchAge(APP.getBatch(x.batchId),x.date)} days`,esc(state.formulas.find(f=>f.id===allocation?.formulaId)?.name||"—"),`${fmt(opening)} kg`,`${fmt(x.quantity)} kg`,`${fmt(closing)} kg`,fmt(birds),`${fmt(birds>0?n(x.quantity)/birds:0)} kg`,`<button type="button" class="text-button" data-feed-consumption-edit="${esc(x.id)}">Edit</button>`];
+      return [date(x.date),esc(APP.getBatch(x.batchId)?.name||"—"),`${APP.batchAge(APP.getBatch(x.batchId),x.date)} days`,esc(state.formulas.find(f=>f.id===allocation?.formulaId)?.name||"—"),`${fmt(opening)} kg`,`${fmt(x.quantity)} kg`,`${fmt(closing)} kg`,fmt(birds),`${fmt(birds>0?n(x.quantity)/birds:0)} kg`,`<button type="button" class="text-button" data-feed-consumption-edit="${esc(x.id)}">Edit</button> <button type="button" class="text-button danger-text" data-feed-consumption-delete="${esc(x.id)}">Delete</button>`];
     }),"No feed consumption recorded.");
     set("#feedTotalExpenditure",money(state.purchases.filter(x=>!x.voidedAt).reduce((s,x)=>s+n(x.totalCost),0)));
     set("#feedCostBirdAnalysis",money(activeSummary&&activeSummary.liveBirds>0?activeSummary.feedCost/activeSummary.liveBirds:0));
@@ -255,25 +255,30 @@
     select("#forecastBatch",batchOptions());
   }
 
-  async function syncFeedConsumptionToBroiler(record) {
+  async function syncFeedConsumptionToBroiler(record, deleted = false) {
     const batch=(window.FratelAgriPredictDashboard?.getBatches?.()||[]).find(x=>x.id===record.batchId);
     if(!batch)return;
     batch.records=Array.isArray(batch.records)?batch.records:[];
-    if(batch.records.some(x=>x.id===record.id))return;
-    const allocation=state.allocations.find(x=>x.id===record.allocationId);
-    const formula=state.formulas.find(x=>x.id===allocation?.formulaId);
-    const unitPrice=n(allocation?.costPerKg);
     const linkedRecord=batch.records.find(x=>x.id===record.id);
-    if(linkedRecord){
-      linkedRecord.date=record.date;linkedRecord.quantity=n(record.quantity);
-      linkedRecord.unitPrice=unitPrice;linkedRecord.totalCost=n(record.quantity)*unitPrice;
+    if(deleted){
+      if(!linkedRecord)return;
+      if(linkedRecord.source && linkedRecord.source!=="feed-management")return;
+      batch.records=batch.records.filter(x=>x.id!==record.id);
     }else{
-      batch.records.push({
-        id:record.id,type:"feed",date:record.date,quantity:n(record.quantity),
-        feedType:formula?.name||"Feed management allocation",unitPrice,
-        totalCost:n(record.quantity)*unitPrice,source:"feed-management",
-        notes:"Recorded through Feed Management"
-      });
+      const allocation=state.allocations.find(x=>x.id===record.allocationId);
+      const formula=state.formulas.find(x=>x.id===allocation?.formulaId);
+      const unitPrice=n(allocation?.costPerKg);
+      if(linkedRecord){
+        linkedRecord.date=record.date;linkedRecord.quantity=n(record.quantity);
+        linkedRecord.unitPrice=unitPrice;linkedRecord.totalCost=n(record.quantity)*unitPrice;
+      }else{
+        batch.records.push({
+          id:record.id,type:"feed",date:record.date,quantity:n(record.quantity),
+          feedType:formula?.name||"Feed management allocation",unitPrice,
+          totalCost:n(record.quantity)*unitPrice,source:"feed-management",
+          notes:"Recorded through Feed Management"
+        });
+      }
     }
     if (!window.FratelCloud) throw new Error("Supabase broiler storage is unavailable.");
     const saved = await window.FratelCloud.saveLivestockBatch(batch, "broiler");
@@ -424,6 +429,19 @@
           const updated=await APP.updateConsumption(record.id,values);
           await syncFeedConsumptionToBroiler(updated);
         });
+        return;
+      }
+      const deleteConsumption=e.target.closest("[data-feed-consumption-delete]");
+      if(deleteConsumption){
+        const record=state.consumption.find(x=>x.id===deleteConsumption.dataset.feedConsumptionDelete&&x.type==="feed");
+        if(!record)return;
+        if(!window.confirm(`Delete this daily feed consumption record of ${fmt(record.quantity)} kg? The quantity will be restored to the allocation's remaining balance and removed from the batch's feed records.`))return;
+        try{
+          const deleted=await APP.deleteConsumption(record.id);
+          await syncFeedConsumptionToBroiler(deleted,true);
+          refresh();
+          notify("Daily feed consumption deleted.");
+        }catch(err){notify(err.message||"Could not delete daily feed consumption.");}
         return;
       }
       const editAllocation=e.target.closest("[data-allocation-edit]");
@@ -656,7 +674,7 @@
     $("#formulaIngredientCategory")?.addEventListener("change",renderFormulaIngredientLibrary);
     $("#ingredientSearch")?.addEventListener("input",filterIngredients);
     $("#ingredientCategoryFilter")?.addEventListener("change",filterIngredients);
-    const filterConsumption=()=>{const batchId=$("#feedConsumptionBatchFilter")?.value||"";const from=$("#feedConsumptionStartDate")?.value||"";const to=$("#feedConsumptionEndDate")?.value||"";const rows=state.consumption.filter(x=>x.type==="feed"&&(!batchId||x.batchId===batchId)&&(!from||x.date>=from)&&(!to||x.date<=to));renderTable("#dailyFeedConsumptionTableBody",Array(10).fill(""),rows.map(x=>{const allocation=state.allocations.find(a=>a.id===x.allocationId);const prior=state.consumption.filter(c=>c.type==="feed"&&c.allocationId===x.allocationId&&(String(c.date)<String(x.date)||(c.date===x.date&&String(c.createdAt)<String(x.createdAt)))).reduce((sum,c)=>sum+n(c.quantity),0);const opening=Math.max(0,n(allocation?.quantity)-prior),closing=Math.max(0,opening-n(x.quantity)),birds=APP.liveBirds(x.batchId);return [date(x.date),esc(APP.getBatch(x.batchId)?.name||"—"),`${APP.batchAge(APP.getBatch(x.batchId),x.date)} days`,esc(state.formulas.find(f=>f.id===allocation?.formulaId)?.name||"—"),`${fmt(opening)} kg`,`${fmt(x.quantity)} kg`,`${fmt(closing)} kg`,fmt(birds),`${fmt(birds>0?n(x.quantity)/birds:0)} kg`,`<button type="button" class="text-button" data-feed-consumption-edit="${esc(x.id)}">Edit</button>`];}),"No feed consumption matches these filters.");};
+    const filterConsumption=()=>{const batchId=$("#feedConsumptionBatchFilter")?.value||"";const from=$("#feedConsumptionStartDate")?.value||"";const to=$("#feedConsumptionEndDate")?.value||"";const rows=state.consumption.filter(x=>x.type==="feed"&&(!batchId||x.batchId===batchId)&&(!from||x.date>=from)&&(!to||x.date<=to));renderTable("#dailyFeedConsumptionTableBody",Array(10).fill(""),rows.map(x=>{const allocation=state.allocations.find(a=>a.id===x.allocationId);const prior=state.consumption.filter(c=>c.type==="feed"&&c.allocationId===x.allocationId&&(String(c.date)<String(x.date)||(c.date===x.date&&String(c.createdAt)<String(x.createdAt)))).reduce((sum,c)=>sum+n(c.quantity),0);const opening=Math.max(0,n(allocation?.quantity)-prior),closing=Math.max(0,opening-n(x.quantity)),birds=APP.liveBirds(x.batchId);return [date(x.date),esc(APP.getBatch(x.batchId)?.name||"—"),`${APP.batchAge(APP.getBatch(x.batchId),x.date)} days`,esc(state.formulas.find(f=>f.id===allocation?.formulaId)?.name||"—"),`${fmt(opening)} kg`,`${fmt(x.quantity)} kg`,`${fmt(closing)} kg`,fmt(birds),`${fmt(birds>0?n(x.quantity)/birds:0)} kg`,`<button type="button" class="text-button" data-feed-consumption-edit="${esc(x.id)}">Edit</button> <button type="button" class="text-button danger-text" data-feed-consumption-delete="${esc(x.id)}">Delete</button>`];}),"No feed consumption matches these filters.");};
     $("#filterFeedConsumptionBtn")?.addEventListener("click",filterConsumption);
   }
   function refresh(batch) { if(batch) currentBatch(); render(); }
