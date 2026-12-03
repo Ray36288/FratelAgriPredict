@@ -766,7 +766,7 @@
       date: row.allocated_on, notes: row.notes || "", createdAt: row.created_at
     }));
     const consumption = consumptionRows.map(row => ({
-      id: row.id, type: "feed",
+      id: row.id, type: String(row.notes || "").startsWith("AGRI_FEED_TRANSFER:") ? "transfer_out" : "feed",
       batchId: localBatchIdByCloud.get(String(row.livestock_batch_id)) || row.livestock_batch_id,
       allocationId: row.allocation_id, quantity: Number(row.quantity),
       date: row.consumed_on, notes: row.notes || "", createdAt: row.created_at

@@ -7,6 +7,7 @@ const engine = await readFile(new URL("../broiler-workbook-engine.js", import.me
 const feedUI = await readFile(new URL("../broiler-feed-ui.js", import.meta.url), "utf8");
 const dashboard = await readFile(new URL("../broiler-dashboard.html", import.meta.url), "utf8");
 const feedEngine = await readFile(new URL("../broiler-feed.js", import.meta.url), "utf8");
+const cloudData = await readFile(new URL("../cloud-data.js", import.meta.url), "utf8");
 
 test("every Daily Feed Planner dropdown is present", () => {
   for (const id of ["bwiFlockSource", "bwiStage", "bwiWeek7Stage", "bwiIngredient", "bwiSellWeek", "bwiModalFeedSource"]) {
@@ -134,6 +135,19 @@ test("formula saving rejects ingredient quantities above available raw stock", (
   assert.ok(feedEngine.includes("assertFormulaStockAvailable(calculated.items)"));
   assert.ok(feedEngine.includes("Cannot save this formula: insufficient ingredient stock."));
   assert.ok(feedUI.includes("requested>available+0.000001"));
+});
+
+test("feed transfers are limited to same-project batches and retain the original feed cost", () => {
+  assert.ok(feedEngine.includes("function transferFeed(data)"));
+  assert.ok(feedEngine.includes("function transferableAllocations()"));
+  assert.ok(feedEngine.includes("type: \"transfer_out\""));
+  assert.ok(feedEngine.includes("transferredOutCost"));
+  assert.ok(feedEngine.includes("transferableAllocations,"));
+  assert.ok(feedUI.includes("feedTransferHistoryBody"));
+  assert.ok(dashboard.includes('data-feed-tab="transfers"'));
+  assert.ok(dashboard.includes('id="createFeedTransferBtn"'));
+  assert.ok(feedEngine.includes("AGRI_FEED_TRANSFER:"));
+  assert.ok(cloudData.includes('startsWith("AGRI_FEED_TRANSFER:")'));
 });
 
 test("batch allocation always takes cost per kg from the generated formula", () => {

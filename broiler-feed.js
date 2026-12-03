@@ -33,6 +33,7 @@
     finishedMovements: [],
     allocations: [],
     consumption: [],
+    transfers: [],
     priceHistory: [],
     ownerId: null,
     batches: [],
@@ -106,6 +107,7 @@
       arrayKeys.forEach(key => { state[key] = Array.isArray(remote[key]) ? remote[key] : []; });
       state.ingredients.forEach(ingredient => refreshActiveFormulaCosts(ingredient.id));
       state.batches = Array.isArray(remote.batches) ? remote.batches : [];
+      state.transfers = state.consumption.filter(item => item.type === "transfer_out").map(item => { try { return JSON.parse(String(item.notes || "").replace(/^AGRI_FEED_TRANSFER:/, "")); } catch (_) { return null; } }).filter(Boolean);
       state.ownerId = user.id;
       state.selectedBatch = state.batches.some(batch => batch.id === state.selectedBatch)
         ? state.selectedBatch : (state.batches[0]?.id || "");
@@ -1081,12 +1083,12 @@
     const alreadyConsumed = sum(
       state.consumption.filter(
         item => item.allocationId === allocation.id &&
-        item.type === "feed"
+        ["feed", "transfer_out"].includes(item.type)
       ),
       item => item.quantity
     );
 
-    if (alreadyConsumed + qty > allocation.quantity) {
+    if (alreadyConsumed + qty > allocation.quantity + 0.000001) {
       throw new Error("Consumption exceeds allocated feed.");
     }
 
@@ -1104,6 +1106,67 @@
 
     state.consumption.push(record);
     return record;
+  }
+
+  function allocationRemaining(allocation) {
+    const used = sum(state.consumption.filter(item =>
+      item.allocationId === allocation.id && ["feed", "transfer_out"].includes(item.type)
+    ), item => item.quantity);
+    return Math.max(0, number(allocation.quantity) - used);
+  }
+
+  function transferableAllocations() {
+    return state.allocations.map(allocation => ({
+      ...allocation,
+      available: allocationRemaining(allocation)
+    })).filter(allocation => allocation.available > 0.000001);
+  }
+
+  function transferFeed(data) {
+    const source = getBatch(data.sourceBatchId);
+    const destination = getBatch(data.destinationBatchId);
+    if (!source || !destination) throw new Error("Select valid sending and receiving batches.");
+    if (source.id === destination.id) throw new Error("Choose two different batches in this project.");
+    // Feed Management is loaded for one broiler enterprise/project; only its batches are selectable.
+    if (!state.batches.some(batch => batch.id === source.id) || !state.batches.some(batch => batch.id === destination.id)) {
+      throw new Error("Transfers are limited to batches in the current farm project.");
+    }
+    const allocation = state.allocations.find(item => item.id === data.sourceAllocationId && item.batchId === source.id);
+    if (!allocation) throw new Error("Select a valid feed allocation from the sending batch.");
+    const formula = state.formulas.find(item => item.id === allocation.formulaId);
+    if (!formula) throw new Error("The original feed formula could not be found.");
+    const qty = positive(data.quantity, "Transfer quantity");
+    const available = allocationRemaining(allocation);
+    if (qty > available + 0.000001) throw new Error(`Only ${quantity(available)} kg of this allocation remains available to transfer.`);
+    const dateValue = data.date || today();
+    assertDate(dateValue, "Transfer date");
+    const reason = assertText(data.reason, "Transfer reason");
+    const transferId = uid();
+    const receivingAllocationId = uid();
+    const transfer = {
+      id: transferId, sourceBatchId: source.id, destinationBatchId: destination.id,
+      sourceAllocationId: allocation.id, destinationAllocationId: receivingAllocationId,
+      formulaId: allocation.formulaId, formulaName: formula.name,
+      quantity: qty, costPerKg: number(allocation.costPerKg),
+      totalCost: qty * number(allocation.costPerKg), date: dateValue,
+      reason, notes: String(data.notes || "").trim(), createdAt: new Date().toISOString()
+    };
+    const receivingAllocation = {
+      id: receivingAllocationId, batchId: destination.id, formulaId: allocation.formulaId,
+      quantity: qty, costPerKg: transfer.costPerKg, totalCost: transfer.totalCost,
+      date: dateValue, notes: `Received by transfer ${transferId.slice(0, 8)} from ${source.name}`,
+      transferId, createdAt: transfer.createdAt
+    };
+    const outgoing = {
+      id: uid(), type: "transfer_out", batchId: source.id, allocationId: allocation.id,
+      quantity: qty, date: dateValue,
+      notes: "AGRI_FEED_TRANSFER:" + JSON.stringify(transfer),
+      createdAt: transfer.createdAt
+    };
+    state.allocations.push(receivingAllocation);
+    state.consumption.push(outgoing);
+    state.transfers.push(transfer);
+    return transfer;
   }
 
   function recordMortality(data) {
@@ -1166,10 +1229,10 @@
       throw new Error("Batch not found.");
     }
 
-    const allocated = sum(
-      state.allocations.filter(item => item.batchId === batchId),
-      item => item.quantity
-    );
+    const batchAllocations = state.allocations.filter(item => item.batchId === batchId);
+    const allocatedGross = sum(batchAllocations, item => item.quantity);
+    const transferredOut = sum(state.consumption.filter(item => item.batchId === batchId && item.type === "transfer_out"), item => item.quantity);
+    const allocated = Math.max(0, allocatedGross - transferredOut);
 
     const consumed = sum(
       state.consumption.filter(
@@ -1178,10 +1241,12 @@
       item => item.quantity
     );
 
-    const feedCost = sum(
-      state.allocations.filter(item => item.batchId === batchId),
-      item => item.totalCost
-    );
+    const allocatedCost = sum(batchAllocations, item => item.totalCost);
+    const transferredOutCost = sum(state.consumption.filter(item => item.batchId === batchId && item.type === "transfer_out"), item => {
+      const allocation = state.allocations.find(row => row.id === item.allocationId);
+      return number(item.quantity) * number(allocation?.costPerKg);
+    });
+    const feedCost = Math.max(0, allocatedCost - transferredOutCost);
 
     return {
       allocated,
@@ -1494,6 +1559,8 @@
     batchAge,
     liveBirds,
     allocateFeed: persistAfter(allocateFeed),
+    transferableAllocations,
+    transferFeed: persistAfter(transferFeed),
     recordConsumption: persistAfter(recordConsumption),
     recordMortality: persistAfter(recordMortality),
     birdsAliveOnDate,
