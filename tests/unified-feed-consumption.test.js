@@ -89,3 +89,13 @@ test("Price Management shows where selected-batch costs are spent", () => {
   assert.match(dashboard, /priceExpenseAllocation/);
   assert.match(dashboard, /aria-valuenow/);
 });
+
+
+test("Growth & Progress has a standalone page matching its navigation route", () => {
+  assert.match(dashboard, /data-view="growth"/);
+  assert.match(dashboard, /data-page="growth"/);
+  assert.match(dashboard, /id="growthLatestWeight"/);
+  assert.match(dashboard, /id="growthTargetWeight"/);
+  assert.match(dashboard, /id="growthDetailChart"/);
+  assert.match(dashboard, /id="weightHistory"/);
+});
