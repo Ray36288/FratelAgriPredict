@@ -102,7 +102,7 @@
         const monthlyRate = rate > 0 ? 1 - Math.pow(1 - rate, 1 / 12) : 0;
         const closingCarrying = Math.max(residual, openingCarrying * Math.pow(1 - monthlyRate, monthsAfterOpening));
         additionalDep = Math.max(0, openingCarrying - closingCarrying);
-        annualCharge = Math.max(0, (openingCarrying - residual) * rate);
+        annualCharge = Math.max(0, (closingCarrying - residual) * rate);
       }
     }
 
@@ -140,7 +140,7 @@
     const form = $("#capexAssetForm");
     if (!form) return;
     form.reset();
-    form.elements.id.value = "";
+    form.elements.namedItem("id").value = "";
     form.elements.invoiceCurrency.value = "UGX";
     form.elements.exchangeRateToUgx.value = "1";
     form.elements.assetCondition.value = "good";
@@ -158,7 +158,7 @@
   }
 
   function setFormValue(form, name, value) {
-    const field = form.elements[name];
+    const field = form.elements.namedItem(name);
     if (field) field.value = value == null ? "" : String(value);
   }
 
@@ -202,7 +202,7 @@
       return "Enter a reducing-balance annual rate greater than 0% and less than 100%.";
     }
     if (number(values.residualValue) > cost) return "Residual value cannot exceed calculated capitalized cost.";
-    if (number(values.openingAccumulatedDepreciation) > cost) return "Opening accumulated depreciation cannot exceed capitalized cost.";
+    if (number(values.openingAccumulatedDepreciation) > Math.max(0, cost - number(values.residualValue))) return "Opening accumulated depreciation cannot exceed the depreciable amount (capitalized cost less residual value).";
     if (number(values.openingAccumulatedDepreciation) > 0 && !values.openingBalanceAsAt) {
       return "Enter the date that the opening accumulated depreciation balance relates to.";
     }
@@ -212,6 +212,7 @@
     if (values.status === "disposed") {
       if (!values.disposalDate) return "Enter the disposal date for a disposed asset.";
       if (values.acquiredOn && values.disposalDate < values.acquiredOn) return "Disposal date cannot be before acquisition.";
+      if (values.openingBalanceAsAt && values.disposalDate < values.openingBalanceAsAt) return "Disposal date cannot be before the opening balance date.";
     } else if (values.disposalDate) {
       return "Clear the disposal date or change the status to Disposed.";
     }
@@ -341,7 +342,7 @@
     }
     loadingPromise = (async () => {
       const { user } = await window.FratelCloud.ready();
-      const loadedAssets = await window.FratelCloud.loadBroilerCapexAssets(true);
+      const loadedAssets = await window.FratelCloud.loadBroilerCapexAssets(false);
       assets = Array.isArray(loadedAssets) ? loadedAssets : [];
       loaded = true;
       render();
@@ -386,7 +387,7 @@
       $("#capexFormError").textContent = "The asset was not confirmed as saved: " + (error.message || "Check your connection and retry.");
     } finally {
       saving = false;
-      if (submit) { submit.disabled = false; submit.textContent = $("#capexAssetForm")?.elements.id.value ? "Save asset changes" : "Save asset register entry"; }
+      if (submit) { submit.disabled = false; submit.textContent = $("#capexAssetForm")?.elements.namedItem("id")?.value ? "Save asset changes" : "Save asset register entry"; }
     }
   }
 
@@ -443,7 +444,15 @@
       form.addEventListener("change", event => {
         renderCostPreview();
         if (event.target.name === "assetClass" && event.target.value === "land") {
-          form.elements.depreciationMethod.value = "not_depreciated";
+          form.elements.namedItem("depreciationMethod").value = "not_depreciated";
+        }
+        if (event.target.name === "assetCategory") {
+          if (event.target.value === "land") {
+            form.elements.namedItem("assetClass").value = "land";
+            form.elements.namedItem("depreciationMethod").value = "not_depreciated";
+          } else if (event.target.value === "poultry_house" || event.target.value === "farm_infrastructure") {
+            form.elements.namedItem("assetClass").value = "building";
+          }
         }
       });
     }
