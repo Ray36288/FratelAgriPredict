@@ -92,6 +92,7 @@
     getSellingPriceAtDate
   };
   let editingBatchId = null;
+  let editingSaleId = null;
   let selectedPriceCategory = "feed";
 
   function normaliseBatch(batch) {
@@ -633,6 +634,8 @@
       selectedPriceCategory = category;
     }
 
+    editingSaleId = null;
+    delete $("#recordForm").dataset.feedConsumptionEdit;
     let fields = definition.fields;
     if (type === "feed") {
       const feedApp = window.AgriPredictFeed;
@@ -699,6 +702,8 @@
 
   function closeModal() {
     $("#recordModal").hidden = true;
+    editingSaleId = null;
+    delete $("#recordForm").dataset.feedConsumptionEdit;
   }
 
   document.addEventListener("keydown", event => {
@@ -747,11 +752,19 @@
 
     if (!recordType) return;
 
+    const existingSale = editingSaleId
+      ? batch.records.find(item => item.id === editingSaleId && item.type === "sale")
+      : null;
+    if (editingSaleId && !existingSale) {
+      $("#recordError").textContent = "The sale could not be found. Refresh the page and try again.";
+      return;
+    }
     const record = {
-      id: makeId(),
+      ...(existingSale || {}),
+      id: existingSale?.id || makeId(),
       type: recordType,
       date: values.date || today(),
-      createdAt: new Date().toISOString(),
+      createdAt: existingSale?.createdAt || new Date().toISOString(),
       ...values
     };
 
@@ -846,22 +859,29 @@
 
     if (recordType === "sale") {
       const totals = calculate(batch);
+      const birdsAvailable = totals.alive + number(existingSale?.quantity);
 
-      if (number(record.quantity) > totals.alive) {
+      if (number(record.quantity) > birdsAvailable) {
         $("#recordError").textContent =
           "You cannot sell more birds than are currently alive.";
         return;
       }
     }
 
-    batch.records.push(record);
+    if (existingSale) {
+      Object.assign(existingSale, record);
+    } else {
+      batch.records.push(record);
+    }
 
     try { await saveData(); } catch (error) { $("#recordError").textContent = "Could not save online: " + error.message; return; }
+    const wasEditingSale = Boolean(existingSale);
+    editingSaleId = null;
     closeModal();
     renderDashboard();
     renderCurrentPage();
 
-    notify("Record saved to your online farm records.");
+    notify(wasEditingSale ? "Bird sale updated in your online farm records." : "Record saved to your online farm records.");
   });
 
   function calculateBirdSaleAmount(quantity, unitPrice) {
@@ -1225,12 +1245,13 @@
 
     const html = records.length
       ? records.map(record => {
-          const actions = record.type === "feed" &&
-            ["feed-management", "feed-consumption"].includes(record.source)
-            ? '<div class="activity-actions"><button type="button" class="text-button" data-feed-record-edit="' +
-              escapeHTML(record.id) + '">Edit</button> <button type="button" class="text-button danger-text" data-feed-record-delete="' +
-              escapeHTML(record.id) + '">Delete</button></div>'
-            : "";
+          const actions = record.type === "sale"
+            ? '<div class="activity-actions"><button type="button" class="text-button" data-sale-record-edit="' + escapeHTML(record.id) + '">Edit sale</button></div>'
+            : record.type === "feed" && ["feed-management", "feed-consumption"].includes(record.source)
+              ? '<div class="activity-actions"><button type="button" class="text-button" data-feed-record-edit="' +
+                escapeHTML(record.id) + '">Edit</button> <button type="button" class="text-button danger-text" data-feed-record-delete="' +
+                escapeHTML(record.id) + '">Delete</button></div>'
+              : "";
           return '<div class="activity-item"><div><strong>' +
             escapeHTML(recordTitle(record)) + '</strong><small>' + formatDate(record.date) +
             '</small></div><div><strong>' + escapeHTML(recordSummary(record)) +
@@ -1264,7 +1285,29 @@
     $("#recordModal").hidden = false;
   }
 
+  function openBirdSaleEdit(saleId) {
+    const batch = getBatch();
+    const sale = batch?.records?.find(item => item.id === saleId && item.type === "sale");
+    if (!sale) { notify("The bird sale could not be found. Refresh the page."); return; }
+    editingSaleId = sale.id;
+    $("#modalTitle").textContent = recordDefinitions.sale.title;
+    $("#recordFields").innerHTML = recordDefinitions.sale.fields.map(field => fieldHTML(field, "sale")).join("");
+    $("#recordFields [name="date"]").value = sale.date || today();
+    $("#recordFields [name="quantity"]").value = sale.quantity ?? "";
+    const priceField = $("#recordFields [name="unitPrice"]");
+    priceField.value = sale.unitPrice ?? "";
+    priceField.dataset.userEdited = "true";
+    $("#recordFields [name="customer"]").value = sale.customer || "";
+    $("#recordFields [name="notes"]").value = sale.notes || "";
+    bindBirdSaleCalculator(batch);
+    $("#recordError").textContent = "";
+    $("#recordModal").hidden = false;
+    $("#recordFields [name="date"]").focus();
+  }
+
   document.addEventListener("click", async event => {
+    const saleEdit = event.target.closest("[data-sale-record-edit]");
+    if (saleEdit) { openBirdSaleEdit(saleEdit.dataset.saleRecordEdit); return; }
     const edit = event.target.closest("[data-feed-record-edit]");
     if (edit) {
       openFeedConsumptionEdit(edit.dataset.feedRecordEdit);
