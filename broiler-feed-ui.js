@@ -493,8 +493,7 @@
         const transferable=APP.transferableAllocations();
         if(!transferable.length)return notify("No batch has unconsumed allocated feed available to transfer.");
         const sourceOptions=transferable.map(x=>({value:x.id,label:`${APP.getBatch(x.batchId)?.name||"Batch"} · ${state.formulas.find(f=>f.id===x.formulaId)?.name||"Feed"} · ${fmt(x.available)} kg available`}));
-        const destinations=batchOptions().filter(x=>!transferable.every(a=>a.batchId===x.value));
-        if(!destinations.length)return notify("Create another batch in this project before transferring feed.");
+        if(state.batches.length<2)return notify("Create another batch in this project before transferring feed.");
         openForm("Transfer feed between batches",[
           field("sourceAllocationId","Feed to transfer from","select",{options:sourceOptions}),
           field("destinationBatchId","Receiving batch","select",{options:batchOptions()}),
@@ -503,6 +502,26 @@
           field("reason","Reason for transfer","select",{options:["Surplus feed","Emergency shortage","Balancing batch stock","Other"].map(x=>({value:x,label:x}))}),
           field("notes","Notes","text",{required:false})
         ],async v=>{const sourceAllocation=state.allocations.find(x=>x.id===v.sourceAllocationId);const result=await APP.transferFeed({...v,sourceBatchId:sourceAllocation?.batchId});refresh();notify(`${fmt(result.quantity)} kg transferred successfully to ${APP.getBatch(result.destinationBatchId)?.name||"the receiving batch"}.`);});
+        const sourceSelect=$('#feedEntryFields select[name="sourceAllocationId"]');
+        const destinationSelect=$('#feedEntryFields select[name="destinationBatchId"]');
+        const quantityInput=$('#feedEntryFields input[name="quantity"]');
+        const updateTransferFields=()=>{
+          const allocation=state.allocations.find(x=>x.id===sourceSelect?.value);
+          const sourceBatchId=allocation?.batchId;
+          const destinations=batchOptions().filter(x=>x.value!==sourceBatchId);
+          if(destinationSelect){
+            const previous=destinationSelect.value;
+            destinationSelect.innerHTML=destinations.map(x=>`<option value="${esc(x.value)}">${esc(x.label)}</option>`).join("");
+            if(destinations.some(x=>x.value===previous))destinationSelect.value=previous;
+          }
+          if(quantityInput){
+            const available=allocation?APP.transferableAllocations().find(x=>x.id===allocation.id)?.available||0:0;
+            quantityInput.max=String(available);
+            quantityInput.placeholder=available? `Maximum ${fmt(available)} kg` : "Select a source allocation";
+          }
+        };
+        sourceSelect?.addEventListener("change",updateTransferFields);
+        updateTransferFields();
         return;
       }
       if(button.id==="allocateFeedBtn") {
