@@ -57,3 +57,15 @@ test("feed writes cannot save a partial state before cloud hydration finishes", 
   assert.ok(feedEngine.includes("if (cloudHydrationPromise) await cloudHydrationPromise"));
   assert.ok(feedEngine.includes("else if (!state.ownerId) await hydrateFromCloud()"));
 });
+
+
+test("recorded broiler sales can be edited without creating a duplicate", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync(new URL("../broiler-dashboard.js", import.meta.url), "utf8");
+  assert.match(source, /data-sale-record-edit/);
+  assert.match(source, /function openBirdSaleEdit/);
+  assert.match(source, /priceField\.dataset\.userEdited = "true"/);
+  assert.match(source, /Object\.assign\(existingSale, record\)/);
+  assert.match(source, /totals\.alive \+ number\(existingSale\?\.quantity\)/);
+  assert.match(source, /Bird sale updated in your online farm records/);
+});
