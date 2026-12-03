@@ -1,0 +1,184 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import vm from "node:vm";
+
+const analyticsSource = await readFile(new URL("../broiler-overview-analytics.js", import.meta.url), "utf8");
+const capexSource = await readFile(new URL("../broiler-capex.js", import.meta.url), "utf8");
+const cloudSource = await readFile(new URL("../cloud-data.js", import.meta.url), "utf8");
+const dashboardHtml = await readFile(new URL("../broiler-dashboard.html", import.meta.url), "utf8");
+const dashboardJs = await readFile(new URL("../broiler-dashboard.js", import.meta.url), "utf8");
+const capexMigration = await readFile(new URL("../supabase/migrations/20261203115000_create_broiler_capex_asset_register.sql", import.meta.url), "utf8");
+
+test("Broiler Overview provides independent financial and ingredient analysis controls", () => {
+  for (const id of [
+    "broilerFinanceRange", "broilerFinanceGrouping", "broilerFinancialTrendChart",
+    "broilerIngredientRange", "broilerIngredientSpendChart", "broilerIngredientSpendRows"
+  ]) assert.ok(dashboardHtml.includes('id="' + id + '"'), "Missing " + id);
+  assert.ok(dashboardHtml.includes("Last 30 days"));
+  assert.ok(dashboardHtml.includes("Last 12 months"));
+});
+
+test("financial analysis derives operating costs from consumed feed, not ingredient purchases", () => {
+  assert.ok(analyticsSource.includes("function financialTransactions()"));
+  assert.ok(analyticsSource.includes('if (record.type === "sale")'));
+  assert.ok(analyticsSource.includes('} else if (record.type === "feed")'));
+  assert.ok(analyticsSource.includes("number(record.quantity) * number(record.unitPrice)"));
+  assert.ok(analyticsSource.includes("function ingredientAnalysis()"));
+  assert.ok(analyticsSource.includes("purchase.totalCost"));
+  assert.ok(dashboardHtml.includes("Ingredient purchases are treated as feed inventory"));
+  assert.ok(dashboardHtml.includes("CAPEX is excluded from operating expenditure"));
+});
+
+test("financial graph uses canonical feed quantities and allocation costs", () => {
+  const elements = new Map();
+  const element = (id, value = "") => {
+    if (!elements.has(id)) elements.set(id, { value, innerHTML: "", textContent: "", addEventListener() {} });
+    return elements.get(id);
+  };
+  const batch = {
+    id: "batch-1", name: "Batch A", initialBirds: 50, chickCost: 1000, placementDate: "2026-06-01",
+    records: [
+      { id: "feed-1", type: "feed", source: "feed-consumption", date: "2026-06-07", quantity: 99, totalCost: 99999, unitPrice: 999 },
+      { id: "sale-1", type: "sale", date: "2026-06-21", quantity: 10, amount: 250000 },
+      { id: "expense-1", type: "expense", date: "2026-06-08", amount: 5000, category: "labour" }
+    ]
+  };
+  const window = {
+    FratelAgriPredictDashboard: { getBatches: () => [batch] },
+    AgriPredictFeed: { state: {
+      consumption: [{ id: "feed-1", type: "feed", batchId: "batch-1", allocationId: "allocation-1", date: "2026-06-07", quantity: 10 }],
+      allocations: [{ id: "allocation-1", batchId: "batch-1", costPerKg: 1200, formulaId: "formula-1" }],
+      formulas: [{ id: "formula-1", name: "Starter" }],
+      ingredients: [{ id: "maize", name: "Maize" }, { id: "soy", name: "Soybean meal" }],
+      purchases: [
+        { id: "p1", ingredientId: "maize", date: "2026-06-02", quantity: 100, totalCost: 100000 },
+        { id: "p2", ingredientId: "soy", date: "2026-06-03", quantity: 20, totalCost: 70000 }
+      ]
+    } }
+  };
+  const document = {
+    readyState: "complete",
+    querySelector(selector) {
+      if (selector === "#broilerFinanceRange") return element(selector, "all");
+      if (selector === "#broilerFinanceGrouping") return element(selector, "month");
+      if (selector === "#broilerIngredientRange") return element(selector, "all");
+      if (selector === "#broilerFinancialTrendChart" || selector === "#broilerIngredientSpendChart" ||
+          selector === "#broilerIngredientSpendRows" || selector === "#broilerTrendRevenue" ||
+          selector === "#broilerTrendExpenses" || selector === "#broilerTrendSurplus" ||
+          selector === "#broilerIngredientSpend" || selector === "#broilerIngredientTop" ||
+          selector === "#broilerIngredientQuantity") return element(selector);
+      return null;
+    },
+    addEventListener() {}
+  };
+  window.addEventListener = () => {};
+  vm.runInNewContext(analyticsSource, { window, document, console, Date, Math, Map, Set, String, Number, Array, Object, Boolean });
+  const graph = element("#broilerFinancialTrendChart").innerHTML;
+  assert.ok(graph.includes("Revenue"));
+  assert.ok(graph.includes("Operating expenditure"));
+  assert.equal(element("#broilerTrendRevenue").textContent, "UGX 250,000");
+  assert.equal(element("#broilerTrendExpenses").textContent, "UGX 67,000");
+  assert.equal(element("#broilerTrendSurplus").textContent, "UGX 183,000");
+});
+
+test("ingredient analysis ranks spend and computes weighted landed cost per kg", () => {
+  const elements = new Map();
+  const element = (id, value = "") => {
+    if (!elements.has(id)) elements.set(id, { value, innerHTML: "", textContent: "", addEventListener() {} });
+    return elements.get(id);
+  };
+  const window = {
+    FratelAgriPredictDashboard: { getBatches: () => [] },
+    AgriPredictFeed: { state: {
+      consumption: [], allocations: [], formulas: [],
+      ingredients: [{ id: "maize", name: "Maize" }, { id: "soy", name: "Soybean meal" }],
+      purchases: [
+        { id: "p1", ingredientId: "maize", date: "2026-06-02", quantity: 100, totalCost: 100000 },
+        { id: "p2", ingredientId: "soy", date: "2026-06-03", quantity: 20, totalCost: 70000 },
+        { id: "void", ingredientId: "maize", date: "2026-06-04", quantity: 200, totalCost: 500000, voidedAt: "2026-06-05" }
+      ]
+    } }
+  };
+  const document = {
+    readyState: "complete",
+    querySelector(selector) {
+      if (selector === "#broilerIngredientRange") return element(selector, "all");
+      if (["#broilerFinancialTrendChart","#broilerTrendRevenue","#broilerTrendExpenses","#broilerTrendSurplus",
+        "#broilerIngredientSpendChart","#broilerIngredientSpendRows","#broilerIngredientSpend",
+        "#broilerIngredientTop","#broilerIngredientQuantity"].includes(selector)) return element(selector);
+      if (selector === "#broilerFinanceRange") return element(selector, "all");
+      if (selector === "#broilerFinanceGrouping") return element(selector, "month");
+      return null;
+    },
+    addEventListener() {}
+  };
+  window.addEventListener = () => {};
+  vm.runInNewContext(analyticsSource, { window, document, console, Date, Math, Map, Set, String, Number, Array, Object, Boolean });
+  assert.equal(element("#broilerIngredientSpend").textContent, "UGX 170,000");
+  assert.equal(element("#broilerIngredientTop").textContent, "Maize");
+  assert.equal(element("#broilerIngredientQuantity").textContent, "120 kg");
+  assert.ok(element("#broilerIngredientSpendRows").innerHTML.includes("5,000/kg"));
+});
+
+test("CAPEX stores directly attributable cost components and applies enterprise RLS", () => {
+  assert.ok(capexMigration.includes("capitalized_cost numeric(18,2) generated always"));
+  assert.ok(capexMigration.includes("recoverable_tax_amount"));
+  assert.ok(capexMigration.includes("enable row level security"));
+  assert.ok(capexMigration.includes("agripredict_private.can_access_enterprise(enterprise_id)"));
+  assert.ok(cloudSource.includes('"broiler_capex_assets"'));
+  assert.ok(cloudSource.includes("loadBroilerCapexAssets"));
+  assert.ok(cloudSource.includes("saveBroilerCapexAsset"));
+  assert.ok(cloudSource.includes("archiveBroilerCapexAsset"));
+});
+
+test("CAPEX page includes custody, commissioning, lifecycle, cost and depreciation controls", () => {
+  for (const item of [
+    "assetName","assetClass","acquisitionMethod","acquiredOn","availableForUseOn","location",
+    "custodian","purchasePrice","deliveryCost","installationCost","nonrecoverableTaxCost",
+    "recoverableTaxAmount","depreciationMethod","usefulLifeMonths","residualValue",
+    "openingAccumulatedDepreciation","openingBalanceAsAt","disposalDate"
+  ]) assert.ok(dashboardHtml.includes('name="' + item + '"'), "Missing CAPEX field " + item);
+  assert.ok(dashboardHtml.includes('data-view="capex"'));
+  assert.ok(dashboardHtml.includes("Export CSV"));
+  assert.ok(dashboardHtml.includes("Routine servicing and repairs are operating costs"));
+  assert.ok(dashboardJs.includes('if (view === "capex")'));
+});
+
+test("CAPEX depreciation begins after commissioning, honours opening balances and does not depreciate land", async () => {
+  const document = {
+    readyState: "complete",
+    querySelector() { return null; },
+    addEventListener() {}
+  };
+  const window = {
+    FratelCloud: {
+      ready: async () => ({ user: { id: "test-user" } }),
+      loadBroilerCapexAssets: async () => []
+    },
+    addEventListener() {}
+  };
+  vm.runInNewContext(capexSource, { window, document, console, Date, Math, Map, Set, String, Number, Array, Object, Boolean, setTimeout });
+  const calc = window.FratelBroilerCapex.depreciation;
+  const base = {
+    purchasePrice: 120000, residualValue: 20000, availableForUseOn: "2025-01-01",
+    status: "in_service", depreciationMethod: "straight_line", usefulLifeMonths: 60
+  };
+  assert.equal(calc({ ...base, status: "under_construction" }, "2026-01-01").additionalDep, 0);
+  assert.equal(calc(base, "2026-01-01").additionalDep, 20000);
+  assert.equal(calc({ ...base, assetClass: "land", depreciationMethod: "not_depreciated" }, "2026-01-01").additionalDep, 0);
+  const opening = calc({
+    ...base, purchasePrice: 100000, residualValue: 10000, usefulLifeMonths: 60,
+    openingAccumulatedDepreciation: 30000, openingBalanceAsAt: "2025-01-01",
+    availableForUseOn: "2022-01-01"
+  }, "2026-01-01");
+  assert.equal(opening.additionalDep, 30000);
+  assert.equal(opening.accumulated, 60000);
+  assert.equal(opening.netBookValue, 40000);
+  const reducing = calc({
+    ...base, purchasePrice: 100000, residualValue: 0,
+    depreciationMethod: "reducing_balance", reducingBalanceRate: 20
+  }, "2026-01-01");
+  assert.equal(reducing.additionalDep, 20000);
+  assert.equal(reducing.annualCharge, 16000);
+});
