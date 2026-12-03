@@ -4307,3 +4307,14 @@ select, input, textarea {
 }
 .sale-calculation-help{color:#145c3e;font-weight:700}
 .sale-price-source:empty{display:none}
+
+
+/* Inventory valuation and measured-weight progress */
+.inventory-value-kpis { margin-top: 14px; }
+.growth-weight-progress { margin: 12px 0 18px; padding: 15px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); }
+.growth-weight-progress > div:first-child { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.growth-weight-progress > div:first-child strong { font-size:13px; }
+.growth-weight-progress > div:first-child span { color:var(--green-dark); font-weight:800; font-size:13px; }
+.growth-weight-progress-track { height:10px; margin-top:11px; overflow:hidden; border-radius:20px; background:var(--line); }
+.growth-weight-progress-track > div { width:0; height:100%; border-radius:20px; background:linear-gradient(90deg,var(--green),var(--lime)); transition:width .35s ease; }
+.growth-weight-progress .form-help { margin:9px 0 0; }

@@ -1,0 +1,41 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const dashboard = await readFile(new URL("../broiler-dashboard.js", import.meta.url), "utf8");
+const feedUI = await readFile(new URL("../broiler-feed-ui.js", import.meta.url), "utf8");
+const html = await readFile(new URL("../broiler-dashboard.html", import.meta.url), "utf8");
+
+test("feed inventory shows raw, finished and combined stock values", () => {
+  assert.match(feedUI, /function rawInventoryUnitCost\(ingredient\)/);
+  assert.match(feedUI, /function finishedInventoryUnitCost\(formula\)/);
+  assert.match(feedUI, /rawInventoryValue \+ finishedInventoryValue/);
+  assert.match(html, /id="feedRawInventoryValue"/);
+  assert.match(html, /id="feedFinishedInventoryValue"/);
+  assert.match(html, /id="feedTotalInventoryValue"/);
+});
+
+test("finished-feed valuation uses recorded production cost before current formula cost", () => {
+  assert.match(feedUI, /p\.productionCost/);
+  assert.match(feedUI, /productionCost \/ produced/);
+  assert.match(feedUI, /return Math\.max\(0, n\(formula\.costPerKg\)\)/);
+});
+
+test("price simulation refreshes from slider, price assumption and feed-data changes", () => {
+  assert.match(dashboard, /priceSimulationChange.*addEventListener\("input", renderLivePriceSimulation\)/);
+  assert.match(dashboard, /feedPriceAssumption/);
+  assert.match(dashboard, /averageFeedCostPerKg/);
+  assert.match(dashboard, /agripredict:feed-data-updated/);
+  assert.match(dashboard, /data-view="feed-planner"/);
+});
+
+test("growth progress is based on the latest valid measured weight against target weight", () => {
+  assert.match(dashboard, /growthWeightProgressBar/);
+  assert.match(dashboard, /growthWeightProgressValue/);
+  assert.match(dashboard, /averageWeight\) > 0/);
+  assert.match(html, /id="growthWeightProgressNote"/);
+});
+
+test("initial-weight growth rate uses elapsed days to the actual measurement date", () => {
+  assert.match(dashboard, /measurementDay - placementDay/);
+});
