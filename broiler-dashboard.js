@@ -1929,7 +1929,10 @@ function renderPriceSimulation() {
 
       const cloudBatches = await window.FratelCloud.loadLivestockBatches("broiler");
       data.batches = cloudBatches.map(normaliseBatch);
-      const newlyCompleted = data.batches.some(syncBatchCompletion);
+      let newlyCompleted = false;
+      data.batches.forEach(batch => {
+        if (syncBatchCompletion(batch)) newlyCompleted = true;
+      });
 
       activeBatchId = data.batches.find(batch => !["completed", "closed"].includes(batch.status))?.id
         || data.batches[0]?.id || "";
