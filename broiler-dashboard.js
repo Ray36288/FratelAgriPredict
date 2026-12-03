@@ -87,7 +87,9 @@
   // same in-memory batch records used by the dashboard itself.
   window.FratelAgriPredictDashboard = {
     getBatches: () => Array.isArray(data.batches) ? data.batches : [],
-    getData: () => data
+    getData: () => data,
+    calculateBirdSaleAmount,
+    getSellingPriceAtDate
   };
   let editingBatchId = null;
   let selectedPriceCategory = "feed";
@@ -565,8 +567,8 @@
       fields: [
         ["date", "Sale date", "date", "required"],
         ["quantity", "Number of birds sold", "number", "required"],
-        ["unitPrice", "Selling price per bird (UGX)", "number", ""],
-        ["amount", "Total amount received (UGX)", "number", ""],
+        ["unitPrice", "Selling price per bird (UGX)", "number", "required"],
+        ["amount", "Calculated total sale value (UGX)", "number", ""],
         ["customer", "Customer", "text", ""],
         ["notes", "Notes", "textarea", ""]
       ]
@@ -586,7 +588,7 @@
     }
   };
 
-  function fieldHTML(field) {
+  function fieldHTML(field, recordType = "") {
     const [name, label, type, required, options] = field;
     const fieldId = `record-${name}`;
     const requiredAttribute = required === "required" ? "required" : "";
@@ -604,10 +606,14 @@
     } else if (type === "textarea") {
       control = `<textarea id="${fieldId}" name="${name}" rows="3" ${requiredAttribute}></textarea>`;
     } else {
-      control = `<input id="${fieldId}" type="${type}" name="${name}" ${type === "number" ? 'min="0" step="any"' : ""} value="${defaultValue}" ${requiredAttribute}>`;
+      const calculatedSaleTotal = recordType === "sale" && name === "amount";
+      control = `<input id="${fieldId}" type="${type}" name="${name}" ${type === "number" ? 'min="0" step="any"' : ""} value="${defaultValue}" ${requiredAttribute} ${calculatedSaleTotal ? 'readonly aria-readonly="true" aria-live="polite" placeholder="Calculated automatically" class="sale-calculated-field"' : ""}>`;
     }
 
-    return `<div class="form-field"><label for="${fieldId}">${escapeHTML(label)}</label>${control}</div>`;
+    const saleHelp = recordType === "sale" && name === "amount"
+      ? '<small id="recordSaleCalculation" class="sale-calculation-help" aria-live="polite">Total = number of birds × selling price per bird.</small><small id="recordSalePriceSource" class="sale-price-source" aria-live="polite"></small>'
+      : "";
+    return `<div class="form-field"><label for="${fieldId}">${escapeHTML(label)}</label>${control}${saleHelp}</div>`;
   }
 
   async function openRecord(type, category = "") {
@@ -655,7 +661,9 @@
 
     $("#modalTitle").textContent = definition.title;
     delete $("#recordForm").dataset.feedConsumptionEdit;
-    $("#recordFields").innerHTML = fields.map(fieldHTML).join("");
+    $("#recordFields").innerHTML = fields.map(field => fieldHTML(field, type)).join("");
+
+    if (type === "sale") bindBirdSaleCalculator(getBatch());
 
     const categoryField = $("#recordFields [name='category']");
 
@@ -798,9 +806,15 @@
     }
 
     if (recordType === "sale") {
-      if (!number(record.amount)) {
-        record.amount =
-          number(record.quantity) * number(record.unitPrice);
+      if (number(record.unitPrice) <= 0) {
+        $("#recordError").textContent = "Enter a selling price per bird. The total sale value will be calculated automatically.";
+        return;
+      }
+      record.unitPrice = number(record.unitPrice);
+      record.amount = calculateBirdSaleAmount(record.quantity, record.unitPrice);
+      if (record.amount <= 0) {
+        $("#recordError").textContent = "Enter a valid number of birds and selling price.";
+        return;
       }
     }
 
@@ -849,6 +863,88 @@
 
     notify("Record saved to your online farm records.");
   });
+
+  function calculateBirdSaleAmount(quantity, unitPrice) {
+    const birds = number(quantity);
+    const price = number(unitPrice);
+    if (birds <= 0 || price <= 0) return 0;
+    return Math.round(birds * price);
+  }
+
+  function getSellingPriceAtDate(batch, date) {
+    const saleDate = String(date || "");
+    if (!saleDate) return null;
+    return (Array.isArray(batch?.priceChanges) ? batch.priceChanges : [])
+      .filter(price => {
+        const category = String(price?.category || "").trim().toLowerCase();
+        const unit = String(price?.unit || "").trim().toLowerCase().replace(/^per\\s+/, "");
+        const effectiveDate = String(price?.date || "");
+        return category === "selling" &&
+          ["bird", "birds"].includes(unit) &&
+          effectiveDate &&
+          effectiveDate <= saleDate &&
+          number(price?.price) > 0;
+      })
+      .sort((a, b) =>
+        String(b.date).localeCompare(String(a.date)) ||
+        String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
+      )[0] || null;
+  }
+
+  function bindBirdSaleCalculator(batch) {
+    const quantity = $("#record-quantity");
+    const unitPrice = $("#record-unitPrice");
+    const amount = $("#record-amount");
+    const saleDate = $("#record-date");
+    const calculation = $("#recordSaleCalculation");
+    const priceSource = $("#recordSalePriceSource");
+    if (!quantity || !unitPrice || !amount || !saleDate) return;
+
+    amount.readOnly = true;
+    amount.setAttribute("aria-readonly", "true");
+
+    const updateTotal = () => {
+      const birds = number(quantity.value);
+      const price = number(unitPrice.value);
+      const total = calculateBirdSaleAmount(birds, price);
+      amount.value = total > 0 ? String(total) : "";
+      if (calculation) {
+        calculation.textContent = birds > 0 && price > 0
+          ? `Calculation: ${formatNumber(birds)} birds × ${money(price)} per bird = ${money(total)} total.`
+          : birds > 0
+            ? "Enter the agreed selling price per bird to calculate the total."
+            : "Enter the number of birds and selling price per bird. The total will calculate automatically.";
+      }
+    };
+
+    const applySavedPrice = () => {
+      if (unitPrice.dataset.userEdited === "true") return;
+      const savedPrice = getSellingPriceAtDate(batch, saleDate.value);
+      if (savedPrice) {
+        unitPrice.value = String(number(savedPrice.price));
+        unitPrice.dataset.suggestedPrice = "true";
+        if (priceSource) {
+          priceSource.textContent = `Suggested from saved selling price: ${savedPrice.item || "Broiler"} — effective ${formatDate(savedPrice.date)}. You can change it for this sale.`;
+        }
+      } else {
+        unitPrice.value = "";
+        unitPrice.dataset.suggestedPrice = "false";
+        if (priceSource) {
+          priceSource.textContent = "No saved per-bird selling price applies on this date. Enter the agreed price for this sale.";
+        }
+      }
+      updateTotal();
+    };
+
+    quantity.addEventListener("input", updateTotal);
+    unitPrice.addEventListener("input", () => {
+      unitPrice.dataset.userEdited = "true";
+      updateTotal();
+    });
+    saleDate.addEventListener("change", applySavedPrice);
+    applySavedPrice();
+    updateTotal();
+  }
 
   function getPriceAtDate(batch, feedType, date) {
     const matching = (batch.priceChanges || [])
