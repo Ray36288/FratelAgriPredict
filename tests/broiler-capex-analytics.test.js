@@ -250,3 +250,65 @@ test("CAPEX depreciation begins after commissioning, honours opening balances an
   assert.ok(Math.abs(noOpeningDepDate.additionalDep - 80000) < 0.01,
     "An opening date without an opening depreciation amount must not restart depreciation.");
 });
+
+
+function extractFunction(source, name) {
+  const start = source.indexOf("function " + name + "(");
+  assert.notEqual(start, -1, "Missing function " + name);
+  const opening = source.indexOf("{", start);
+  let depth = 0;
+  for (let i = opening; i < source.length; i++) {
+    if (source[i] === "{") depth++;
+    else if (source[i] === "}") {
+      depth--;
+      if (depth === 0) return source.slice(start, i + 1);
+    }
+  }
+  throw new Error("Unclosed function " + name);
+}
+
+test("bird sale amount is calculated from bird count and per-bird price", () => {
+  const number = value => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+  const calculate = vm.runInNewContext(
+    "(" + extractFunction(dashboardJs, "calculateBirdSaleAmount") + ")",
+    { number, Math }
+  );
+  assert.equal(calculate(25, 12000), 300000);
+  assert.equal(calculate(3, 12500.5), 37502);
+  assert.equal(calculate(0, 12000), 0);
+  assert.equal(calculate(25, 0), 0);
+  assert.equal(calculate("not-a-number", 12000), 0);
+});
+
+test("bird sales use the latest applicable saved Selling price per bird", () => {
+  const number = value => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+  const getPrice = vm.runInNewContext(
+    "(" + extractFunction(dashboardJs, "getSellingPriceAtDate") + ")",
+    { number, Array, String }
+  );
+  const batch = { priceChanges: [
+    { category:"Selling", item:"Broiler", unit:"Per bird", price:12000, date:"2026-01-01" },
+    { category:"selling", item:"Broiler market", unit:"Per bird", price:13500, date:"2026-02-01" },
+    { category:"Selling", item:"Whole carcass", unit:"Per kg", price:9000, date:"2026-03-01" },
+    { category:"Selling", item:"Future price", unit:"Per bird", price:15000, date:"2026-05-01" },
+    { category:"Feed", item:"Finisher", unit:"Per bird", price:10000, date:"2026-04-01" }
+  ] };
+  assert.equal(getPrice(batch, "2026-04-01")?.price, 13500);
+  assert.equal(getPrice(batch, "2026-01-15")?.price, 12000);
+  assert.equal(getPrice(batch, "2025-12-31"), null);
+});
+
+test("bird sale form shows a read-only live total and requires a unit selling price", () => {
+  assert.match(dashboardJs, /\["unitPrice", "Selling price per bird \(UGX\)", "number", "required"\]/);
+  assert.ok(dashboardJs.includes('readonly aria-readonly="true"'));
+  assert.ok(dashboardJs.includes("bindBirdSaleCalculator(getBatch())"));
+  assert.ok(dashboardJs.includes("record.amount = calculateBirdSaleAmount(record.quantity, record.unitPrice)"));
+  assert.ok(dashboardJs.includes("unitPrice.addEventListener(\"input\""));
+  assert.ok(dashboardJs.includes("saleDate.addEventListener(\"change\""));
+});
