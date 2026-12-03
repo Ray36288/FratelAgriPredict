@@ -228,6 +228,37 @@
     const body=$(id); if(!body) return;
     body.innerHTML=rows.length ? rows.map(row=>`<tr>${row.map(cell=>`<td>${cell}</td>`).join("")}</tr>`).join("") : `<tr><td colspan="${headers.length}" class="empty-state">${esc(empty)}</td></tr>`;
   }
+
+  function rawInventoryUnitCost(ingredient) {
+    const catalogueCost = n(ingredient.currentPrice);
+    if (catalogueCost > 0) return catalogueCost;
+    const receipts = state.rawMovements.filter(m =>
+      m.ingredientId === ingredient.id && m.type === "purchase" &&
+      !m.voidedAt && n(m.quantity) > 0 && n(m.unitCost) > 0
+    );
+    const quantity = receipts.reduce((sum, m) => sum + n(m.quantity), 0);
+    const cost = receipts.reduce((sum, m) => sum + n(m.quantity) * n(m.unitCost), 0);
+    return quantity > 0 ? cost / quantity : 0;
+  }
+
+  function finishedInventoryUnitCost(formula) {
+    const lots = state.production.filter(p =>
+      p.formulaId === formula.id && n(p.quantity) > 0 &&
+      (n(p.productionCost) > 0 || n(p.costPerKg) > 0)
+    );
+    const produced = lots.reduce((sum, p) => sum + n(p.quantity), 0);
+    const productionCost = lots.reduce((sum, p) =>
+      sum + (n(p.productionCost) > 0 ? n(p.productionCost) : n(p.quantity) * n(p.costPerKg)), 0);
+    if (produced > 0 && productionCost > 0) return productionCost / produced;
+    const receipts = state.finishedMovements.filter(m =>
+      m.formulaId === formula.id && !m.voidedAt && n(m.quantity) > 0 && n(m.unitCost) > 0
+    );
+    const quantity = receipts.reduce((sum, m) => sum + n(m.quantity), 0);
+    const cost = receipts.reduce((sum, m) => sum + n(m.quantity) * n(m.unitCost), 0);
+    if (quantity > 0 && cost > 0) return cost / quantity;
+    return Math.max(0, n(formula.costPerKg));
+  }
+
   function render() {
     const ingredients=state.ingredients.filter(x=>x.active);
     const rawTotal=ingredients.reduce((s,x)=>s+Math.max(0,APP.rawStock(x.id)),0);
@@ -237,6 +268,13 @@
       + legacyRecords.reduce((s,x)=>s+n(x.quantity),0);
     const avg=APP.averageFeedCostPerKg();
     const set=(id,v)=>{const el=$(id);if(el)el.textContent=v;};
+    const rawInventoryValue = ingredients.reduce((sum, item) =>
+      sum + Math.max(0, APP.rawStock(item.id)) * rawInventoryUnitCost(item), 0);
+    const finishedInventoryValue = state.formulas.reduce((sum, formula) =>
+      sum + Math.max(0, APP.finishedStock(formula.id)) * finishedInventoryUnitCost(formula), 0);
+    set("#feedRawInventoryValue", money(rawInventoryValue));
+    set("#feedFinishedInventoryValue", money(finishedInventoryValue));
+    set("#feedTotalInventoryValue", money(rawInventoryValue + finishedInventoryValue));
     const activeBatch=state.batches.find(b=>b.id===state.selectedBatch)||state.batches[0];
     const activeSummary=activeBatch?APP.batchFeedSummary(activeBatch.id):null;
     const activeLegacyRecords = activeBatch ? legacyRecords.filter(record=>record.batchId===activeBatch.id) : [];
@@ -263,8 +301,8 @@
     set("#feedPurchaseTotal",money(state.purchases.filter(x=>!x.voidedAt).reduce((s,x)=>s+n(x.totalCost),0)));
     set("#feedOutstandingPayments",money(state.purchases.filter(x=>!x.voidedAt).reduce((s,x)=>s+(Number.isFinite(Number(x.paidAmount))?Math.max(0,n(x.totalCost)-n(x.paidAmount)):0),0)));
     set("#feedMonthlyPurchases",money(state.purchases.filter(x=>!x.voidedAt&&String(x.date).slice(0,7)===new Date().toISOString().slice(0,7)).reduce((s,x)=>s+n(x.totalCost),0)));
-    renderTable("#rawInventoryTableBody",Array(8).fill(""),ingredients.map(x=>{const movements=state.rawMovements.filter(m=>m.ingredientId===x.id);const purchased=movements.filter(m=>m.type==="purchase").reduce((a,m)=>a+n(m.quantity),0);const used=movements.filter(m=>m.type==="production_use").reduce((a,m)=>a+Math.abs(n(m.quantity)),0);const adjustments=movements.filter(m=>String(m.type).startsWith("adjustment_")).reduce((a,m)=>a+n(m.quantity),0);const stock=APP.rawStock(x.id);return [esc(x.name),"0 kg",`${fmt(purchased)} kg`,`${fmt(used)} kg`,`${fmt(adjustments)} kg`,`${fmt(stock)} kg`,"Not set",money(Math.max(0,stock)*n(x.currentPrice))];}),"No inventory records available.");
-    renderTable("#finishedInventoryTableBody",Array(7).fill(""),state.formulas.map(x=>{const produced=state.production.filter(p=>p.formulaId===x.id).reduce((a,p)=>a+n(p.quantity),0);const issued=state.allocations.filter(a=>a.formulaId===x.id).reduce((a,p)=>a+n(p.quantity),0);const stock=APP.finishedStock(x.id);return [esc(x.name),`${fmt(produced)} kg`,`${fmt(issued)} kg`,`0 kg`,`${fmt(stock)} kg`,money(x.costPerKg),money(stock*n(x.costPerKg))];}),"No finished feed recorded yet.");
+    renderTable("#rawInventoryTableBody",Array(8).fill(""),ingredients.map(x=>{const movements=state.rawMovements.filter(m=>m.ingredientId===x.id&&!m.voidedAt);const purchased=movements.filter(m=>m.type==="purchase").reduce((a,m)=>a+n(m.quantity),0);const used=movements.filter(m=>m.type==="production_use").reduce((a,m)=>a+Math.abs(n(m.quantity)),0);const adjustments=movements.filter(m=>String(m.type).startsWith("adjustment_")).reduce((a,m)=>a+n(m.quantity),0);const stock=APP.rawStock(x.id);const unitCost=rawInventoryUnitCost(x);return [esc(x.name),"0 kg",`${fmt(purchased)} kg`,`${fmt(used)} kg`,`${fmt(adjustments)} kg`,`${fmt(stock)} kg`,"Not set",money(Math.max(0,stock)*unitCost)];}),"No inventory records available.");
+    renderTable("#finishedInventoryTableBody",Array(7).fill(""),state.formulas.map(x=>{const produced=state.production.filter(p=>p.formulaId===x.id).reduce((a,p)=>a+n(p.quantity),0);const issued=state.allocations.filter(a=>a.formulaId===x.id).reduce((a,p)=>a+n(p.quantity),0);const stock=APP.finishedStock(x.id);const unitCost=finishedInventoryUnitCost(x);return [esc(x.name),`${fmt(produced)} kg`,`${fmt(issued)} kg`,`0 kg`,`${fmt(stock)} kg`,money(unitCost),money(Math.max(0,stock)*unitCost)];}),"No finished feed recorded yet.");
     renderTable("#feedMovementTableBody",Array(7).fill(""),state.rawMovements.filter(x=>!x.voidedAt).map(x=>[date(x.date),esc(APP.getIngredient(x.ingredientId)?.name||"—"),esc(x.type),x.quantity>0?`${fmt(x.quantity)} kg`:"—",x.quantity<0?`${fmt(Math.abs(x.quantity))} kg`:"—",esc(x.reference||"—"),"—"]),"No stock movements recorded yet.");
     const activeFormulas=state.formulas.filter(x=>x.status==="active");
     renderFormulaList();
