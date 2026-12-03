@@ -4,6 +4,8 @@ import { readFile } from "node:fs/promises";
 
 const source = await readFile(new URL("../broiler-workbook-intelligence.js", import.meta.url), "utf8");
 const engine = await readFile(new URL("../broiler-workbook-engine.js", import.meta.url), "utf8");
+const feedUI = await readFile(new URL("../broiler-feed-ui.js", import.meta.url), "utf8");
+const dashboard = await readFile(new URL("../broiler-dashboard.html", import.meta.url), "utf8");
 
 test("every Daily Feed Planner dropdown is present", () => {
   for (const id of ["bwiFlockSource", "bwiStage", "bwiWeek7Stage", "bwiIngredient", "bwiSellWeek", "bwiModalFeedSource"]) {
@@ -88,6 +90,14 @@ test("Daily Feed Planner is a standalone workspace menu, not a Feed Management s
   assert.ok(source.includes('p.dataset.page="feed-planner"'));
   assert.ok(source.includes('host.append(p)'));
   assert.ok(!source.includes('data-feed-tab="workbook"'));
+});
+
+test("ingredient catalogue displays crude fibre and purchase form loads live catalogue pricing", () => {
+  assert.ok(dashboard.includes("<th>Crude Fibre (%)</th>"));
+  assert.ok(feedUI.includes('x.fibre==null?"—":fmt(x.fibre)'));
+  assert.ok(feedUI.includes("value:firstIngredient?.currentPrice??''"));
+  assert.ok(feedUI.includes('ingredientSelect?.addEventListener("change"'));
+  assert.ok(feedUI.includes("priceInput.value=Number(selected.currentPrice||0)"));
 });
 
 test("reference workbook and detailed reports are collapsed by default", () => {
