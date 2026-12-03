@@ -257,7 +257,7 @@
 
     const weights = records
       .filter(record => record.type === "weight" && number(record.averageWeight) > 0 &&
-        /^\\d{4}-\\d{2}-\\d{2}$/.test(String(record.date || "")))
+        /^\d{4}-\d{2}-\d{2}$/.test(String(record.date || "")))
       .sort((a, b) => String(a.date).localeCompare(String(b.date)));
 
     const latestWeight = weights.length
@@ -1767,10 +1767,62 @@ function renderPriceSimulation() {
     renderLivePriceSimulation();
   }
 
+  function renderExpenseAllocation(batch) {
+    const output = $("#priceExpenseAllocation");
+    if (!output) return;
+    if (!batch) {
+      output.innerHTML = '<p class="empty-message">Select a batch to view its expense breakdown.</p>';
+      return;
+    }
+    const stats = calculate(batch);
+    const categories = [
+      ["Chick purchase", stats.chickCost],
+      ["Feed consumed", stats.feedCost],
+      ["Health and treatment", stats.healthCost]
+    ];
+    const otherExpenses = {};
+    stats.records.filter(record => record.type === "expense").forEach(record => {
+      const category = String(record.category || "Other").trim() || "Other";
+      otherExpenses[category] = (otherExpenses[category] || 0) + number(record.amount);
+    });
+    Object.entries(otherExpenses).forEach(([category, amount]) => categories.push([category, amount]));
+    const rows = categories.filter(([, amount]) => amount > 0).sort((a, b) => b[1] - a[1]);
+    const total = rows.reduce((sum, [, amount]) => sum + amount, 0);
+    if (!(total > 0)) {
+      output.innerHTML = '<p class="empty-message">No costs have been recorded for this batch yet. Record chick, feed, health or farm expenses to see where money is going.</p>';
+      return;
+    }
+    output.innerHTML = `
+      <div class="expense-allocation-total">
+        <span>Total recorded costs for ${escapeHTML(batch.name || "selected batch")}</span>
+        <strong>${money(total)}</strong>
+      </div>
+      <div class="expense-allocation-list">
+        ${rows.map(([category, amount]) => {
+          const share = amount / total * 100;
+          return `
+            <div class="expense-allocation-row">
+              <div class="expense-allocation-label">
+                <strong>${escapeHTML(category)}</strong>
+                <span>${money(amount)} · ${formatNumber(share)}%</span>
+              </div>
+              <div class="expense-allocation-track" role="progressbar" aria-label="${escapeHTML(category)} share of recorded costs" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${share.toFixed(1)}">
+                <div class="expense-allocation-fill" style="width:${Math.max(0, Math.min(100, share))}%"></div>
+              </div>
+            </div>`;
+        }).join("")}
+      </div>
+      <p class="form-help">This breakdown uses recorded costs for the selected batch: chick placement, feed consumption, health costs and farm expenses. It is not cash-flow or unpaid supplier balances.</p>`;
+  }
+
   function renderPrices() {
     const batch = getBatch();
 
-    if (!batch) return;
+    if (!batch) {
+      renderExpenseAllocation(null);
+      return;
+    }
+    renderExpenseAllocation(batch);
 
     const prices = [...(batch.priceChanges || [])]
       .sort((a, b) => String(b.date).localeCompare(String(a.date)));
