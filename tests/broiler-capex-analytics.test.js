@@ -33,7 +33,7 @@ test("financial analysis derives operating costs from consumed feed, not ingredi
 test("financial graph uses canonical feed quantities and allocation costs", () => {
   const elements = new Map();
   const element = (id, value = "") => {
-    if (!elements.has(id)) elements.set(id, { value, innerHTML: "", textContent: "", addEventListener() {} });
+    if (!elements.has(id)) elements.set(id, { value, innerHTML: "", textContent: "", classList: { toggle() {} }, addEventListener() {} });
     return elements.get(id);
   };
   const batch = {
@@ -85,7 +85,7 @@ test("financial graph uses canonical feed quantities and allocation costs", () =
 test("ingredient analysis ranks spend and computes weighted landed cost per kg", () => {
   const elements = new Map();
   const element = (id, value = "") => {
-    if (!elements.has(id)) elements.set(id, { value, innerHTML: "", textContent: "", addEventListener() {} });
+    if (!elements.has(id)) elements.set(id, { value, innerHTML: "", textContent: "", classList: { toggle() {} }, addEventListener() {} });
     return elements.get(id);
   };
   const window = {
