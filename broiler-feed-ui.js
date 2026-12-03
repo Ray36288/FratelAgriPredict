@@ -316,7 +316,10 @@
           if(quantity<=0)throw new Error("Enter a quantity greater than zero.");
           if(!Number.isFinite(unitPrice)||unitPrice<0)throw new Error("Enter a valid ingredient price in the ingredient catalogue first.");
           const existing=draftFormulaItems.find(x=>x.ingredientId===ingredient.id);
-          if(existing){existing.quantity+=quantity;existing.unitPrice=unitPrice;}
+          const requested=(existing?.quantity||0)+quantity;
+          const available=n(APP.rawStock(ingredient.id));
+          if(requested>available+0.000001)throw new Error(`Insufficient ${ingredient.name} stock. You have ${fmt(available)} kg, but this formula would require ${fmt(requested)} kg.`);
+          if(existing){existing.quantity=requested;existing.unitPrice=unitPrice;}
           else draftFormulaItems.push({ingredientId:ingredient.id,name:ingredient.name,quantity,unitPrice});
           renderDraftFormula();
           renderFormulaIngredientLibrary();
@@ -485,7 +488,30 @@
       if(button.id==="addFeedPurchaseBtn"){const firstIngredient=state.ingredients.find(x=>x.active);openForm("Record ingredient purchase",[field("supplierId","Supplier","select",{options:supplierOptions()}),field("ingredientId","Ingredient","select",{value:firstIngredient?.id,options:ingredientOptions()}),field("invoiceNumber","Invoice / reference","text",{required:false}),field("quantity","Quantity (kg)","number",{min:0.01,step:"0.01"}),field("unitPrice","Price per kg (UGX)","number",{min:0.01,step:"0.01",value:firstIngredient?.currentPrice??""}),field("transportCost","Transport cost (UGX)","number",{required:false,min:0,step:"0.01",value:0}),field("otherCost","Other cost (UGX)","number",{required:false,min:0,step:"0.01",value:0}),field("paidAmount","Amount paid now (UGX)","number",{required:false,min:0,step:"0.01",value:0}),field("date","Purchase date","date",{value:new Date().toISOString().slice(0,10)})],v=>APP.recordPurchase(v));const ingredientSelect=$("#feedEntryFields select[name=\"ingredientId\"]"),priceInput=$("#feedEntryFields input[name=\"unitPrice\"]");ingredientSelect?.addEventListener("change",()=>{const selected=APP.getIngredient(ingredientSelect.value);if(selected&&priceInput)priceInput.value=Number(selected.currentPrice||0);});}
       if(button.id==="addStockAdjustmentBtn") openForm("Adjust raw-material stock",[field("ingredientId","Ingredient","select",{options:ingredientOptions()}),field("type","Movement","select",{options:[{value:"adjustment_in",label:"Stock increase"},{value:"adjustment_out",label:"Stock decrease"}]}),field("quantity","Quantity (kg)","number",{min:0.01,step:"0.01"}),field("reference","Reference / reason","text",{required:false})],v=>APP.addRawMovement(v));
       if(button.id==="addProductionRecordBtn"||button.id==="recordFeedProductionBtn") openForm("Record feed production",[field("formulaId","Formula","select",{options:formulaOptions()}),field("quantity","Quantity produced (kg)","number",{min:0.01,step:"0.01"}),field("batchNumber","Production lot","text",{required:false}),field("date","Production date","date",{value:new Date().toISOString().slice(0,10)})],v=>APP.produceFeed(v));
-      if(button.id==="allocateFeedBtn") openForm("Allocate feed to batch",[field("batchId","Broiler batch","select",{options:batchOptions()}),field("formulaId","Feed formula","select",{options:formulaOptions()}),field("quantity","Quantity (kg)","number",{min:0.01,step:"0.01"}),field("costPerKg","Cost per kg (UGX)","number",{min:0,step:"0.01",value:0}),field("date","Allocation date","date",{value:new Date().toISOString().slice(0,10)})],v=>APP.allocateFeed(v));
+      if(button.id==="allocateFeedBtn") {
+        openForm("Allocate feed to batch",[
+          field("batchId","Broiler batch","select",{options:batchOptions()}),
+          field("formulaId","Generated formula","select",{options:formulaOptions()}),
+          field("quantity","Quantity (kg)","number",{min:0.01,step:"0.01"}),
+          field("date","Allocation date","date",{value:new Date().toISOString().slice(0,10)})
+        ],v=>APP.allocateFeed(v));
+        const formulaSelect=$("#feedEntryFields select[name="formulaId"]");
+        if(formulaSelect){
+          const preview=document.createElement("p");
+          preview.className="form-help";
+          preview.id="allocationFormulaCost";
+          preview.textContent="Select a formula to load its generated cost per kg.";
+          formulaSelect.parentElement.append(preview);
+          const updateCost=()=>{
+            const formula=state.formulas.find(item=>item.id===formulaSelect.value);
+            preview.textContent=formula
+              ? `Generated formula cost: ${money(formula.costPerKg)} per kg · ${esc(formula.name)}`
+              : "Select a formula to load its generated cost per kg.";
+          };
+          formulaSelect.addEventListener("change",updateCost);
+          updateCost();
+        }
+      }
       if(button.id==="recordDailyFeedBtn") {const allocations=state.allocations.map(x=>({value:x.id,label:`${APP.getBatch(x.batchId)?.name||"Batch"} · ${state.formulas.find(f=>f.id===x.formulaId)?.name||"Feed"} · ${fmt(x.quantity)} kg`})); openForm("Record feed consumption",[field("batchId","Batch","select",{options:batchOptions()}),field("allocationId","Feed allocation","select",{options:allocations}),field("quantity","Quantity consumed (kg)","number",{min:0.01,step:"0.01"}),field("date","Date","date",{value:new Date().toISOString().slice(0,10)})],async v=>{const record=await APP.recordConsumption(v);await syncFeedConsumptionToBroiler(record);});}
     });
     $("#runFeedSensitivityBtn")?.addEventListener("click",()=>{const id=$("#sensitivityIngredient")?.value;const change=n($("#sensitivityPriceChange")?.value);const formula=state.formulas.find(f=>f.status==="active");const out=$("#feedSensitivityResults");if(!out)return;if(!formula)return out.textContent="Create a formula first.";try{const result=APP.formulaPriceSimulation(formula.id,{[id]:change});out.textContent=`Estimated formula cost: ${money(result.simulatedCostPerKg)} per kg (${result.percentageChange>=0?"+":""}${fmt(result.percentageChange)}%).`; }catch(err){out.textContent=err.message;}});
