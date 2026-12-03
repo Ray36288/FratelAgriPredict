@@ -65,13 +65,13 @@ test("linked farm enterprises use the project's original start date", () => {
 
 
 test("successful enrolment creates the enterprise used by farm data-entry screens", () => {
-  assert.match(migration, /create trigger project_enrollment_create_enterprise\\s+after insert on public\\.project_enrollments/i);
-  assert.match(migration, /execute function agripredict_private\\.create_enterprise_for_enrollment\\(\\)/i);
+  assert.match(migration, /create trigger project_enrollment_create_enterprise\s+after insert on public\.project_enrollments/i);
+  assert.match(migration, /execute function agripredict_private\.create_enterprise_for_enrollment\(\)/i);
   assert.match(migration, /project_enrollment_id, enterprise_type, name, start_date/);
-  assert.match(migration, /coalesce\\(new\\.project_started_on, new\\.enrolled_at::date, current_date\\)/);
+  assert.match(migration, /coalesce\(new\.project_started_on, new\.enrolled_at::date, current_date\)/);
   assert.match(cloudData, /async function saveLivestockBatch/);
-  assert.match(cloudData, /start_date:\s*batch\\.placementDate \\|\\| batch\\.startDate/);
-  assert.match(cloudData, /occurred_at:\s*record\\.date/);
+  assert.match(cloudData, /start_date:\s*batch\.placementDate \\|\\| batch\.startDate/);
+  assert.match(cloudData, /occurred_at:\s*record\.date/);
   assert.match(broilerDashboard, /name="placementDate"/);
   assert.match(broilerDashboard, /name="initialBirds"/);
 });
