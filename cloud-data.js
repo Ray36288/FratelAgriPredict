@@ -1011,6 +1011,7 @@
       serialNumber: row.serial_number || "", supplierName: row.supplier_name || "",
       invoiceReference: row.invoice_reference || "", invoiceCurrency: row.invoice_currency || "UGX",
       invoiceAmount: row.invoice_amount == null ? null : Number(row.invoice_amount),
+      invoiceAmountUgx: row.invoice_amount_ugx == null ? null : Number(row.invoice_amount_ugx),
       exchangeRateToUgx: Number(row.exchange_rate_to_ugx || 1), custodian: row.custodian || "",
       fundingSource: row.funding_source, fundingNotes: row.funding_notes || "",
       budgetedCost: Number(row.budgeted_cost || 0),
