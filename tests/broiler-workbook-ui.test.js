@@ -127,3 +127,17 @@ test("reference workbook and detailed reports are collapsed by default", () => {
   assert.ok(source.includes('<details class=\\\"bwi-details bwi-reference\\\">'));
   assert.ok(source.includes('<details class=\\\"bwi-details bwi-report-details\\\">'));
 });
+
+
+test("formula saving rejects ingredient quantities above available raw stock", () => {
+  assert.ok(feedEngine.includes("function assertFormulaStockAvailable(items)"));
+  assert.ok(feedEngine.includes("assertFormulaStockAvailable(calculated.items)"));
+  assert.ok(feedEngine.includes("Cannot save this formula: insufficient ingredient stock."));
+  assert.ok(feedUI.includes("requested>available+0.000001"));
+});
+
+test("batch allocation always takes cost per kg from the generated formula", () => {
+  assert.ok(feedEngine.includes("costPerKg: number(formula.costPerKg)"));
+  assert.ok(!feedUI.includes('field("costPerKg","Cost per kg (UGX)"'));
+  assert.ok(feedUI.includes("Generated formula cost:"));
+});
