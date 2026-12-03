@@ -1198,6 +1198,14 @@
     return record;
   }
 
+  function deleteConsumption(consumptionId) {
+    const index = state.consumption.findIndex(item => item.id === consumptionId && item.type === "feed");
+    if (index < 0) throw new Error("Daily feed consumption record not found.");
+    const record = state.consumption[index];
+    state.consumption.splice(index, 1);
+    return { id: record.id, batchId: record.batchId, allocationId: record.allocationId, quantity: record.quantity };
+  }
+
   function allocationRemaining(allocation) {
     const used = sum(state.consumption.filter(item =>
       item.allocationId === allocation.id && ["feed", "transfer_out"].includes(item.type)
@@ -1599,6 +1607,7 @@
     deleteAllocation: persistAfter(deleteAllocation),
     recordConsumption: persistAfter(recordConsumption),
     updateConsumption: persistAfter(updateConsumption),
+    deleteConsumption: persistAfter(deleteConsumption),
     recordMortality: persistAfter(recordMortality),
     birdsAliveOnDate,
     batchFeedSummary,
