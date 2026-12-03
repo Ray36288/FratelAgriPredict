@@ -353,7 +353,8 @@
     const book = activeCapital.reduce((sum, asset) => sum + depreciation(asset).netBookValue, 0);
     const annual = activeCapital.reduce((sum, asset) => sum + depreciation(asset).annualCharge, 0);
     const inService = visible.filter(asset => asset.status === "in_service").length;
-    const budget = visible.reduce((sum, asset) => sum + number(asset.budgetedCost), 0);
+    const budget = visible.filter(asset => asset.status !== "disposed")
+      .reduce((sum, asset) => sum + number(asset.budgetedCost), 0);
     const variance = visible.filter(asset => number(asset.budgetedCost) > 0 && !["planned","disposed"].includes(asset.status))
       .reduce((sum, asset) => sum + capitalizedCost(asset) - number(asset.budgetedCost), 0);
     if ($("#capexGrossCost")) $("#capexGrossCost").textContent = money(gross);
@@ -458,13 +459,17 @@
         number(asset.budgetedCost) > 0 && !["planned","disposed"].includes(asset.status) ? d.cost - number(asset.budgetedCost) : "",
         d.accumulated,d.netBookValue,asset.depreciationMethod,
         asset.usefulLifeMonths,asset.residualValue,d.annualCharge,
-        asset.supplierName,asset.invoiceReference,asset.serialNumber
+        asset.supplierName,asset.invoiceReference,asset.invoiceCurrency,asset.invoiceAmount,
+        asset.invoiceAmountUgx,asset.exchangeRateToUgx,asset.fundingSource,asset.assetCondition,
+        asset.custodian,asset.warrantyExpiresOn,asset.nextMaintenanceDue,asset.serialNumber
       ];
     });
     const headers = ["Asset code","Asset name","Category","Class","Status","Location","House / unit",
       "Acquired on","Available for use on","Approved budget UGX","Capitalized cost UGX","Actual less budget UGX",
       "Accumulated depreciation UGX","Estimated net book value UGX","Depreciation method","Useful life months","Residual value UGX",
-      "Indicative annual depreciation UGX","Supplier","Invoice reference","Serial number"];
+      "Indicative annual depreciation UGX","Supplier","Invoice reference","Invoice currency","Invoice amount source currency",
+      "Invoice equivalent UGX","Historical FX rate to UGX","Funding source","Condition","Custodian","Warranty expires",
+      "Next maintenance due","Serial number"];
     const csvCell = value => '"' + String(value ?? "").replace(/"/g,'""') + '"';
     const content = [headers,...rows].map(row => row.map(csvCell).join(",")).join("\r\n");
     const blob = new Blob([content], { type: "text/csv;charset=utf-8" });
