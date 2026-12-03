@@ -909,7 +909,7 @@
       formulaVersion: formula.version,
       quantity: targetWeight,
       productionCost,
-      costPerKg: productionCost / targetWeight,
+      costPerKg: number(formula.costPerKg),
       date: data.date || today(),
       batchNumber: data.batchNumber || "",
       notes: data.notes || "",
