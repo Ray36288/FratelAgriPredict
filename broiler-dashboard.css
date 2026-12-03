@@ -4257,3 +4257,34 @@ select, input, textarea {
 .capex-under-budget{color:#08734c;font-weight:800}
 .capex-on-budget{color:var(--muted);font-weight:700}
 .capex-under-budget-value{color:#08734c !important}
+
+
+/* Broiler Overview charts — plain-language reading aids */
+.analytics-insight{
+  margin:12px 0 8px;padding:13px 15px;border-left:4px solid var(--info);
+  border-radius:0 10px 10px 0;background:#f0f6fc;color:#234f75;
+  font-size:12px;font-weight:700;line-height:1.6
+}
+.analytics-how-to-read{
+  margin:10px 0 4px;padding:11px 13px;border:1px solid #e3ebe6;
+  border-radius:9px;background:#f8faf8;color:#43574c;font-size:11px;line-height:1.7
+}
+.analytics-how-to-read strong{color:var(--ink)}
+.analytics-how-to-read .guide-green{color:#087b50;font-weight:800}
+.analytics-how-to-read .guide-orange{color:#a85b0b;font-weight:800}
+.broiler-chart-legend{gap:16px;padding:8px 10px 5px;font-size:12px;font-weight:700;color:#43574c}
+.broiler-chart-legend i{width:13px;height:13px;border-radius:3px}
+.broiler-financial-svg{min-width:640px}
+.broiler-svg-chart{overflow-x:auto;padding:10px 4px 0}
+.ingredient-spend-chart{gap:16px;margin:15px 0}
+.ingredient-spend-head b{font-size:13px}
+.ingredient-spend-head strong{font-size:13px}
+.ingredient-spend-track{height:12px;background:#edf1ee}
+.ingredient-spend-track span{background:#159765}
+.ingredient-analysis-details{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.ingredient-analysis-details summary{cursor:pointer;color:var(--info);font-size:11px;font-weight:700;padding:5px 0}
+@media(max-width:680px){
+  .analytics-insight{font-size:11px;padding:11px 12px}
+  .analytics-how-to-read{font-size:10px}
+  .broiler-financial-svg{min-width:620px}
+}

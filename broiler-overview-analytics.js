@@ -152,6 +152,7 @@
   }
 
   function bucketStart(date, grouping) {
+    if (grouping === "quarter") return new Date(date.getFullYear(), Math.floor(date.getMonth() / 3) * 3, 1, 12);
     if (grouping === "month") return new Date(date.getFullYear(), date.getMonth(), 1, 12);
     if (grouping === "week") return weekStart(date);
     return dayStart(date);
@@ -159,31 +160,34 @@
 
   function advanceBucket(date, grouping) {
     const next = new Date(date);
-    if (grouping === "month") next.setMonth(next.getMonth() + 1);
+    if (grouping === "quarter") next.setMonth(next.getMonth() + 3);
+    else if (grouping === "month") next.setMonth(next.getMonth() + 1);
     else if (grouping === "week") next.setDate(next.getDate() + 7);
     else next.setDate(next.getDate() + 1);
     return next;
   }
 
   function bucketLabel(date, grouping) {
+    if (grouping === "quarter") return "Q" + (Math.floor(date.getMonth() / 3) + 1) + " " + String(date.getFullYear()).slice(-2);
     if (grouping === "month") return date.toLocaleDateString("en-UG", { month: "short", year: "2-digit" });
-    if (grouping === "week") return "Week of " + date.toLocaleDateString("en-UG", { day: "numeric", month: "short" });
     return date.toLocaleDateString("en-UG", { day: "numeric", month: "short" });
   }
 
   function financialSeries() {
     const all = financialTransactions();
     const range = $("#broilerFinanceRange")?.value || "90";
-    const grouping = $("#broilerFinanceGrouping")?.value || "week";
     const today = dayStart(new Date());
-    const start = rangeStart(range, all.map(item => item.date), today);
+    const dates = all.map(item => item.date);
+    const start = rangeStart(range, dates, today);
+    const elapsedMonths = (today.getFullYear() - start.getFullYear()) * 12 + today.getMonth() - start.getMonth();
+    const grouping = range === "30" || range === "90" ? "week" : (range === "all" && elapsedMonths > 48 ? "quarter" : "month");
     const buckets = new Map();
     let cursor = bucketStart(start, grouping);
     const end = bucketStart(today, grouping);
     let safety = 0;
     while (cursor <= end && safety++ < 1600) {
       const key = isoLocal(cursor);
-      buckets.set(key, { key, label: bucketLabel(cursor, grouping), revenue: 0, expenses: 0, net: 0 });
+      buckets.set(key, { key, label: bucketLabel(cursor, grouping), revenue: 0, expenses: 0 });
       cursor = advanceBucket(cursor, grouping);
     }
     all.forEach(item => {
@@ -195,59 +199,58 @@
       if (item.type === "revenue") bucket.revenue += item.amount;
       else bucket.expenses += item.amount;
     });
-    const rows = [...buckets.values()];
-    rows.forEach(item => { item.net = item.revenue - item.expenses; });
-    return { rows, start, all };
+    return { rows: [...buckets.values()], start, all, grouping };
   }
 
-  function svgFinancialChart(rows) {
+  function svgFinancialChart(rows, grouping) {
     if (!rows.some(row => row.revenue || row.expenses)) {
-      return '<p class="analytics-empty">No sales or operating cost records fall within this period. Record actual sales, feed consumption, chick placement costs and expenses to build the trend.</p>';
+      return '<p class="analytics-empty">There are no sales or running costs recorded for this period yet. Add sales, feed consumption and farm expenses to see the comparison.</p>';
     }
-    const width = 780, height = 270;
-    const m = { top: 18, right: 24, bottom: 44, left: 88 };
+    const width = 900, height = 340;
+    const m = { top: 24, right: 22, bottom: 54, left: 112 };
     const plotW = width - m.left - m.right;
     const plotH = height - m.top - m.bottom;
-    const values = rows.flatMap(row => [row.revenue, row.expenses, row.net]);
-    let min = Math.min(0, ...values);
-    let max = Math.max(0, ...values);
-    if (min === max) max = min + 1;
-    const pad = (max - min) * 0.12;
-    min -= pad;
-    max += pad;
-    const x = index => m.left + (rows.length <= 1 ? plotW / 2 : index / (rows.length - 1) * plotW);
-    const y = value => m.top + (max - value) / (max - min) * plotH;
-    const series = [
-      { key: "revenue", color: "#0b9b68", name: "Revenue" },
-      { key: "expenses", color: "#d97706", name: "Operating expenditure" },
-      { key: "net", color: "#2563eb", name: "Operating surplus / deficit" }
-    ];
+    const highest = Math.max(0, ...rows.flatMap(row => [row.revenue, row.expenses]));
+    const max = highest > 0 ? highest * 1.16 : 1;
+    const y = value => m.top + (max - value) / max * plotH;
+    const baseline = y(0);
+    const slot = plotW / rows.length;
+    const barWidth = Math.min(25, Math.max(8, slot * 0.27));
+    const barGap = Math.min(7, Math.max(3, slot * 0.07));
     const ticks = 4;
     const grid = Array.from({ length: ticks + 1 }, (_, i) => {
-      const value = max - (max - min) * i / ticks;
+      const value = max * (ticks - i) / ticks;
       const yy = y(value);
       return '<line x1="' + m.left + '" y1="' + yy + '" x2="' + (width - m.right) + '" y2="' + yy + '" stroke="#e6ece8" stroke-width="1"/>' +
-        '<text x="' + (m.left - 10) + '" y="' + (yy + 4) + '" text-anchor="end" font-size="10" fill="#718078">' + escapeHTML(shortMoney(value).replace("UGX ", "")) + '</text>';
+        '<text x="' + (m.left - 12) + '" y="' + (yy + 4) + '" text-anchor="end" font-size="11" fill="#52645a">' + escapeHTML(shortMoney(value)) + '</text>';
     }).join("");
-    const xMarks = rows.map((row, index) => ({ row, index }))
-      .filter(({ index }) => rows.length <= 6 || index === 0 || index === rows.length - 1 || index % Math.ceil(rows.length / 5) === 0)
-      .map(({ row, index }) => '<text x="' + x(index) + '" y="' + (height - 15) + '" text-anchor="middle" font-size="10" fill="#718078">' + escapeHTML(row.label) + '</text>')
-      .join("");
-    const lines = series.map(line => {
-      const points = rows.map((row, index) => x(index) + "," + y(row[line.key])).join(" ");
-      const circles = rows.map((row, index) => '<circle cx="' + x(index) + '" cy="' + y(row[line.key]) + '" r="3" fill="' + line.color + '"><title>' +
-        escapeHTML(row.label + " · " + line.name + ": " + money(row[line.key])) + '</title></circle>').join("");
-      return '<polyline fill="none" stroke="' + line.color + '" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" points="' + points + '"/>' + circles;
+    const labelStep = Math.max(1, Math.ceil(rows.length / 10));
+    const labels = rows.map((row, index) => ({ row, index }))
+      .filter(({ index }) => index === 0 || index === rows.length - 1 || index % labelStep === 0)
+      .map(({ row, index }) => {
+        const center = m.left + index * slot + slot / 2;
+        return '<text x="' + center + '" y="' + (height - 20) + '" text-anchor="middle" font-size="11" fill="#52645a">' + escapeHTML(row.label) + '</text>';
+      }).join("");
+    const bars = rows.map((row, index) => {
+      const center = m.left + index * slot + slot / 2;
+      const salesX = center - barWidth - barGap / 2;
+      const costsX = center + barGap / 2;
+      const salesY = y(row.revenue);
+      const costsY = y(row.expenses);
+      const titlePrefix = grouping === "week" ? "Week beginning " : grouping === "month" ? "Month " : grouping === "quarter" ? "Period " : "";
+      return '<rect x="' + salesX + '" y="' + salesY + '" width="' + barWidth + '" height="' + Math.max(0, baseline - salesY) + '" rx="3" fill="#159765"><title>' +
+        escapeHTML(titlePrefix + row.label + " · Sales received: " + money(row.revenue)) + '</title></rect>' +
+        '<rect x="' + costsX + '" y="' + costsY + '" width="' + barWidth + '" height="' + Math.max(0, baseline - costsY) + '" rx="3" fill="#e18a32"><title>' +
+        escapeHTML(titlePrefix + row.label + " · Running costs: " + money(row.expenses)) + '</title></rect>';
     }).join("");
-    const zeroY = y(0);
-    return '<div class="broiler-chart-legend">' + series.map(line =>
-      '<span><i style="background:' + line.color + '"></i>' + line.name + '</span>'
-    ).join("") + '</div><svg class="broiler-financial-svg" viewBox="0 0 ' + width + ' ' + height +
-      '" role="img" aria-label="Line chart showing recorded revenue, operating expenditure and operating surplus by ' +
-      escapeHTML($("#broilerFinanceGrouping")?.value || "week") + '">' +
-      grid + '<line x1="' + m.left + '" y1="' + zeroY + '" x2="' + (width - m.right) +
-      '" y2="' + zeroY + '" stroke="#9aa9a1" stroke-width="1.2" stroke-dasharray="4 4"/>' +
-      lines + xMarks + '</svg>';
+    return '<div class="broiler-chart-legend">' +
+      '<span><i style="background:#159765"></i>Sales received (money in)</span>' +
+      '<span><i style="background:#e18a32"></i>Running costs (money out)</span>' +
+      '</div><svg class="broiler-financial-svg" viewBox="0 0 ' + width + ' ' + height +
+      '" role="img" aria-label="Grouped bar chart comparing sales received and running costs in UGX by ' + escapeHTML(grouping) + '">' +
+      '<text x="16" y="16" font-size="11" font-weight="700" fill="#52645a">Amount (UGX)</text>' +
+      grid + '<line x1="' + m.left + '" y1="' + baseline + '" x2="' + (width - m.right) + '" y2="' + baseline + '" stroke="#9aa9a1" stroke-width="1.2"/>' +
+      bars + labels + '</svg>';
   }
 
   function renderFinancialTrend() {
@@ -263,7 +266,19 @@
     const net = totals.revenue - totals.expenses;
     if ($("#broilerTrendSurplus")) $("#broilerTrendSurplus").textContent = money(net);
     if ($("#broilerTrendSurplus")) $("#broilerTrendSurplus").classList.toggle("analytics-negative", net < 0);
-    chart.innerHTML = svgFinancialChart(result.rows);
+    const insight = $("#broilerFinancialTrendInsight");
+    if (insight) {
+      if (!totals.revenue && !totals.expenses) {
+        insight.textContent = "No money-in or money-out records were found in the selected period.";
+      } else if (net > 0) {
+        insight.textContent = "In this period, sales were " + money(net) + " higher than the recorded running costs.";
+      } else if (net < 0) {
+        insight.textContent = "In this period, recorded running costs were " + money(Math.abs(net)) + " higher than sales.";
+      } else {
+        insight.textContent = "In this period, recorded sales and running costs were equal.";
+      }
+    }
+    chart.innerHTML = svgFinancialChart(result.rows, result.grouping);
   }
 
   function ingredientAnalysis() {
@@ -304,19 +319,24 @@
     if ($("#broilerIngredientTop")) $("#broilerIngredientTop").textContent = top?.name || "—";
     if ($("#broilerIngredientQuantity")) $("#broilerIngredientQuantity").textContent = formatQty(result.totalQuantity) + " kg";
     const body = $("#broilerIngredientSpendRows");
+    const insight = $("#broilerIngredientSpendInsight");
     if (!result.rows.length || result.totalSpend <= 0) {
-      chart.innerHTML = '<p class="analytics-empty">No valid ingredient purchase costs in the selected period. Record ingredient purchases to identify the main cost drivers.</p>';
+      chart.innerHTML = '<p class="analytics-empty">No ingredient purchases were recorded in this period. Once purchases are entered, the bars will show where the ingredient money is going.</p>';
+      if (insight) insight.textContent = "No ingredient spending is available for the selected period.";
       if (body) body.innerHTML = '<tr><td colspan="5" class="empty-message">No ingredient purchases in the selected period.</td></tr>';
       return;
     }
+    if (insight) {
+      const share = top.spend / result.totalSpend * 100;
+      insight.textContent = "The highest ingredient spend is " + top.name + ": " + money(top.spend) + " (" + share.toFixed(1) + "% of ingredient spending).";
+    }
     const max = Math.max(...result.rows.map(row => row.spend), 1);
-    chart.innerHTML = result.rows.slice(0, 12).map((row, index) => {
+    chart.innerHTML = result.rows.slice(0, 8).map((row, index) => {
       const share = row.spend / result.totalSpend * 100;
       const width = row.spend / max * 100;
       return '<div class="ingredient-spend-row"><div class="ingredient-spend-head"><span><b>' +
         (index + 1) + '. ' + escapeHTML(row.name) + '</b><small>' + share.toFixed(1) +
-        '% of purchases · ' + row.purchases + ' purchase' + (row.purchases === 1 ? "" : "s") +
-        '</small></span><strong>' + money(row.spend) + '</strong></div><div class="ingredient-spend-track"><span style="width:' +
+        '% of all ingredient spending</small></span><strong>' + money(row.spend) + '</strong></div><div class="ingredient-spend-track"><span style="width:' +
         Math.max(1, width).toFixed(2) + '%"></span></div></div>';
     }).join("");
     if (body) body.innerHTML = result.rows.map(row => {
@@ -333,9 +353,7 @@
   }
 
   function bind() {
-    ["broilerFinanceRange", "broilerFinanceGrouping"].forEach(id => {
-      $("#" + id)?.addEventListener("change", renderFinancialTrend);
-    });
+    $("#broilerFinanceRange")?.addEventListener("change", renderFinancialTrend);
     $("#broilerIngredientRange")?.addEventListener("change", renderIngredientSpend);
     document.addEventListener("agripredict:broiler-data-updated", render);
     document.addEventListener("agripredict:feed-data-updated", render);
