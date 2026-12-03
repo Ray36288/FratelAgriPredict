@@ -1,0 +1,46 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const dashboard = await readFile(new URL("../broiler-dashboard.js", import.meta.url), "utf8");
+const feedUI = await readFile(new URL("../broiler-feed-ui.js", import.meta.url), "utf8");
+const feedEngine = await readFile(new URL("../broiler-feed.js", import.meta.url), "utf8");
+const cloudData = await readFile(new URL("../cloud-data.js", import.meta.url), "utf8");
+const portfolio = await readFile(new URL("../farm-portfolio.js", import.meta.url), "utf8");
+
+test("Daily Records requires an existing allocation and writes to the canonical feed ledger", () => {
+  assert.ok(dashboard.includes('["allocationId", "Batch allocation", "select", "required", []]'));
+  assert.ok(dashboard.includes("window.AgriPredictFeed.recordConsumption"));
+  assert.ok(dashboard.includes("window.AgriPredictFeedUI.syncConsumptionToBroiler"));
+  assert.ok(feedEngine.includes("allocationRemaining,"));
+});
+
+test("Feed Management and Daily Records mirror the same canonical consumption record", () => {
+  assert.ok(feedUI.includes('source:"feed-consumption"'));
+  assert.ok(feedUI.includes("syncConsumptionToBroiler:syncFeedConsumptionToBroiler"));
+  assert.ok(feedUI.includes("window.FratelCloud.saveLivestockBatch(batch, \"broiler\")"));
+});
+
+test("Daily Records can edit and delete the shared consumption record", () => {
+  assert.ok(dashboard.includes("data-feed-record-edit"));
+  assert.ok(dashboard.includes("data-feed-record-delete"));
+  assert.ok(dashboard.includes("window.AgriPredictFeed.updateConsumption"));
+  assert.ok(dashboard.includes("window.AgriPredictFeed.deleteConsumption"));
+});
+
+test("historical feed records remain visible without being charged against a new allocation", () => {
+  assert.ok(feedUI.includes("function getLegacyFeedRecords()"));
+  assert.ok(feedUI.includes('"Legacy / unallocated"'));
+  assert.ok(feedUI.includes("not linked to an allocation"));
+});
+
+test("deleted feed consumption rows are removed from the cloud snapshot", () => {
+  assert.ok(cloudData.includes("const staleConsumptionIds = existingConsumptionRows"));
+  assert.ok(cloudData.includes('remove("feed_consumption"'));
+});
+
+test("the whole-farm dashboard de-duplicates mirrored feed records", () => {
+  assert.ok(portfolio.includes("const broilerRecordIds = new Set"));
+  assert.ok(portfolio.includes("if (broilerRecordIds.has(String(record.id))) return;"));
+  assert.ok(feedUI.includes('new CustomEvent("agripredict:farm-records-updated")'));
+});
