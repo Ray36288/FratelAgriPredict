@@ -11,13 +11,21 @@ const dashboardJs = await readFile(new URL("../broiler-dashboard.js", import.met
 const capexMigration = await readFile(new URL("../supabase/migrations/20261203115351_create_broiler_capex_asset_register.sql", import.meta.url), "utf8");
 const capexFxMigration = await readFile(new URL("../supabase/migrations/20261203120613_add_broiler_capex_invoice_ugx_equivalent.sql", import.meta.url), "utf8");
 
-test("Broiler Overview provides independent financial and ingredient analysis controls", () => {
+test("Broiler Overview graphs use plain-language controls and reading guides", () => {
   for (const id of [
-    "broilerFinanceRange", "broilerFinanceGrouping", "broilerFinancialTrendChart",
-    "broilerIngredientRange", "broilerIngredientSpendChart", "broilerIngredientSpendRows"
+    "broilerFinanceRange", "broilerFinancialTrendChart", "broilerFinancialTrendInsight",
+    "broilerIngredientRange", "broilerIngredientSpendChart", "broilerIngredientSpendInsight",
+    "broilerIngredientSpendRows"
   ]) assert.ok(dashboardHtml.includes('id="' + id + '"'), "Missing " + id);
   assert.ok(dashboardHtml.includes("Last 30 days"));
   assert.ok(dashboardHtml.includes("Last 12 months"));
+  assert.ok(dashboardHtml.includes("How to read this graph"));
+  assert.ok(dashboardHtml.includes("Green"));
+  assert.ok(dashboardHtml.includes("Orange"));
+  assert.ok(!dashboardHtml.includes('id="broilerFinanceGrouping"'), "The extra grouping control should be removed.");
+  assert.ok(analyticsSource.includes("Sales received (money in)"));
+  assert.ok(analyticsSource.includes("Running costs (money out)"));
+  assert.ok(analyticsSource.includes("The highest ingredient spend is"));
 });
 
 test("financial analysis derives operating costs from consumed feed, not ingredient purchases", () => {
@@ -76,8 +84,10 @@ test("financial graph uses canonical feed quantities and allocation costs", () =
   window.addEventListener = () => {};
   vm.runInNewContext(analyticsSource, { window, document, console, Date, Math, Map, Set, String, Number, Array, Object, Boolean });
   const graph = element("#broilerFinancialTrendChart").innerHTML;
-  assert.ok(graph.includes("Revenue"));
-  assert.ok(graph.includes("Operating expenditure"));
+  assert.ok(graph.includes("Sales received (money in)"));
+  assert.ok(graph.includes("Running costs (money out)"));
+  assert.ok(graph.includes("<rect"));
+  assert.ok(!graph.includes("<polyline"), "The difficult three-line graph should be replaced by simple bars.");
   assert.equal(element("#broilerTrendRevenue").textContent, "UGX 250,000");
   assert.equal(element("#broilerTrendExpenses").textContent, "UGX 67,000");
   assert.equal(element("#broilerTrendSurplus").textContent, "UGX 183,000");
