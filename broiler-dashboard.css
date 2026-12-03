@@ -4288,3 +4288,22 @@ select, input, textarea {
   .analytics-how-to-read{font-size:10px}
   .broiler-financial-svg{min-width:620px}
 }
+
+
+/* Bird sale form — live, read-only total calculation */
+.sale-calculated-field{
+  background:#f1f8f4 !important;
+  border-color:#b9dcc8 !important;
+  color:#145c3e !important;
+  font-weight:800;
+  cursor:not-allowed;
+}
+.sale-calculation-help,.sale-price-source{
+  display:block;
+  margin-top:5px;
+  font-size:11px;
+  line-height:1.55;
+  color:var(--muted);
+}
+.sale-calculation-help{color:#145c3e;font-weight:700}
+.sale-price-source:empty{display:none}
