@@ -304,13 +304,17 @@
   }
 
   async function syncFeedConsumptionToBroiler(record, deleted = false) {
+    const publish = () => {
+      window.dispatchEvent(new CustomEvent("agripredict:broiler-data-updated"));
+      window.dispatchEvent(new CustomEvent("agripredict:farm-records-updated"));
+    };
     const batch=(window.FratelAgriPredictDashboard?.getBatches?.()||[]).find(x=>x.id===record.batchId);
-    if(!batch)return;
+    if(!batch){ publish(); return false; }
     batch.records=Array.isArray(batch.records)?batch.records:[];
     const linkedRecord=batch.records.find(x=>x.id===record.id);
     if(deleted){
-      if(!linkedRecord)return;
-      if(linkedRecord.source && !["feed-management","feed-consumption"].includes(linkedRecord.source))return;
+      if(!linkedRecord){ publish(); return false; }
+      if(linkedRecord.source && !["feed-management","feed-consumption"].includes(linkedRecord.source)){ publish(); return false; }
       batch.records=batch.records.filter(x=>x.id!==record.id);
     }else{
       const allocation=state.allocations.find(x=>x.id===record.allocationId);
@@ -331,13 +335,20 @@
         });
       }
     }
-    if (!window.FratelCloud) throw new Error("Supabase broiler storage is unavailable.");
-    const saved = await window.FratelCloud.saveLivestockBatch(batch, "broiler");
-    batch.cloudId = saved.cloudId;
-    window.dispatchEvent(new CustomEvent("agripredict:broiler-data-updated"));
-    window.dispatchEvent(new CustomEvent("agripredict:farm-records-updated"));
+    if (!window.FratelCloud) { publish(); return false; }
+    try {
+      const saved = await window.FratelCloud.saveLivestockBatch(batch, "broiler");
+      batch.cloudId = saved.cloudId;
+      publish();
+      return true;
+    } catch (error) {
+      // The feed ledger is authoritative; dashboard readers merge it even when
+      // the convenience mirror cannot be written during a temporary outage.
+      console.warn("Feed ledger saved, but its batch history mirror needs a later retry:", error);
+      publish();
+      return false;
+    }
   }
-
   function switchTab(name) {
     $$("[data-feed-tab]").forEach(b=>b.classList.toggle("active",b.dataset.feedTab===name));
     $$(".feed-tab-content").forEach(p=>{const active=p.id===`feedTab-${name}`;p.classList.toggle("active",active);p.hidden=!active;});
