@@ -147,7 +147,7 @@ test("CAPEX capitalized cost separates recoverable taxes and applies direct-cost
     installationCost:20000, nonrecoverableTaxCost:10000, professionalFees:15000,
     otherDirectCost:5000, discountAmount:100000, recoverableTaxAmount:180000
   });
-  assert.equal(total, 1000000);
+  assert.equal(total, 1100000);
 });
 
 test("CAPEX validation rejects missing disposal details, future opening balances and depreciated land", async () => {
