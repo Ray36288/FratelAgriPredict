@@ -69,3 +69,13 @@ test("recorded broiler sales can be edited without creating a duplicate", async 
   assert.match(source, /totals\.alive \+ number\(existingSale\?\.quantity\)/);
   assert.match(source, /Bird sale updated in your online farm records/);
 });
+
+
+test("recorded broiler sales expose a confirmed delete action with rollback on save failure", async () => {
+  const source = await readFile(new URL("../broiler-dashboard.js", import.meta.url), "utf8");
+  assert.match(source, /data-sale-record-delete/);
+  assert.match(source, /Delete this bird sale of/);
+  assert.match(source, /batch\.records\.splice\(saleIndex, 1\)/);
+  assert.match(source, /batch\.records\.splice\(saleIndex, 0, sale\)/);
+  assert.match(source, /Bird sale deleted from your online farm records/);
+});
