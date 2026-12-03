@@ -4247,3 +4247,8 @@ select, input, textarea {
   .capex-list-controls input,.capex-list-controls select{width:100%;max-width:none}
   .capex-register-heading{align-items:stretch}
 }
+
+.capex-invoice-equivalent{display:grid;align-content:center;gap:5px;padding:10px 12px;border:1px dashed var(--line);border-radius:8px;background:var(--surface-soft)}
+.capex-invoice-equivalent span{font-size:10px;font-weight:700;color:var(--muted)}
+.capex-invoice-equivalent strong{font-size:15px;color:var(--green)}
+.capex-invoice-equivalent small{font-size:9px;line-height:1.45;color:var(--muted)}
