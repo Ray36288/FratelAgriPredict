@@ -501,7 +501,7 @@
             <div>
               <span class="eyebrow">YOUR FARM WORKSPACE</span>
               <h1>Welcome to Fratel-AgriPredict</h1>
-              <p>Choose a workspace to manage your broiler flock.</p>
+              <p>Follow every flock cycle from placement through production, sales and final results.</p>
             </div>
           </div>
 
@@ -522,7 +522,31 @@
           </div>
 
 
-          <div class="quick-action-area">
+          <section class="project-flow-summary" aria-labelledby="projectFlowHeading">
+            <div class="project-flow-heading">
+              <div>
+                <span class="eyebrow">COMPLETE FARM HISTORY</span>
+                <h2 id="projectFlowHeading">Project journey summary</h2>
+                <p id="projectFlowNote">Whole-project totals combine every recorded flock cycle.</p>
+              </div>
+              <span id="projectStatus" class="project-status">Farm project active</span>
+              <button type="button" class="btn btn-primary" id="projectNewBatchBtn">＋ Start a new flock</button>
+            </div>
+            <div class="project-flow-grid">
+              <article><small>Flock cycles</small><strong id="projectBatchCount">0</strong><span><b id="projectCompletedCount">0</b> completed</span></article>
+              <article><small>Birds placed</small><strong id="projectPlacedCount">0</strong><span>Opening stock across cycles</span></article>
+              <article><small>Birds sold</small><strong id="projectSoldCount">0</strong><span>Recorded sales</span></article>
+              <article><small>Birds lost</small><strong id="projectMortalityCount">0</strong><span>Recorded mortality</span></article>
+              <article><small>Birds remaining</small><strong id="projectLiveCount">0</strong><span>Across active cycles</span></article>
+              <article><small>Feed used</small><strong id="projectFeedTotal">0 kg</strong><span>Recorded feed intake</span></article>
+              <article><small>Total costs</small><strong id="projectCostTotal">UGX 0</strong><span>All recorded expenses</span></article>
+              <article><small>Sales revenue</small><strong id="projectRevenueTotal">UGX 0</strong><span>Recorded bird sales</span></article>
+              <article><small>Net result</small><strong id="projectProfitTotal">UGX 0</strong><span>Revenue less recorded costs</span></article>
+            </div>
+            <div class="project-batch-history" id="projectBatchHistory" aria-label="Flock cycle history"></div>
+          </section>
+
+          <div class="quick-action-area" id="homeQuickActions">
 
             <div class="section-heading">
               <div>
