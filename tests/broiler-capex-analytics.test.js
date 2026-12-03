@@ -35,8 +35,8 @@ test("financial analysis derives operating costs from consumed feed, not ingredi
   assert.ok(analyticsSource.includes("number(record.quantity) * number(record.unitPrice)"));
   assert.ok(analyticsSource.includes("function ingredientAnalysis()"));
   assert.ok(analyticsSource.includes("purchase.totalCost"));
-  assert.ok(dashboardHtml.includes("Ingredient purchases are treated as feed inventory"));
-  assert.ok(dashboardHtml.includes("CAPEX is excluded from operating expenditure"));
+  assert.ok(dashboardHtml.includes("Ingredient purchases are not counted again when"));
+  assert.ok(dashboardHtml.includes("It excludes capital assets"));
 });
 
 test("financial graph uses canonical feed quantities and allocation costs", () => {
