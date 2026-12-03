@@ -95,7 +95,7 @@ test("Daily Feed Planner is a standalone workspace menu, not a Feed Management s
 test("ingredient catalogue displays crude fibre and purchase form loads live catalogue pricing", () => {
   assert.ok(dashboard.includes("<th>Crude Fibre (%)</th>"));
   assert.ok(feedUI.includes('x.fibre==null?"—":fmt(x.fibre)'));
-  assert.ok(feedUI.includes("value:firstIngredient?.currentPrice??''"));
+  assert.ok(feedUI.includes('value:firstIngredient?.currentPrice??""'));
   assert.ok(feedUI.includes('ingredientSelect?.addEventListener("change"'));
   assert.ok(feedUI.includes("priceInput.value=Number(selected.currentPrice||0)"));
 });
