@@ -6,6 +6,7 @@ const source = await readFile(new URL("../broiler-workbook-intelligence.js", imp
 const engine = await readFile(new URL("../broiler-workbook-engine.js", import.meta.url), "utf8");
 const feedUI = await readFile(new URL("../broiler-feed-ui.js", import.meta.url), "utf8");
 const dashboard = await readFile(new URL("../broiler-dashboard.html", import.meta.url), "utf8");
+const feedEngine = await readFile(new URL("../broiler-feed.js", import.meta.url), "utf8");
 
 test("every Daily Feed Planner dropdown is present", () => {
   for (const id of ["bwiFlockSource", "bwiStage", "bwiWeek7Stage", "bwiIngredient", "bwiSellWeek", "bwiModalFeedSource"]) {
@@ -100,6 +101,18 @@ test("ingredient catalogue displays crude fibre and purchase form loads live cat
   assert.ok(feedUI.includes("priceInput.value=Number(selected.currentPrice||0)"));
 });
 
+test("supplier and purchase records expose edit and delete controls", () => {
+  assert.ok(feedUI.includes("data-supplier-edit="));
+  assert.ok(feedUI.includes("data-supplier-delete="));
+  assert.ok(feedUI.includes("data-purchase-edit="));
+  assert.ok(feedUI.includes("data-purchase-delete="));
+  assert.ok(feedUI.includes("APP.updateSupplier(supplier.id,v)"));
+  assert.ok(feedUI.includes("APP.updatePurchase(purchase.id,v)"));
+  assert.ok(feedEngine.includes("updateSupplier: persistAfter(updateSupplier)"));
+  assert.ok(feedEngine.includes("deleteSupplier: persistAfter(deleteSupplier)"));
+  assert.ok(feedEngine.includes("updatePurchase: persistAfter(updatePurchase)"));
+  assert.ok(feedEngine.includes("deletePurchase: persistAfter(deletePurchase)"));
+});
 test("reference workbook and detailed reports are collapsed by default", () => {
   assert.ok(source.includes('<details class=\\\"bwi-details bwi-reference\\\">'));
   assert.ok(source.includes('<details class=\\\"bwi-details bwi-report-details\\\">'));
