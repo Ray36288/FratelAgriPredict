@@ -1169,6 +1169,7 @@
       allocationId: allocation.id,
       quantity: qty,
       date: data.date || today(),
+      notes: String(data.notes || "").trim(),
       createdAt: new Date().toISOString()
     };
 
@@ -1194,6 +1195,7 @@
     assertDate(date);
     record.quantity = quantity;
     record.date = date;
+    if (changes.notes !== undefined) record.notes = String(changes.notes || "").trim();
     record.updatedAt = new Date().toISOString();
     return record;
   }
@@ -1608,6 +1610,7 @@
     recordConsumption: persistAfter(recordConsumption),
     updateConsumption: persistAfter(updateConsumption),
     deleteConsumption: persistAfter(deleteConsumption),
+    allocationRemaining,
     recordMortality: persistAfter(recordMortality),
     birdsAliveOnDate,
     batchFeedSummary,
