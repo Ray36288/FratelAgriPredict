@@ -15,6 +15,7 @@
     roles: [],
     projects: [],
     enrolments: [],
+    permissions: [],
     requests: [],
     farms: [],
     enterprises: [],
@@ -165,6 +166,7 @@
       readTable('user_roles', 'user_id,role'),
       readTable('projects', '*', 'name', true),
       readTable('project_enrollments', '*', 'enrolled_at'),
+      readTable('project_enrollment_permissions', 'id,farmer_id,project_id,granted_by,reason,granted_at,consumed_at,consumed_enrollment_id', 'granted_at'),
       readTable('project_unenrollment_requests', '*', 'requested_at'),
       readTable('farms', 'id,farmer_id,name,district,created_at', 'created_at'),
       readTable('farm_enterprises', 'id,farm_id,project_id,project_enrollment_id,enterprise_type,name,status,start_date', 'created_at'),
@@ -174,7 +176,7 @@
       readTable('farmer_project_progress', '*', 'updated_at'),
       readTable('admin_audit_logs', '*', 'occurred_at')
     ]);
-    [state.profiles, state.roles, state.projects, state.enrolments, state.requests, state.farms,
+    [state.profiles, state.roles, state.projects, state.enrolments, state.permissions, state.requests, state.farms,
       state.enterprises, state.batches, state.transactions, state.milestones, state.progress, state.audit] = tasks;
     $('connectionLabel').textContent = 'Secure database session';
     $('connectionLabel').parentElement.classList.add('connected');
@@ -277,8 +279,31 @@
     $('enrolmentsTable').innerHTML = entries.length ? entries.map(item => {
       const person = state.profiles.find(profile => profile.id === item.farmer_id);
       const project = state.projects.find(entry => entry.id === item.project_id);
-      return `<tr><td><div class="farmer-cell"><div class="mini-avatar">${escapeHtml(initials(person?.full_name))}</div><div><strong>${escapeHtml(person?.full_name || 'Unknown farmer')}</strong><small>${escapeHtml(person?.email || '')}</small></div></div></td><td>${escapeHtml(project?.name || 'Project no longer listed')}</td><td>${escapeHtml(dateLabel(item.enrolled_at))}</td><td>${statusPill(item.status || 'active')}</td><td>${escapeHtml(dateLabel(item.unenrolled_at))}</td></tr>`;
-    }).join('') : '<tr><td colspan="5" class="table-empty">No enrolments match this filter.</td></tr>';
+      const isLatest = !state.enrolments.some(other =>
+        other.id !== item.id &&
+        other.farmer_id === item.farmer_id &&
+        other.project_id === item.project_id &&
+        new Date(other.enrolled_at || 0) > new Date(item.enrolled_at || 0)
+      );
+      const latestPermission = state.permissions
+        .filter(permission => permission.farmer_id === item.farmer_id && permission.project_id === item.project_id)
+        .sort((a,b) => new Date(b.granted_at || 0) - new Date(a.granted_at || 0))[0];
+      let reentryAction = '—';
+      if (item.status === 'unenrolled' && isLatest) {
+        reentryAction = latestPermission && !latestPermission.consumed_at
+          ? '<span class="pill active">Permission ready</span>'
+          : `<button class="small-button" data-action="grant-reentry" data-id="${escapeHtml(item.id)}">Grant re-entry</button>`;
+      }
+      return `<tr>
+        <td><div class="farmer-cell"><div class="mini-avatar">${escapeHtml(initials(person?.full_name))}</div><div><strong>${escapeHtml(person?.full_name || 'Unknown farmer')}</strong><small>${escapeHtml(person?.email || '')}</small></div></div></td>
+        <td>${escapeHtml(project?.name || 'Project no longer listed')}</td>
+        <td>${escapeHtml(dateLabel(item.enrolled_at))}</td>
+        <td>${escapeHtml(dateLabel(item.project_started_on))}</td>
+        <td>${statusPill(item.status || 'active')}</td>
+        <td>${escapeHtml(dateLabel(item.unenrolled_at))}</td>
+        <td><div class="row-actions">${reentryAction}</div></td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="7" class="table-empty">No enrolments match this filter.</td></tr>';
   }
 
   function renderRequests() {
@@ -392,8 +417,18 @@
     openModal('Add project enrolment', 'enrolment', `
       <div class="field"><label>Farmer account</label><select name="farmer_id" required><option value="">Select farmer</option>${activeFarmers.map(person => `<option value="${escapeHtml(person.id)}">${escapeHtml(person.full_name || person.email || person.id)}${person.email ? ` — ${escapeHtml(person.email)}` : ''}</option>`).join('')}</select></div>
       <div class="field"><label>Active project</label><select name="project_id" required><option value="">Select project</option>${activeProjects.map(project => `<option value="${escapeHtml(project.id)}">${escapeHtml(project.name)}</option>`).join('')}</select></div>
-      <div class="field"><label>Enrolment date</label><input name="enrolled_at" type="date" required value="${new Date().toISOString().slice(0,10)}"></div>
-      <p class="field-help">An active enrolment is linked to the farmer's existing farm. Existing active duplicates are blocked by the database.</p>`);
+      <div class="field"><label>Farm/project start date</label><input name="project_started_on" type="date" max="${new Date().toISOString().slice(0,10)}" required value="${new Date().toISOString().slice(0,10)}"><span class="field-help">For a farmer whose operation already exists, enter the real historical start date. The system enrolment timestamp is recorded automatically.</span></div>
+      <p class="field-help">A farmer can enrol once in each project. Re-entry after an approved exit requires a one-use administrator permission.</p>`);
+  }
+
+  function reenrollmentPermissionEditor(enrollment) {
+    const person = state.profiles.find(item => item.id === enrollment.farmer_id);
+    const project = state.projects.find(item => item.id === enrollment.project_id);
+    openModal('Grant one-time project re-entry', 'reentry', `
+      <div class="field"><label>Farmer and project</label><input disabled value="${escapeHtml(person?.full_name || 'Farmer')} — ${escapeHtml(project?.name || 'Project')}"></div>
+      <div class="field"><label>Administrator reason</label><textarea name="reason" rows="3" minlength="5" maxlength="1000" required placeholder="Explain why this farmer is being allowed to re-enter"></textarea><span class="field-help">This grants one additional enrolment only. The permission is consumed when the farmer re-enrols.</span></div>
+      <input type="hidden" name="farmer_id" value="${escapeHtml(enrollment.farmer_id)}">
+      <input type="hidden" name="project_id" value="${escapeHtml(enrollment.project_id)}">`);
   }
 
   function requestReviewEditor(request) {
@@ -474,8 +509,17 @@
         : await state.supabase.from('projects').insert(payload);
       await runAction(data.id ? 'Project updated.' : 'Project created.', () => Promise.resolve(result));
     } else if (kind === 'enrolment') {
-      const payload = { farmer_id: data.farmer_id, project_id: data.project_id, enrolled_at: new Date(`${data.enrolled_at}T12:00:00`).toISOString(), status: 'active' };
-      await runAction('Project enrolment created.', () => state.supabase.from('project_enrollments').insert(payload));
+      await runAction('Project enrolment created.', () => state.supabase.rpc('admin_enroll_farmer_project', {
+        p_farmer_id: data.farmer_id,
+        p_project_id: data.project_id,
+        p_project_started_on: data.project_started_on
+      }));
+    } else if (kind === 'reentry') {
+      await runAction('One-time re-entry permission granted.', () => state.supabase.rpc('admin_grant_project_reenrollment', {
+        p_farmer_id: data.farmer_id,
+        p_project_id: data.project_id,
+        p_reason: data.reason.trim()
+      }));
     } else if (kind === 'request') {
       await runAction('Exit request reviewed.', () => state.supabase.rpc('admin_review_unenrollment', {
         p_request_id: data.id, p_decision: data.decision, p_admin_response: data.admin_response || null
@@ -549,6 +593,9 @@
         const project = state.projects.find(item => item.id === state.activeProjectId);
         if (project) milestonesEditor(project);
       } catch (error) { fail(error); }
+    } else if (action === 'grant-reentry') {
+      const enrollment = state.enrolments.find(item => item.id === id);
+      if (enrollment) reenrollmentPermissionEditor(enrollment);
     } else if (action === 'review-request') {
       const request = state.requests.find(item => item.id === id);
       if (request) requestReviewEditor(request);

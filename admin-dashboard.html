@@ -88,10 +88,10 @@
         </section>
 
         <section class="view" id="view-enrolments">
-          <div class="view-intro intro-with-action"><div><span class="panel-kicker">FARMER PARTICIPATION</span><h2>Project enrolments</h2><p>View current and historical enrolments, or register a farmer for an active project.</p></div><button class="primary-button" id="addEnrolmentButton">＋ Add enrolment</button></div>
+          <div class="view-intro intro-with-action"><div><span class="panel-kicker">FARMER PARTICIPATION</span><h2>Project enrolments</h2><p>Register a farmer's first enrolment, review the full history, and grant one-use re-entry only after an approved exit.</p></div><button class="primary-button" id="addEnrolmentButton">＋ Add enrolment</button></div>
           <div class="toolbar"><label class="search-box"><span>⌕</span><input id="enrolmentSearch" type="search" placeholder="Search farmer or project"></label><select id="enrolmentStatusFilter" aria-label="Filter enrolments"><option value="all">All enrolments</option><option value="active">Active</option><option value="unenrolled">Unenrolled history</option></select><span class="result-count" id="enrolmentCount">0 enrolments</span></div>
-          <div class="table-panel"><div class="table-wrap"><table><thead><tr><th>FARMER</th><th>PROJECT</th><th>ENROLLED DATE</th><th>STATUS</th><th>EXIT DATE</th></tr></thead><tbody id="enrolmentsTable"><tr><td colspan="5" class="table-empty">Loading enrolments…</td></tr></tbody></table></div></div>
-          <p class="information-note">Enrolment history is retained. Farmers cannot delete their own enrolments; approved exit requests mark the enrolment as unenrolled without removing its history.</p>
+          <div class="table-panel"><div class="table-wrap"><table><thead><tr><th>FARMER</th><th>PROJECT</th><th>ENROLLED DATE</th><th>FARM START DATE</th><th>STATUS</th><th>EXIT DATE</th><th>RE-ENTRY CONTROL</th></tr></thead><tbody id="enrolmentsTable"><tr><td colspan="7" class="table-empty">Loading enrolments…</td></tr></tbody></table></div></div>
+          <p class="information-note">Farm start date is the date the farmer's operation actually began; it can be earlier than the system enrolment date. A farmer's first enrolment is allowed once. After an administrator-approved exit, an administrator may grant one re-entry permission, which is consumed at the next enrolment. Exit requests never close a project until approved.</p>
         </section>
 
         <section class="view" id="view-requests">

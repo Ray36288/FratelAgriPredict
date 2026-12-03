@@ -11,7 +11,7 @@
   <script src="supabase-config.js" defer></script>
   <script src="cloud-data.js" defer></script>
   <script src="farm-portfolio.js" defer></script>
-  <script src="app.js?v=layers-fix-2" defer></script>
+  <script src="app.js?v=project-enrollment-controls-1" defer></script>
 </head>
 <body class="dashboard-page">
 <div class="dashboard-layout">
@@ -92,8 +92,8 @@
 
       <!-- AVAILABLE PROJECTS -->
       <section id="availableProjects" class="dashboard-section" aria-labelledby="availableProjectsHeading">
-        <div class="page-section-header"><div><span class="section-eyebrow">EXPLORE OPPORTUNITIES</span><h1 id="availableProjectsHeading">Enroll in a Project</h1><p>Choose the agricultural enterprises you want to establish or manage. You can enroll in multiple enterprises.</p></div></div>
-        <div class="enrollment-notice"><span>ℹ</span><p>Each enterprise is managed independently. You can enroll in Broiler, Croiler, Layer, Piggery, Fish, Crop or Dairy Farming. Each enrollment has its own management records and performance information.</p></div>
+        <div class="page-section-header"><div><span class="section-eyebrow">EXPLORE OPPORTUNITIES</span><h1 id="availableProjectsHeading">Enroll in a Project</h1><p>Choose the agricultural enterprises you want to manage, whether new or already operating. You can enrol in multiple enterprises.</p></div></div>
+        <div class="enrollment-notice"><span>ℹ</span><p>Each enterprise is managed independently. When enrolling, enter the real date the farm project started. You can enrol once per project; after an approved exit, an administrator must grant permission before you can re-enter. Leaving a project always requires administrator approval.</p></div>
         <div class="agri-project-grid">
           <article class="agri-project-card"><div class="project-image"><img src="images/pigs-d.jpg" alt="Pigs on a farm" loading="lazy" onerror="this.hidden=true"></div><div class="project-card-content"><span class="project-category">LIVESTOCK</span><h3>Piggery Farming</h3><p>Manage pig production, feeding, breeding, growth, expenses and sales.</p><ul class="project-features"><li>Livestock management</li><li>Feed and expense tracking</li><li>Growth and profit analysis</li></ul><div class="project-card-footer"><span class="enrollment-status" id="piggeryStatus">Available</span><button type="button" id="enrollPiggery" class="project-enroll-button">Enroll Now</button></div></div></article>
           <article class="agri-project-card"><div class="project-image"><img src="images/broiler.webp" alt="Broiler chickens on a farm" loading="lazy" onerror="this.hidden=true"></div><div class="project-card-content"><span class="project-category">LIVESTOCK</span><h3>Broiler Farming</h3><p>Manage meat-producing chickens from placement to market.</p><ul class="project-features"><li>Broiler batch management</li><li>Feed, growth and mortality tracking</li><li>Sales and profit analysis</li></ul><div class="project-card-footer"><span class="enrollment-status" id="broilerStatus">Available</span><button type="button" id="enrollBroiler" class="project-enroll-button">Enroll Now</button></div></div></article>
@@ -155,5 +155,40 @@
   </main>
 </div>
 <div class="sidebar-overlay" id="sidebarOverlay" aria-hidden="true"></div>
+
+<dialog class="dashboard-action-dialog" id="projectEnrollmentDialog" aria-labelledby="projectEnrollmentTitle">
+  <form id="projectEnrollmentForm">
+    <div class="dashboard-dialog-heading">
+      <div><span class="section-eyebrow">PROJECT REGISTRATION</span><h2 id="projectEnrollmentTitle">Enrol in a project</h2></div>
+      <button class="dashboard-dialog-close" type="button" id="cancelProjectEnrollment" aria-label="Cancel enrolment">×</button>
+    </div>
+    <p>Tell us when this farming project actually began. For a farm that is already operating, enter its original start date. For a new project, leave today's date.</p>
+    <label class="dashboard-dialog-field">Farm/project start date
+      <input name="project_started_on" type="date" required>
+    </label>
+    <p class="dashboard-dialog-help">This date records when your farm activity began. Today's enrolment date is stored separately.</p>
+    <div class="dashboard-dialog-actions">
+      <button class="dashboard-dialog-secondary" type="button" id="cancelProjectEnrollmentSecondary" onclick="document.getElementById('cancelProjectEnrollment').click()">Cancel</button>
+      <button class="dashboard-dialog-primary" type="submit">Continue and enrol</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dashboard-action-dialog" id="projectExitDialog" aria-labelledby="projectExitTitle">
+  <form id="projectExitForm">
+    <div class="dashboard-dialog-heading">
+      <div><span class="section-eyebrow">ADMINISTRATOR APPROVAL</span><h2 id="projectExitTitle">Request to leave project</h2></div>
+      <button class="dashboard-dialog-close" type="button" id="cancelProjectExit" aria-label="Cancel exit request">×</button>
+    </div>
+    <p>Your project remains active while the request is reviewed. An administrator must approve the exit before your enrolment is closed.</p>
+    <label class="dashboard-dialog-field">Reason for leaving
+      <textarea name="reason" rows="4" minlength="5" maxlength="1000" required placeholder="Explain why you are requesting to leave this project"></textarea>
+    </label>
+    <div class="dashboard-dialog-actions">
+      <button class="dashboard-dialog-secondary" type="button" id="cancelProjectExitSecondary" onclick="document.getElementById('cancelProjectExit').click()">Keep project</button>
+      <button class="dashboard-dialog-primary" type="submit">Submit exit request</button>
+    </div>
+  </form>
+</dialog>
 </body>
 </html>
