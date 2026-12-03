@@ -8,7 +8,7 @@
 
   <title>Fratel-AgriPredict | Broiler Management</title>
 
-  <link rel="stylesheet" href="broiler-dashboard.css?v=20261203-2">
+  <link rel="stylesheet" href="broiler-dashboard.css?v=20261203-4">
   <link rel="stylesheet" href="broiler-fresh-green.css?v=20261129-2">
   <link rel="stylesheet" href="broiler-workbook-intelligence.css?v=20261129-9">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
@@ -17,7 +17,7 @@
   <script src="broiler-feed.js?v=20261203-4" defer></script>
   <script src="broiler-feed-ui.js?v=20261203-4" defer></script>
   <script src="broiler-dashboard.js?v=20261203-3" defer></script>
-  <script src="broiler-overview-analytics.js?v=20261203-1" defer></script>
+  <script src="broiler-overview-analytics.js?v=20261203-2" defer></script>
   <script src="broiler-capex.js?v=20261203-1" defer></script>
   <script src="agri-forecast-intelligence.js" defer></script>
   <script src="broiler-workbook-engine.js?v=20261130-4" defer></script>
@@ -879,14 +879,14 @@
               </div>
             </div>
 
-            <article class="content-panel broiler-analytics-panel">
+                        <article class="content-panel broiler-analytics-panel">
               <div class="panel-heading analytics-panel-heading">
                 <div>
-                  <h2>Revenue vs operating expenditure</h2>
-                  <p>Time-series view of recorded broiler income, operating costs and operating surplus.</p>
+                  <h2>Sales received vs running costs</h2>
+                  <p>See how much money came in from sales compared with the farm's recorded running costs.</p>
                 </div>
                 <div class="analytics-controls">
-                  <label>Period
+                  <label>Show
                     <select id="broilerFinanceRange">
                       <option value="30">Last 30 days</option>
                       <option value="90" selected>Last 90 days</option>
@@ -894,34 +894,29 @@
                       <option value="all">All available history</option>
                     </select>
                   </label>
-                  <label>Group by
-                    <select id="broilerFinanceGrouping">
-                      <option value="day">Day</option>
-                      <option value="week" selected>Week</option>
-                      <option value="month">Month</option>
-                    </select>
-                  </label>
                 </div>
               </div>
               <div class="analytics-kpis">
-                <div><small>Recorded revenue</small><strong id="broilerTrendRevenue">UGX 0</strong></div>
-                <div><small>Operating expenditure</small><strong id="broilerTrendExpenses">UGX 0</strong></div>
-                <div><small>Operating surplus / deficit</small><strong id="broilerTrendSurplus">UGX 0</strong></div>
+                <div><small>Sales received (money in)</small><strong id="broilerTrendRevenue">UGX 0</strong></div>
+                <div><small>Running costs (money out)</small><strong id="broilerTrendExpenses">UGX 0</strong></div>
+                <div><small>Difference (sales minus costs)</small><strong id="broilerTrendSurplus">UGX 0</strong></div>
               </div>
-              <div id="broilerFinancialTrendChart" class="broiler-svg-chart" role="img" aria-label="Broiler revenue, operating expenses and operating surplus over time">
-                <p class="empty-state">Financial trend will appear from recorded sales and operating costs.</p>
+              <p id="broilerFinancialTrendInsight" class="analytics-insight" aria-live="polite">This summary will explain whether recorded sales were higher or lower than running costs.</p>
+              <p class="analytics-how-to-read"><strong>How to read this graph:</strong> Each period has two bars. <span class="guide-green">Green</span> means sales money received. <span class="guide-orange">Orange</span> means running costs. The taller bar shows which amount was higher. The dates are shown along the bottom.</p>
+              <div id="broilerFinancialTrendChart" class="broiler-svg-chart" aria-live="polite">
+                <p class="empty-state">The comparison will appear after sales and running costs are recorded.</p>
               </div>
-              <p class="analytics-method-note">Method: sales are recognised on the recorded sale date. Operating costs include chick placement cost, feed consumed, recorded health costs and other recorded operating expenses. Ingredient purchases are treated as feed inventory and are not added again when feed is consumed. CAPEX is excluded from operating expenditure. Results depend on the completeness and accuracy of entered records.</p>
+              <p class="analytics-method-note">The difference is sales minus recorded running costs, not final farm profit. It includes recorded chick placement, feed consumed, health costs and other operating expenses. It excludes capital assets and any costs that have not been entered. Ingredient purchases are not counted again when the purchased feed ingredients are later consumed.</p>
             </article>
 
             <article class="content-panel broiler-analytics-panel">
               <div class="panel-heading analytics-panel-heading">
                 <div>
-                  <h2>Feed ingredient expenditure</h2>
-                  <p>Identify the ingredients absorbing the greatest purchasing budget, using landed purchase cost.</p>
+                  <h2>Which ingredients cost the most?</h2>
+                  <p>See where the money spent buying feed ingredients is going.</p>
                 </div>
                 <div class="analytics-controls">
-                  <label>Purchase period
+                  <label>Show
                     <select id="broilerIngredientRange">
                       <option value="30">Last 30 days</option>
                       <option value="90" selected>Last 90 days</option>
@@ -932,144 +927,25 @@
                 </div>
               </div>
               <div class="analytics-kpis">
-                <div><small>Ingredient purchase spend</small><strong id="broilerIngredientSpend">UGX 0</strong></div>
-                <div><small>Top cost driver</small><strong id="broilerIngredientTop">—</strong></div>
-                <div><small>Quantity purchased</small><strong id="broilerIngredientQuantity">0 kg</strong></div>
+                <div><small>Total spent on ingredients</small><strong id="broilerIngredientSpend">UGX 0</strong></div>
+                <div><small>Highest ingredient spend</small><strong id="broilerIngredientTop">—</strong></div>
+                <div><small>Total quantity bought</small><strong id="broilerIngredientQuantity">0 kg</strong></div>
               </div>
+              <p id="broilerIngredientSpendInsight" class="analytics-insight" aria-live="polite">This summary will identify the ingredient with the highest spending.</p>
+              <p class="analytics-how-to-read"><strong>How to read this graph:</strong> Each bar is one ingredient. A longer bar means more money was spent on that ingredient. The percentage shows its share of all ingredient spending in the selected period.</p>
               <div id="broilerIngredientSpendChart" class="ingredient-spend-chart">
-                <p class="empty-state">Ingredient spending will appear after feed purchases are recorded.</p>
+                <p class="empty-state">Ingredient spending will appear after purchases are recorded.</p>
               </div>
-              <div class="table-container ingredient-analysis-table">
-                <table>
-                  <thead><tr><th>Ingredient</th><th>Total spend</th><th>Share of spend</th><th>Quantity</th><th>Weighted landed cost/kg</th></tr></thead>
-                  <tbody id="broilerIngredientSpendRows"><tr><td colspan="5" class="empty-message">No ingredient purchases in the selected period.</td></tr></tbody>
-                </table>
-              </div>
-              <p class="analytics-method-note">Method: purchase spend uses recorded total landed purchase cost, including recorded delivery and other landed costs. The weighted landed unit cost is total landed spend divided by quantity purchased. This chart analyses procurement cost; it is not added to the operating-cost graph as a second feed expense.</p>
-            </article>
-          </div>
-
-        </section>
-
-
-        <!-- =================================================
-             DAILY RECORDS
-        ================================================== -->
-
-        <section class="app-page" id="dailyRecordsPage" data-page="daily-records">
-
-          <div class="page-heading">
-            <div>
-              <span class="eyebrow">FARM OPERATIONS</span>
-              <h1>Daily Records</h1>
-              <p>Record activities that happen on your farm.</p>
-            </div>
-          </div>
-
-
-          <div class="record-action-grid">
-
-            <button type="button" class="record-action-card" data-record="feed">
-              <span class="record-icon">♧</span>
-              <strong>Feed intake</strong>
-              <small>Record feed given to the flock.</small>
-              <span class="card-arrow">→</span>
-            </button>
-
-            <button type="button" class="record-action-card" data-record="weight">
-              <span class="record-icon">⚖</span>
-              <strong>Bird weight</strong>
-              <small>Record sample weights.</small>
-              <span class="card-arrow">→</span>
-            </button>
-
-            <button type="button" class="record-action-card" data-record="mortality">
-              <span class="record-icon">♡</span>
-              <strong>Mortality</strong>
-              <small>Record bird deaths.</small>
-              <span class="card-arrow">→</span>
-            </button>
-
-            <button type="button" class="record-action-card" data-record="health">
-              <span class="record-icon">✚</span>
-              <strong>Health event</strong>
-              <small>Record treatments and vaccinations.</small>
-              <span class="card-arrow">→</span>
-            </button>
-
-            <button type="button" class="record-action-card" data-record="expense">
-              <span class="record-icon">＄</span>
-              <strong>Farm expense</strong>
-              <small>Record farm operating expenses.</small>
-              <span class="card-arrow">→</span>
-            </button>
-
-            <button type="button" class="record-action-card" data-record="sale">
-              <span class="record-icon">⇧</span>
-              <strong>Bird sales</strong>
-              <small>Record birds sold and payments.</small>
-              <span class="card-arrow">→</span>
-            </button>
-
-          </div>
-
-
-          <div class="content-panel records-history">
-
-            <div class="panel-heading">
-              <div>
-                <h2>Farm activity history</h2>
-                <p>Review previously recorded activities.</p>
-              </div>
-
-              <select id="activityFilter" aria-label="Filter activity records">
-                <option value="all">All activities</option>
-                <option value="feed">Feed</option>
-                <option value="weight">Weight</option>
-                <option value="mortality">Mortality</option>
-                <option value="health">Health</option>
-                <option value="expense">Expenses</option>
-                <option value="sale">Sales</option>
-              </select>
-
-            </div>
-
-            <div id="activityListRecords" class="activity-list">
-              <div class="empty-state">
-                <p>Your recorded farm activities will appear here.</p>
-              </div>
-            </div>
-
-          </div>
-
-        </section>
-
-
-        <!-- =================================================
-             GROWTH AND PROGRESS
-        ================================================== -->
-
-        <section class="app-page" id="growthPage" data-page="growth">
-
-          <div class="page-heading">
-            <div>
-              <span class="eyebrow">FLOCK DEVELOPMENT</span>
-              <h1>Growth & Progress</h1>
-              <p>Monitor how your birds develop throughout their lifecycle.</p>
-            </div>
-
-            <button type="button" class="btn btn-primary" data-record="weight">
-              + Record weight
-            </button>
-          </div>
-
-
-          <div class="growth-overview-grid">
-
-            <article class="metric-card">
-              <span class="metric-label">Latest average weight</span>
-              <strong class="metric-value" id="growthLatestWeight">--</strong>
-              <small>Based on the latest sample</small>
+              <details class="ingredient-analysis-details">
+                <summary>See all ingredient figures</summary>
+                <div class="table-container ingredient-analysis-table">
+                  <table>
+                    <thead><tr><th>Ingredient</th><th>Money spent</th><th>Share of total</th><th>Quantity bought</th><th>Average cost per kg</th></tr></thead>
+                    <tbody id="broilerIngredientSpendRows"><tr><td colspan="5" class="empty-message">No ingredient purchases in the selected period.</td></tr></tbody>
+                  </table>
+                </div>
+              </details>
+              <p class="analytics-method-note">Purchase amounts include delivery and other extra costs when these are recorded with the purchase. Average cost per kg is total purchase cost divided by the quantity bought.</p>
             </article>
 
             <article class="metric-card">
