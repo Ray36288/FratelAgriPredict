@@ -4138,3 +4138,122 @@ select, input, textarea {
   .feed-list-row { align-items: flex-start; flex-direction: column; }
   .feed-list-actions { width: 100%; justify-content: flex-end; }
 }
+
+
+/* ============================================================
+   BROILER OVERVIEW — FINANCIAL AND INGREDIENT ANALYTICS
+============================================================ */
+.broiler-analytics-section{display:grid;gap:18px;margin:26px 0}
+.analytics-section-heading{margin:0}
+.analytics-section-heading h2{margin:5px 0}
+.analytics-panel-heading{align-items:flex-end;gap:18px;flex-wrap:wrap}
+.analytics-controls{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+.analytics-controls label{display:grid;gap:5px;color:var(--muted);font-size:11px;font-weight:700}
+.analytics-controls select{min-width:130px;max-width:190px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit}
+.analytics-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0 8px}
+.analytics-kpis>div{display:grid;gap:6px;min-width:0;padding:13px 15px;border:1px solid var(--line);border-radius:11px;background:var(--surface-soft)}
+.analytics-kpis small{font-size:10px;color:var(--muted);font-weight:700}
+.analytics-kpis strong{font-size:clamp(14px,1.8vw,21px);color:var(--ink);overflow-wrap:anywhere}
+.analytics-kpis .analytics-negative{color:#b42318}
+.broiler-svg-chart{min-width:0;padding:12px 6px 0}
+.broiler-financial-svg{width:100%;height:auto;display:block;overflow:visible}
+.broiler-chart-legend{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:4px 10px 0;color:var(--muted);font-size:11px}
+.broiler-chart-legend span{display:inline-flex;align-items:center;gap:7px}
+.broiler-chart-legend i{width:18px;height:3px;border-radius:3px;display:inline-block}
+.analytics-empty{padding:24px 16px;margin:0;color:var(--muted);font-size:12px;line-height:1.6;border:1px dashed var(--line);border-radius:12px;background:var(--surface-soft)}
+.analytics-method-note{margin:12px 0 0;padding-top:10px;border-top:1px solid var(--line);color:var(--muted);font-size:10px;line-height:1.65}
+.ingredient-spend-chart{display:grid;gap:14px;margin:18px 0}
+.ingredient-spend-row{display:grid;gap:7px}
+.ingredient-spend-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.ingredient-spend-head>span{display:grid;gap:3px;min-width:0}
+.ingredient-spend-head b{font-size:12px;color:var(--ink)}
+.ingredient-spend-head small{font-size:10px;color:var(--muted)}
+.ingredient-spend-head strong{font-size:12px;white-space:nowrap;color:var(--ink)}
+.ingredient-spend-track{height:9px;overflow:hidden;border-radius:99px;background:#e8efeb}
+.ingredient-spend-track span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#0b9b68,#57bc91)}
+.ingredient-analysis-table{overflow-x:auto;margin-top:12px}
+.ingredient-analysis-table table{width:100%;min-width:620px;border-collapse:collapse}
+.ingredient-analysis-table th,.ingredient-analysis-table td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);font-size:11px}
+.ingredient-analysis-table th{font-size:9px;letter-spacing:.5px;text-transform:uppercase;color:var(--muted);background:var(--surface-soft)}
+.ingredient-analysis-table td strong{font-size:11px}
+
+/* ============================================================
+   BROILER CAPEX — CONTROLLED ASSET REGISTER
+============================================================ */
+.capex-principles{padding:17px 19px;margin:15px 0 18px;border:1px solid #cfe6d9;border-left:4px solid #0b9b68;border-radius:12px;background:#f3faf6}
+.capex-principles strong{display:block;color:#0c6547;font-size:13px;margin-bottom:5px}
+.capex-principles p{margin:0;color:#456257;font-size:11px;line-height:1.65}
+.capex-kpi-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0 20px}
+.capex-kpi-grid .metric-card{min-width:0}
+.capex-kpi-grid .metric-value{overflow-wrap:anywhere}
+.capex-register-panel{margin-bottom:18px}
+.capex-generated-code{flex:0 0 auto;padding:7px 11px;border:1px solid var(--line);border-radius:8px;background:var(--surface-soft);font-size:10px;font-weight:800;color:var(--green);letter-spacing:.3px}
+.capex-form-section{padding:17px 0;border-top:1px solid var(--line)}
+.capex-form-section:first-of-type{border-top:0}
+.capex-form-section h3{margin:0 0 12px;color:var(--ink);font-size:13px}
+.capex-section-note{margin:0 0 14px;color:var(--muted);font-size:10px;line-height:1.6}
+.capex-form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.capex-form-grid>label,.capex-notes-label{display:grid;gap:6px;min-width:0;color:var(--ink);font-size:10px;font-weight:700}
+.capex-form-grid input,.capex-form-grid select,.capex-notes-label textarea,
+.capex-list-controls input,.capex-list-controls select{width:100%;min-width:0;max-width:100%;padding:10px 11px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:12px}
+.capex-form-grid input:focus,.capex-form-grid select:focus,.capex-notes-label textarea:focus{outline:2px solid rgba(11,155,104,.18);border-color:var(--green)}
+.capex-form-grid small{font-size:9px;font-weight:400;color:var(--muted);line-height:1.5}
+.capex-cost-preview{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px;padding:15px 17px;border:1px solid #cde5d8;border-radius:10px;background:#f4faf6}
+.capex-cost-preview span{font-size:11px;font-weight:800;color:#255943}
+.capex-cost-preview strong{font-size:21px;color:#0b7752}
+.capex-cost-preview small{flex-basis:100%;color:#587265;font-size:10px;line-height:1.5}
+.capex-notes-label textarea{resize:vertical;min-height:76px}
+.capex-form-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;padding-top:8px}
+.capex-register-heading{align-items:flex-start;flex-wrap:wrap;gap:14px}
+.capex-list-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:100%}
+.capex-list-controls input{width:min(260px,100%)}
+.capex-list-controls select{width:auto;min-width:135px}
+.capex-archived-toggle{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:10px;white-space:nowrap}
+.capex-archived-toggle input{width:auto;accent-color:var(--green)}
+.capex-table{width:100%;min-width:1280px;border-collapse:collapse}
+.capex-table th,.capex-table td{padding:11px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:10px}
+.capex-table th{background:var(--surface-soft);color:var(--muted);font-size:9px;letter-spacing:.4px;text-transform:uppercase}
+.capex-table td strong,.capex-table td small,.capex-asset-name{display:block}
+.capex-table td small{margin-top:4px;color:var(--muted);font-size:9px;line-height:1.45}
+.capex-asset-name{margin-top:3px;font-size:11px;font-weight:700;color:var(--ink)}
+.capex-status{display:inline-block;padding:5px 7px;border-radius:99px;background:#edf2ef;color:#4d6257;font-size:9px;font-weight:800;white-space:nowrap}
+.capex-status-in_service{background:#e3f5eb;color:#08734c}
+.capex-status-under_construction,.capex-status-planned{background:#fff5dd;color:#946200}
+.capex-status-under_repair,.capex-status-idle{background:#fff0e2;color:#98521b}
+.capex-status-disposed,.capex-status-retired,.capex-status-archived{background:#f0f1f2;color:#69747e}
+.capex-actions{white-space:nowrap}
+.capex-controls-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.capex-controls-grid>div{padding:13px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft)}
+.capex-controls-grid strong{font-size:11px;color:var(--ink)}
+.capex-controls-grid p{margin:5px 0 0;color:var(--muted);font-size:10px;line-height:1.6}
+.capex-disclaimer{margin:14px 0 28px;padding:13px 15px;border-left:3px solid #d0a24a;border-radius:0 9px 9px 0;background:#fffaf0;color:#765c28;font-size:10px;line-height:1.7}
+@media(max-width:1000px){
+  .capex-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .capex-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:680px){
+  .analytics-panel-heading{align-items:stretch}
+  .analytics-controls{width:100%}
+  .analytics-controls label{flex:1;min-width:120px}
+  .analytics-controls select{width:100%;max-width:none}
+  .analytics-kpis{grid-template-columns:1fr;gap:7px}
+  .analytics-kpis>div{padding:10px 12px}
+  .broiler-chart-legend{gap:9px}
+  .capex-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .capex-kpi-grid .metric-card{padding:13px}
+  .capex-form-grid{grid-template-columns:1fr}
+  .capex-controls-grid{grid-template-columns:1fr}
+  .capex-list-controls{width:100%}
+  .capex-list-controls input,.capex-list-controls select{width:100%;max-width:none}
+  .capex-register-heading{align-items:stretch}
+}
+
+.capex-invoice-equivalent{display:grid;align-content:center;gap:5px;padding:10px 12px;border:1px dashed var(--line);border-radius:8px;background:var(--surface-soft)}
+.capex-invoice-equivalent span{font-size:10px;font-weight:700;color:var(--muted)}
+.capex-invoice-equivalent strong{font-size:15px;color:var(--green)}
+.capex-invoice-equivalent small{font-size:9px;line-height:1.45;color:var(--muted)}
+
+.capex-over-budget{color:#b42318;font-weight:800}
+.capex-under-budget{color:#08734c;font-weight:800}
+.capex-on-budget{color:var(--muted);font-weight:700}
+.capex-under-budget-value{color:#08734c !important}

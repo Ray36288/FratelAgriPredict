@@ -14,7 +14,7 @@
     "feed_formula_versions", "feed_formula_items", "feed_production",
     "finished_feed_movements", "feed_allocations", "feed_consumption",
     "farm_transactions", "farm_price_history", "forecast_runs",
-    "forecast_scenarios", "broiler_workbook_models", "inventory_items", "inventory_movements",
+    "forecast_scenarios", "broiler_workbook_models", "broiler_capex_assets", "inventory_items", "inventory_movements",
     "layer_enterprise_data"
   ]);
 
@@ -999,6 +999,138 @@
     return { inventory, expenses };
   }
 
+
+  function mapBroilerCapexAsset(row) {
+    return {
+      id: row.id, assetCode: row.asset_code, enterpriseId: row.enterprise_id,
+      assetName: row.asset_name, assetCategory: row.asset_category, assetClass: row.asset_class,
+      acquisitionMethod: row.acquisition_method, acquiredOn: row.acquired_on,
+      availableForUseOn: row.available_for_use_on, status: row.status,
+      location: row.location || "", houseReference: row.house_reference || "",
+      manufacturer: row.manufacturer || "", model: row.model || "",
+      serialNumber: row.serial_number || "", supplierName: row.supplier_name || "",
+      invoiceReference: row.invoice_reference || "", invoiceCurrency: row.invoice_currency || "UGX",
+      invoiceAmount: row.invoice_amount == null ? null : Number(row.invoice_amount),
+      invoiceAmountUgx: row.invoice_amount_ugx == null ? null : Number(row.invoice_amount_ugx),
+      exchangeRateToUgx: Number(row.exchange_rate_to_ugx || 1), custodian: row.custodian || "",
+      fundingSource: row.funding_source, fundingNotes: row.funding_notes || "",
+      budgetedCost: Number(row.budgeted_cost || 0),
+      purchasePrice: Number(row.purchase_price || 0), deliveryCost: Number(row.delivery_cost || 0),
+      sitePreparationCost: Number(row.site_preparation_cost || 0),
+      installationCost: Number(row.installation_cost || 0),
+      nonrecoverableTaxCost: Number(row.nonrecoverable_tax_cost || 0),
+      professionalFees: Number(row.professional_fees || 0),
+      otherDirectCost: Number(row.other_direct_cost || 0),
+      discountAmount: Number(row.discount_amount || 0),
+      recoverableTaxAmount: Number(row.recoverable_tax_amount || 0),
+      capitalizedCost: Number(row.capitalized_cost || 0),
+      depreciationMethod: row.depreciation_method || "straight_line",
+      usefulLifeMonths: row.useful_life_months == null ? null : Number(row.useful_life_months),
+      residualValue: Number(row.residual_value || 0),
+      reducingBalanceRate: row.reducing_balance_rate == null ? null : Number(row.reducing_balance_rate),
+      openingAccumulatedDepreciation: Number(row.opening_accumulated_depreciation || 0),
+      openingBalanceAsAt: row.opening_balance_as_at || "",
+      assetCondition: row.asset_condition || "good",
+      warrantyExpiresOn: row.warranty_expires_on || "",
+      lastInspectedOn: row.last_inspected_on || "",
+      nextMaintenanceDue: row.next_maintenance_due || "",
+      disposalDate: row.disposal_date || "",
+      disposalProceeds: Number(row.disposal_proceeds || 0),
+      disposalCosts: Number(row.disposal_costs || 0),
+      disposalNotes: row.disposal_notes || "", notes: row.notes || "",
+      isArchived: Boolean(row.is_archived), archivedAt: row.archived_at || "",
+      archivedReason: row.archived_reason || "", createdBy: row.created_by || "",
+      updatedBy: row.updated_by || "", createdAt: row.created_at, updatedAt: row.updated_at
+    };
+  }
+
+  async function loadBroilerCapexAssets(createIfMissing = true) {
+    await ready();
+    const enterprise = createIfMissing
+      ? await ensureEnterprise("broiler", "Broiler Farming")
+      : await findEnterprise("broiler");
+    if (!enterprise) return [];
+    const rows = await select("broiler_capex_assets", "*", query =>
+      query.eq("enterprise_id", enterprise.id).order("created_at", { ascending: false })
+    );
+    return rows.map(mapBroilerCapexAsset);
+  }
+
+  async function saveBroilerCapexAsset(asset) {
+    if (!asset || typeof asset !== "object") throw new Error("A CAPEX asset record is required.");
+    const { user } = await ready();
+    const enterprise = await ensureEnterprise("broiler", "Broiler Farming");
+    const id = UUID_RE.test(String(asset.id || "")) ? asset.id : crypto.randomUUID();
+    const row = {
+      id, enterprise_id: enterprise.id,
+      asset_name: String(asset.assetName || "").trim(),
+      asset_category: String(asset.assetCategory || "other"),
+      asset_class: String(asset.assetClass || "other"),
+      acquisition_method: String(asset.acquisitionMethod || "purchased"),
+      acquired_on: asset.acquiredOn || null,
+      available_for_use_on: asset.availableForUseOn || null,
+      status: String(asset.status || "planned"),
+      location: asset.location || null, house_reference: asset.houseReference || null,
+      manufacturer: asset.manufacturer || null, model: asset.model || null,
+      serial_number: asset.serialNumber || null, supplier_name: asset.supplierName || null,
+      invoice_reference: asset.invoiceReference || null,
+      invoice_currency: String(asset.invoiceCurrency || "UGX").toUpperCase(),
+      invoice_amount: asset.invoiceAmount == null || asset.invoiceAmount === "" ? null : Number(asset.invoiceAmount),
+      exchange_rate_to_ugx: Number(asset.exchangeRateToUgx || 1),
+      custodian: asset.custodian || null,
+      funding_source: String(asset.fundingSource || "owner_capital"),
+      funding_notes: asset.fundingNotes || null,
+      budgeted_cost: Number(asset.budgetedCost || 0),
+      purchase_price: Number(asset.purchasePrice || 0),
+      delivery_cost: Number(asset.deliveryCost || 0),
+      site_preparation_cost: Number(asset.sitePreparationCost || 0),
+      installation_cost: Number(asset.installationCost || 0),
+      nonrecoverable_tax_cost: Number(asset.nonrecoverableTaxCost || 0),
+      professional_fees: Number(asset.professionalFees || 0),
+      other_direct_cost: Number(asset.otherDirectCost || 0),
+      discount_amount: Number(asset.discountAmount || 0),
+      recoverable_tax_amount: Number(asset.recoverableTaxAmount || 0),
+      depreciation_method: String(asset.depreciationMethod || "straight_line"),
+      useful_life_months: asset.usefulLifeMonths == null || asset.usefulLifeMonths === "" ? null : Number(asset.usefulLifeMonths),
+      residual_value: Number(asset.residualValue || 0),
+      reducing_balance_rate: asset.reducingBalanceRate == null || asset.reducingBalanceRate === "" ? null : Number(asset.reducingBalanceRate),
+      opening_accumulated_depreciation: Number(asset.openingAccumulatedDepreciation || 0),
+      opening_balance_as_at: asset.openingBalanceAsAt || null,
+      asset_condition: String(asset.assetCondition || "good"),
+      warranty_expires_on: asset.warrantyExpiresOn || null,
+      last_inspected_on: asset.lastInspectedOn || null,
+      next_maintenance_due: asset.nextMaintenanceDue || null,
+      disposal_date: asset.disposalDate || null,
+      disposal_proceeds: Number(asset.disposalProceeds || 0),
+      disposal_costs: Number(asset.disposalCosts || 0),
+      disposal_notes: asset.disposalNotes || null,
+      notes: asset.notes || null,
+      is_archived: Boolean(asset.isArchived),
+      archived_at: asset.isArchived ? (asset.archivedAt || new Date().toISOString()) : null,
+      archived_reason: asset.isArchived ? (asset.archivedReason || null) : null,
+      created_by: asset.createdBy || user.id, updated_by: user.id,
+      updated_at: new Date().toISOString()
+    };
+    if (!asset.id) row.created_by = user.id;
+    const saved = await upsert("broiler_capex_assets", [row], "id");
+    if (!saved?.[0]) throw new Error("Supabase did not confirm that the CAPEX asset was saved.");
+    return mapBroilerCapexAsset(saved[0]);
+  }
+
+  async function archiveBroilerCapexAsset(assetId, reason = "") {
+    if (!UUID_RE.test(String(assetId || ""))) throw new Error("Select a valid CAPEX asset.");
+    const { user } = await ready();
+    const enterprise = await findEnterprise("broiler");
+    if (!enterprise) throw new Error("The Broiler enterprise could not be found.");
+    const saved = await update("broiler_capex_assets", {
+      is_archived: true, archived_at: new Date().toISOString(),
+      archived_reason: String(reason || "").trim() || "Archived by user",
+      updated_by: user.id, updated_at: new Date().toISOString()
+    }, query => query.eq("id", assetId).eq("enterprise_id", enterprise.id));
+    if (!saved?.[0]) throw new Error("The asset was not found or could not be archived.");
+    return mapBroilerCapexAsset(saved[0]);
+  }
+
   window.FratelCloud = Object.freeze({
     ready, getUser, ensureFarm, findFarm, ensureEnterprise, findEnterprise,
     select, insert, upsert, update, remove,
@@ -1006,7 +1138,8 @@
     saveFeedState, loadFeedState,
     savePortfolioInventory, savePortfolioExpenses, loadPortfolioData,
     saveForecastRun, loadForecastRuns,
-    loadBroilerWorkbookModel, saveBroilerWorkbookModel
+    loadBroilerWorkbookModel, saveBroilerWorkbookModel,
+    loadBroilerCapexAssets, saveBroilerCapexAsset, archiveBroilerCapexAsset
   });
 
   client().auth.onAuthStateChange((_event, session) => {

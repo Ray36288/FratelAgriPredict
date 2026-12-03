@@ -8,7 +8,7 @@
 
   <title>Fratel-AgriPredict | Broiler Management</title>
 
-  <link rel="stylesheet" href="broiler-dashboard.css?v=20261130-1">
+  <link rel="stylesheet" href="broiler-dashboard.css?v=20261203-2">
   <link rel="stylesheet" href="broiler-fresh-green.css?v=20261129-2">
   <link rel="stylesheet" href="broiler-workbook-intelligence.css?v=20261129-9">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
@@ -16,7 +16,9 @@
   <script src="cloud-data.js" defer></script>
   <script src="broiler-feed.js?v=20261203-4" defer></script>
   <script src="broiler-feed-ui.js?v=20261203-4" defer></script>
-  <script src="broiler-dashboard.js?v=20261203-2" defer></script>
+  <script src="broiler-dashboard.js?v=20261203-3" defer></script>
+  <script src="broiler-overview-analytics.js?v=20261203-1" defer></script>
+  <script src="broiler-capex.js?v=20261203-1" defer></script>
   <script src="agri-forecast-intelligence.js" defer></script>
   <script src="broiler-workbook-engine.js?v=20261130-4" defer></script>
   <script src="broiler-workbook-intelligence.js?v=20261203-1" defer></script>
@@ -405,6 +407,15 @@
           <button
             type="button"
             class="sidebar-link"
+            data-view="capex"
+          >
+            <span class="nav-icon">▰</span>
+            <span>CAPEX &amp; Assets</span>
+          </button>
+
+          <button
+            type="button"
+            class="sidebar-link"
             data-view="reports"
           >
             <span class="nav-icon">▤</span>
@@ -471,6 +482,7 @@
                 <button type="button" data-view="prices">Price Management</button>
                 <span class="quick-nav-heading">BUSINESS</span>
                 <button type="button" data-view="financials">Financials</button>
+                <button type="button" data-view="capex">CAPEX &amp; Assets</button>
                 <button type="button" data-view="reports">Reports</button>
                 <button type="button" data-view="batch-settings">Batch Settings</button>
               </div>
@@ -596,6 +608,13 @@
                 <span class="menu-card-icon">＄</span>
                 <strong>Financials</strong>
                 <small>Costs, revenue and returns</small>
+                <span class="menu-card-arrow">→</span>
+              </button>
+
+              <button type="button" class="app-menu-card" data-view="capex">
+                <span class="menu-card-icon">▰</span>
+                <strong>CAPEX &amp; Assets</strong>
+                <small>Register, value and monitor farm assets</small>
                 <span class="menu-card-arrow">→</span>
               </button>
 
@@ -848,6 +867,86 @@
               </div>
             </article>
 
+          </div>
+
+
+          <div class="broiler-analytics-section">
+            <div class="section-heading analytics-section-heading">
+              <div>
+                <span class="eyebrow">ENTERPRISE FINANCIAL INTELLIGENCE</span>
+                <h2>Broiler financial performance</h2>
+                <p>Recorded sales and operating costs across your broiler batches.</p>
+              </div>
+            </div>
+
+            <article class="content-panel broiler-analytics-panel">
+              <div class="panel-heading analytics-panel-heading">
+                <div>
+                  <h2>Revenue vs operating expenditure</h2>
+                  <p>Time-series view of recorded broiler income, operating costs and operating surplus.</p>
+                </div>
+                <div class="analytics-controls">
+                  <label>Period
+                    <select id="broilerFinanceRange">
+                      <option value="30">Last 30 days</option>
+                      <option value="90" selected>Last 90 days</option>
+                      <option value="365">Last 12 months</option>
+                      <option value="all">All available history</option>
+                    </select>
+                  </label>
+                  <label>Group by
+                    <select id="broilerFinanceGrouping">
+                      <option value="day">Day</option>
+                      <option value="week" selected>Week</option>
+                      <option value="month">Month</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+              <div class="analytics-kpis">
+                <div><small>Recorded revenue</small><strong id="broilerTrendRevenue">UGX 0</strong></div>
+                <div><small>Operating expenditure</small><strong id="broilerTrendExpenses">UGX 0</strong></div>
+                <div><small>Operating surplus / deficit</small><strong id="broilerTrendSurplus">UGX 0</strong></div>
+              </div>
+              <div id="broilerFinancialTrendChart" class="broiler-svg-chart" role="img" aria-label="Broiler revenue, operating expenses and operating surplus over time">
+                <p class="empty-state">Financial trend will appear from recorded sales and operating costs.</p>
+              </div>
+              <p class="analytics-method-note">Method: sales are recognised on the recorded sale date. Operating costs include chick placement cost, feed consumed, recorded health costs and other recorded operating expenses. Ingredient purchases are treated as feed inventory and are not added again when feed is consumed. CAPEX is excluded from operating expenditure. Results depend on the completeness and accuracy of entered records.</p>
+            </article>
+
+            <article class="content-panel broiler-analytics-panel">
+              <div class="panel-heading analytics-panel-heading">
+                <div>
+                  <h2>Feed ingredient expenditure</h2>
+                  <p>Identify the ingredients absorbing the greatest purchasing budget, using landed purchase cost.</p>
+                </div>
+                <div class="analytics-controls">
+                  <label>Purchase period
+                    <select id="broilerIngredientRange">
+                      <option value="30">Last 30 days</option>
+                      <option value="90" selected>Last 90 days</option>
+                      <option value="365">Last 12 months</option>
+                      <option value="all">All available history</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+              <div class="analytics-kpis">
+                <div><small>Ingredient purchase spend</small><strong id="broilerIngredientSpend">UGX 0</strong></div>
+                <div><small>Top cost driver</small><strong id="broilerIngredientTop">—</strong></div>
+                <div><small>Quantity purchased</small><strong id="broilerIngredientQuantity">0 kg</strong></div>
+              </div>
+              <div id="broilerIngredientSpendChart" class="ingredient-spend-chart">
+                <p class="empty-state">Ingredient spending will appear after feed purchases are recorded.</p>
+              </div>
+              <div class="table-container ingredient-analysis-table">
+                <table>
+                  <thead><tr><th>Ingredient</th><th>Total spend</th><th>Share of spend</th><th>Quantity</th><th>Weighted landed cost/kg</th></tr></thead>
+                  <tbody id="broilerIngredientSpendRows"><tr><td colspan="5" class="empty-message">No ingredient purchases in the selected period.</td></tr></tbody>
+                </table>
+              </div>
+              <p class="analytics-method-note">Method: purchase spend uses recorded total landed purchase cost, including recorded delivery and other landed costs. The weighted landed unit cost is total landed spend divided by quantity purchased. This chart analyses procurement cost; it is not added to the operating-cost graph as a second feed expense.</p>
+            </article>
           </div>
 
         </section>
@@ -1319,6 +1418,169 @@
             </div>
           </article>
 
+        </section>
+
+
+
+        <!-- =================================================
+             CAPITAL EXPENDITURE & ASSET REGISTER
+        ================================================== -->
+        <section class="app-page" id="capexPage" data-page="capex">
+          <div class="page-heading">
+            <div>
+              <span class="eyebrow">CAPITAL ASSET MANAGEMENT</span>
+              <h1>CAPEX &amp; Asset Register</h1>
+              <p>Control acquisition, commissioning, custody, condition and depreciation of long-term Broiler enterprise assets.</p>
+            </div>
+            <button type="button" class="btn btn-primary" id="capexNewAssetBtn">+ Register asset</button>
+          </div>
+
+          <div class="capex-principles">
+            <strong>Capital asset policy</strong>
+            <p>Register tangible resources held for production or administration beyond one operating period when future economic benefits are expected and the cost can be measured reliably. Apply the farm’s approved materiality and capitalization threshold consistently; low-value items may be expensed under that policy. Birds and other biological assets, feed inventory, consumables, routine repairs and recurring operating costs do not belong in this register. Recoverable tax is recorded separately and excluded from capitalized cost.</p>
+          </div>
+
+          <div class="capex-kpi-grid">
+            <article class="metric-card"><span class="metric-label">Gross capitalized cost</span><strong class="metric-value" id="capexGrossCost">UGX 0</strong><small>Acquired assets not disposed or archived</small></article>
+            <article class="metric-card"><span class="metric-label">Estimated net book value</span><strong class="metric-value" id="capexNetBookValue">UGX 0</strong><small>After recorded depreciation and opening balances</small></article>
+            <article class="metric-card"><span class="metric-label">Assets in service</span><strong class="metric-value" id="capexInServiceCount">0</strong><small>Commissioned assets currently in use</small></article>
+            <article class="metric-card"><span class="metric-label">Indicative annual depreciation</span><strong class="metric-value" id="capexAnnualDepreciation">UGX 0</strong><small>Based on saved lives, residual values and methods</small></article>
+            <article class="metric-card"><span class="metric-label">Approved CAPEX budget</span><strong class="metric-value" id="capexBudgetTotal">UGX 0</strong><small>Current, non-archived asset plans and acquisitions</small></article>
+            <article class="metric-card"><span class="metric-label">Actual vs budget variance</span><strong class="metric-value" id="capexBudgetVarianceTotal">UGX 0</strong><small>Positive = over budget; excludes unacquired plans</small></article>
+          </div>
+
+          <article class="content-panel capex-register-panel">
+            <div class="panel-heading">
+              <div>
+                <h2 id="capexFormHeading">Register a capital asset</h2>
+                <p>Enter source evidence and cost components in UGX. Fields marked * are required.</p>
+              </div>
+              <span class="capex-generated-code" id="capexEditingCode">New asset</span>
+            </div>
+            <form id="capexAssetForm" novalidate>
+              <input type="hidden" name="id">
+              <div class="capex-form-section">
+                <h3>01 · Asset identity and accountability</h3>
+                <div class="capex-form-grid">
+                  <label>Asset name *<input name="assetName" required maxlength="160" placeholder="e.g. 15 kVA standby generator"></label>
+                  <label>Asset category *<select name="assetCategory" required>
+                    <option value="poultry_house">Poultry house / structure</option><option value="brooding_equipment">Brooding equipment</option><option value="ventilation_cooling">Ventilation and cooling</option><option value="feed_milling">Feed milling / mixing</option><option value="feed_storage">Feed storage</option><option value="water_system">Water supply / treatment</option><option value="power_system">Power generation / electrical</option><option value="transport">Transport</option><option value="slaughter_cold_chain">Slaughter / cold chain</option><option value="biosecurity">Biosecurity / disinfection</option><option value="waste_management">Manure / waste management</option><option value="farm_infrastructure">Farm infrastructure</option><option value="monitoring_equipment">Monitoring / weighing equipment</option><option value="information_systems">ICT / information systems</option><option value="tools_fittings">Tools and fittings</option><option value="land">Land</option><option value="other">Other</option>
+                  </select></label>
+                  <label>Asset class *<select name="assetClass" required><option value="machinery_equipment">Machinery / equipment</option><option value="building">Building / structure</option><option value="land">Land</option><option value="vehicle">Motor vehicle</option><option value="water_infrastructure">Water infrastructure</option><option value="energy_system">Energy system</option><option value="biosecurity">Biosecurity equipment</option><option value="cold_chain">Cold-chain equipment</option><option value="information_systems">Information systems</option><option value="tools_fittings">Tools / fittings</option><option value="other">Other</option></select></label>
+                  <label>Acquisition route *<select name="acquisitionMethod" required><option value="purchased">Purchased</option><option value="self_constructed">Self-constructed</option><option value="donated">Donated / grant-funded</option><option value="opening_balance">Existing asset (opening register)</option></select></label>
+                  <label>Acquisition / construction date<input type="date" name="acquiredOn"></label>
+                  <label>Asset status *<select name="status" required><option value="planned">Planned / approved, not acquired</option><option value="under_construction">Under construction / installation</option><option value="in_service">In service</option><option value="under_repair">Under repair</option><option value="idle">Temporarily idle</option><option value="disposed">Disposed / sold</option><option value="retired">Retired from use</option></select></label>
+                  <label>Available-for-use / commissioning date<input type="date" name="availableForUseOn"><small>Depreciation begins when the asset is ready for intended use, not merely when invoiced.</small></label>
+                  <label>Physical location<input name="location" maxlength="160" placeholder="e.g. Main farm, north block"></label>
+                  <label>House / production unit<input name="houseReference" maxlength="100" placeholder="e.g. Broiler House 2"></label>
+                  <label>Manufacturer<input name="manufacturer" maxlength="120"></label>
+                  <label>Model / specification<input name="model" maxlength="120"></label>
+                  <label>Serial / asset tag reference<input name="serialNumber" maxlength="120"></label>
+                  <label>Responsible custodian<input name="custodian" maxlength="120"></label>
+                </div>
+              </div>
+
+              <div class="capex-form-section">
+                <h3>02 · Acquisition evidence and capitalized cost</h3>
+                <p class="capex-section-note">Capitalized cost includes costs directly attributable to bringing the asset to the location and condition required for intended operation. Enter all cost components in UGX.</p>
+                <div class="capex-form-grid">
+                  <label>Supplier / contractor<input name="supplierName" maxlength="160"></label>
+                  <label>Invoice / contract / receipt reference<input name="invoiceReference" maxlength="120"></label>
+                  <label>Source invoice currency<input name="invoiceCurrency" maxlength="3" value="UGX"></label>
+                  <label>Source invoice amount (source currency)<input type="number" name="invoiceAmount" min="0" step="any"></label>
+                  <label>Historical exchange rate to UGX<input type="number" name="exchangeRateToUgx" min="0.00000001" step="any" value="1"><small>Evidence only: enter the actual historical rate used. Enter all cost components below in UGX.</small></label>
+                  <div class="capex-invoice-equivalent"><span>Source invoice equivalent (UGX)</span><strong id="capexInvoiceAmountUGX">Not entered</strong><small>Calculated from source invoice amount × historical exchange rate. It is not automatically treated as the capitalized purchase price.</small></div>
+                  <label>Approved / planned budget (UGX)<input type="number" name="budgetedCost" min="0" step="1000" value="0"></label>
+                  <label>Acquisition base / fair value / construction cost (UGX)<input type="number" name="purchasePrice" min="0" step="any" value="0"></label>
+                  <label>Delivery and freight (UGX)<input type="number" name="deliveryCost" min="0" step="any" value="0"></label>
+                  <label>Site preparation (UGX)<input type="number" name="sitePreparationCost" min="0" step="any" value="0"></label>
+                  <label>Installation and commissioning (UGX)<input type="number" name="installationCost" min="0" step="any" value="0"></label>
+                  <label>Non-recoverable duties / taxes (UGX)<input type="number" name="nonrecoverableTaxCost" min="0" step="any" value="0"></label>
+                  <label>Direct professional fees (UGX)<input type="number" name="professionalFees" min="0" step="any" value="0"></label>
+                  <label>Other directly attributable costs (UGX)<input type="number" name="otherDirectCost" min="0" step="any" value="0"></label>
+                  <label>Trade discounts / rebates (UGX)<input type="number" name="discountAmount" min="0" step="any" value="0"></label>
+                  <label>Recoverable VAT / tax (excluded) (UGX)<input type="number" name="recoverableTaxAmount" min="0" step="any" value="0"></label>
+                </div>
+                <div class="capex-cost-preview"><span>Calculated capitalized cost</span><strong id="capexCapitalizedPreview">UGX 0</strong><small id="capexCostFormula">Acquisition base + directly attributable costs − discounts. Recoverable tax excluded.</small></div>
+              </div>
+
+              <div class="capex-form-section">
+                <h3>03 · Funding, condition and service history</h3>
+                <div class="capex-form-grid">
+                  <label>Funding source<select name="fundingSource"><option value="owner_capital">Owner capital</option><option value="loan">Loan / credit facility</option><option value="grant">Grant</option><option value="mixed">Mixed funding</option><option value="other">Other</option></select></label>
+                  <label>Funding / grant / loan reference<input name="fundingNotes" maxlength="240"></label>
+                  <label>Current condition<select name="assetCondition"><option value="new">New</option><option value="good" selected>Good</option><option value="fair">Fair</option><option value="poor">Poor</option><option value="critical">Critical / unsafe</option></select></label>
+                  <label>Warranty expiry<input type="date" name="warrantyExpiresOn"></label>
+                  <label>Last inspection date<input type="date" name="lastInspectedOn"></label>
+                  <label>Next maintenance due<input type="date" name="nextMaintenanceDue"></label>
+                </div>
+              </div>
+
+              <div class="capex-form-section">
+                <h3>04 · Depreciation policy and opening balances</h3>
+                <p class="capex-section-note">Select a method that reflects how the asset’s service potential is consumed. Land is not depreciated. For an existing farm asset, enter accumulated depreciation brought forward and its effective date to avoid restarting depreciation at system enrolment.</p>
+                <div class="capex-form-grid">
+                  <label>Depreciation method<select name="depreciationMethod"><option value="straight_line">Straight-line</option><option value="reducing_balance">Reducing balance</option><option value="not_depreciated">Not depreciated</option></select></label>
+                  <label>Useful life (months)<input type="number" name="usefulLifeMonths" min="1" step="1" placeholder="e.g. 120"></label>
+                  <label>Residual value (UGX)<input type="number" name="residualValue" min="0" step="any" value="0"></label>
+                  <label>Reducing-balance annual rate (%)<input type="number" name="reducingBalanceRate" min="0.01" max="99.99" step="0.01" placeholder="Required only for reducing balance"></label>
+                  <label>Opening accumulated depreciation (UGX)<input type="number" name="openingAccumulatedDepreciation" min="0" step="any" value="0"></label>
+                  <label>Opening balance date<input type="date" name="openingBalanceAsAt"></label>
+                </div>
+              </div>
+
+              <div class="capex-form-section">
+                <h3>05 · Disposal information (complete only when disposed)</h3>
+                <div class="capex-form-grid">
+                  <label>Disposal date<input type="date" name="disposalDate"></label>
+                  <label>Disposal proceeds (UGX)<input type="number" name="disposalProceeds" min="0" step="any" value="0"></label>
+                  <label>Disposal costs (UGX)<input type="number" name="disposalCosts" min="0" step="any" value="0"></label>
+                  <label>Disposal / approval notes<input name="disposalNotes" maxlength="300"></label>
+                </div>
+              </div>
+
+              <div class="capex-form-section">
+                <label class="capex-notes-label">Asset notes and supporting document references<textarea name="notes" rows="3" maxlength="1500" placeholder="Record procurement approval, valuation source, construction certificate, inspection reference or other supporting evidence."></textarea></label>
+              </div>
+
+              <p id="capexFormError" class="form-error" role="alert"></p>
+              <div class="capex-form-actions">
+                <button type="button" class="btn btn-outline" id="capexCancelEditBtn">Clear form</button>
+                <button type="submit" class="btn btn-primary" id="capexSaveAssetBtn">Save asset register entry</button>
+              </div>
+            </form>
+          </article>
+
+          <article class="content-panel">
+            <div class="panel-heading capex-register-heading">
+              <div><h2>Fixed asset register</h2><p>Searchable register of capital assets and estimated carrying amounts. Variance = recorded capitalized cost less approved budget; construction assets show spend to date.</p></div>
+              <div class="capex-list-controls">
+                <button type="button" class="btn btn-outline" id="capexExportCsvBtn">Export CSV</button>
+                <input id="capexAssetSearch" type="search" placeholder="Search asset, tag, location or serial" aria-label="Search assets">
+                <select id="capexStatusFilter" aria-label="Filter assets by status"><option value="">All statuses</option><option value="planned">Planned</option><option value="under_construction">Under construction</option><option value="in_service">In service</option><option value="under_repair">Under repair</option><option value="idle">Idle</option><option value="disposed">Disposed</option><option value="retired">Retired</option></select>
+                <label class="capex-archived-toggle"><input id="capexShowArchived" type="checkbox"> Show archived</label>
+              </div>
+            </div>
+            <div class="table-container">
+              <table class="capex-table">
+                <thead><tr><th>Asset tag / description</th><th>Class / location</th><th>Status</th><th>Acquired / commissioned</th><th>Approved budget</th><th>Capitalized cost</th><th>Variance</th><th>Accumulated depreciation</th><th>Net book value</th><th>Actions</th></tr></thead>
+                <tbody id="capexAssetRows"><tr><td colspan="10" class="empty-message">Loading Broiler capital assets…</td></tr></tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="content-panel">
+            <div class="panel-heading"><div><h2>Asset-management controls</h2><p>Operational safeguards for long-life farm assets.</p></div></div>
+            <div class="capex-controls-grid">
+              <div><strong>Commissioning control</strong><p>Do not start depreciation until the asset is ready and available for its intended use.</p></div>
+              <div><strong>Maintenance discipline</strong><p>Routine servicing and repairs are operating costs; major replacements or upgrades are assessed separately against the asset-recognition policy.</p></div>
+              <div><strong>Component accounting</strong><p>Where significant parts have materially different useful lives, register and depreciate them separately, such as a poultry-house structure and a replaceable ventilation system.</p></div>
+              <div><strong>Condition and safety</strong><p>Inspect assets and record service condition, warranty and maintenance dates to protect productive capacity and biosecurity.</p></div>
+              <div><strong>Disposal accountability</strong><p>Record disposal date, proceeds and costs. The register estimates the asset’s carrying value at disposal for review.</p></div>
+            </div>
+          </article>
+
+          <p class="capex-disclaimer">Management register only. Depreciation and carrying values are estimates based on the assumptions entered. This version does not post general-ledger journals, calculate tax allowances, model impairment or revaluation, or administer lease right-of-use assets. It does not replace an approved accounting policy or financial statements. Review materiality thresholds, useful lives, residual values, componentisation, depreciation methods and disposal treatment with the responsible accountant under the applicable reporting framework.</p>
         </section>
 
 
