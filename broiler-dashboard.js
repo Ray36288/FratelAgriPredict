@@ -877,7 +877,7 @@
     return (Array.isArray(batch?.priceChanges) ? batch.priceChanges : [])
       .filter(price => {
         const category = String(price?.category || "").trim().toLowerCase();
-        const unit = String(price?.unit || "").trim().toLowerCase().replace(/^per\\s+/, "");
+        const unit = String(price?.unit || "").trim().toLowerCase().replace(/^per /, "");
         const effectiveDate = String(price?.date || "");
         return category === "selling" &&
           ["bird", "birds"].includes(unit) &&
