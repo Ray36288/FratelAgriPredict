@@ -491,7 +491,10 @@
   }
 
   bind();
-  window.FratelBroilerCapex = { refresh, render, depreciation, getAssets:() => assets.slice() };
+  window.FratelBroilerCapex = {
+    refresh, render, depreciation, capitalizedCost, validateAsset,
+    getAssets:() => assets.slice()
+  };
   document.addEventListener("agripredict:broiler-data-updated", () => { if (loaded) refresh(true); });
   refresh().catch(error => console.warn("Broiler CAPEX register failed to load:", error));
 })();
