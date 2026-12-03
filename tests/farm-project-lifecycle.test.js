@@ -35,3 +35,12 @@ test("home dashboard shows project-wide lifecycle and financial summary plus flo
   assert.match(source, /projectBatchHistory/);
   assert.match(html, /Start a new flock/);
 });
+
+
+test("farm project remains active until every batch is completed", () => {
+  assert.match(source, /summary\.projectClosed = summary\.batches > 0 && summary\.activeBatches === 0/);
+  assert.match(source, /Farm project completed/);
+  assert.match(source, /farm project stays open while at least one batch remains active/);
+  assert.match(source, /An administrator must reopen it before another batch can be created/);
+  assert.match(html, /id="projectStatus"/);
+});
