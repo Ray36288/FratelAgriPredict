@@ -124,6 +124,13 @@ begin
 end;
 $function$;
 
+-- Ensure every successful first enrolment creates the enterprise record used by
+-- the farmer's livestock, production, feed, and expense data-entry screens.
+drop trigger if exists project_enrollment_create_enterprise on public.project_enrollments;
+create trigger project_enrollment_create_enterprise
+after insert on public.project_enrollments
+for each row execute function agripredict_private.create_enterprise_for_enrollment();
+
 create or replace function public.farmer_enroll_project(
   p_project_id uuid,
   p_project_started_on date default current_date
