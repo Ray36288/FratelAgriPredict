@@ -81,6 +81,15 @@ test("planner summaries are calculated from live flock and workbook results", ()
   assert.ok(source.includes("result.totals.feedKg"));
   assert.ok(source.includes("of 7 weeks have a priced formula"));
 });
+test("Daily Feed Planner is a standalone workspace menu, not a Feed Management sub-tab", async () => {
+  const dashboard = await readFile(new URL("../broiler-dashboard.html", import.meta.url), "utf8");
+  assert.ok(dashboard.includes('data-view="feed-planner"'));
+  assert.ok(source.includes('p.id="feedPlannerPage"'));
+  assert.ok(source.includes('p.dataset.page="feed-planner"'));
+  assert.ok(source.includes('host.append(p)'));
+  assert.ok(!source.includes('data-feed-tab="workbook"'));
+});
+
 test("reference workbook and detailed reports are collapsed by default", () => {
   assert.ok(source.includes('<details class=\\\"bwi-details bwi-reference\\\">'));
   assert.ok(source.includes('<details class=\\\"bwi-details bwi-report-details\\\">'));
