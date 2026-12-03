@@ -625,6 +625,17 @@
       });
       await upsert("feed_consumption", rows, "id");
     }
+    // Feed state is saved as a full snapshot. Remove cloud rows the farmer has
+    // deleted locally so they cannot reappear after a reload.
+    const existingConsumptionRows = await select("feed_consumption", "id",
+      query => query.eq("enterprise_id", enterprise.id));
+    const activeConsumptionIds = new Set(consumption.map(item => String(item.id)));
+    const staleConsumptionIds = existingConsumptionRows
+      .filter(row => !activeConsumptionIds.has(String(row.id)))
+      .map(row => row.id);
+    if (staleConsumptionIds.length) {
+      await remove("feed_consumption", query => query.in("id", staleConsumptionIds));
+    }
 
     return { farmId: farm.id, enterpriseId: enterprise.id, syncedAt: now };
   }

@@ -144,8 +144,45 @@
 
   function getRecords(batch = getBatch()) {
     if (!batch) return [];
-
-    return [...(batch.records || [])].sort((a, b) =>
+    const saved = Array.isArray(batch.records) ? [...batch.records] : [];
+    const feedState = window.AgriPredictFeed?.state || {};
+    const allocations = Array.isArray(feedState.allocations) ? feedState.allocations : [];
+    const formulas = Array.isArray(feedState.formulas) ? feedState.formulas : [];
+    const canonicalById = new Map(
+      (Array.isArray(feedState.consumption) ? feedState.consumption : [])
+        .filter(record => record.type === "feed" && record.batchId === batch.id)
+        .map(record => [String(record.id), record])
+    );
+    const normalisedSaved = saved.map(record => {
+      const canonical = record.type === "feed" ? canonicalById.get(String(record.id)) : null;
+      if (record.type === "feed" && ["feed-management", "feed-consumption"].includes(record.source) && !canonical) return null;
+      if (!canonical) return record;
+      const allocation = allocations.find(item => item.id === canonical.allocationId);
+      const formula = formulas.find(item => item.id === allocation?.formulaId);
+      const unitPrice = number(allocation?.costPerKg);
+      return {
+        ...record, date: canonical.date, quantity: number(canonical.quantity),
+        feedType: formula?.name || record.feedType || "Feed Management allocation",
+        unitPrice, totalCost: number(canonical.quantity) * unitPrice,
+        source: "feed-consumption", notes: canonical.notes || record.notes || "Recorded feed consumption"
+      };
+    });
+    const activeSavedRecords = normalisedSaved.filter(Boolean);
+    const savedIds = new Set(activeSavedRecords.map(record => String(record.id)));
+    const missingFeedRecords = [...canonicalById.values()]
+      .filter(record => !savedIds.has(String(record.id)))
+      .map(record => {
+        const allocation = allocations.find(item => item.id === record.allocationId);
+        const formula = formulas.find(item => item.id === allocation?.formulaId);
+        const unitPrice = number(allocation?.costPerKg);
+        return {
+          id: record.id, type: "feed", date: record.date, quantity: number(record.quantity),
+          feedType: formula?.name || "Feed Management allocation",
+          unitPrice, totalCost: number(record.quantity) * unitPrice,
+          source: "feed-consumption", notes: record.notes || "Recorded feed consumption"
+        };
+      });
+    return [...activeSavedRecords, ...missingFeedRecords].sort((a, b) =>
       String(b.date || "").localeCompare(String(a.date || ""))
     );
   }
@@ -165,7 +202,7 @@
   function calculate(batch = getBatch()) {
     if (!batch) return {};
 
-    const records = batch.records || [];
+    const records = getRecords(batch);
 
     const mortality = records
       .filter(record => record.type === "mortality")
@@ -473,9 +510,8 @@
       title: "Record feed intake",
       fields: [
         ["date", "Date", "date", "required"],
-        ["feedType", "Feed type", "select", "required", ["Starter", "Grower", "Finisher", "Other"]],
-        ["quantity", "Quantity supplied (kg)", "number", "required"],
-        ["unitPrice", "Price per kg (UGX)", "number", ""],
+        ["allocationId", "Batch allocation", "select", "required", []],
+        ["quantity", "Quantity consumed (kg)", "number", "required"],
         ["notes", "Notes", "textarea", ""]
       ]
     },
@@ -557,11 +593,13 @@
     let control = "";
 
     if (type === "select") {
-      control = `
-        <select id="${fieldId}" name="${name}" ${requiredAttribute}>
-          <option value="">Select ${label.toLowerCase()}</option>
-          ${options.map(option => `<option value="${escapeHTML(option)}">${escapeHTML(option)}</option>`).join("")}
-        </select>`;
+      const optionHTML = (options || []).map(option => {
+        const value = typeof option === "object" ? option.value : option;
+        const text = typeof option === "object" ? option.label : option;
+        return '<option value="' + escapeHTML(value) + '">' + escapeHTML(text) + '</option>';
+      }).join("");
+      control = '<select id="' + fieldId + '" name="' + name + '" ' + requiredAttribute + '>' +
+        '<option value="">Select ' + escapeHTML(label.toLowerCase()) + '</option>' + optionHTML + '</select>';
     } else if (type === "textarea") {
       control = `<textarea id="${fieldId}" name="${name}" rows="3" ${requiredAttribute}></textarea>`;
     } else {
@@ -571,7 +609,7 @@
     return `<div class="form-field"><label for="${fieldId}">${escapeHTML(label)}</label>${control}</div>`;
   }
 
-  function openRecord(type, category = "") {
+  async function openRecord(type, category = "") {
     const definition = recordDefinitions[type];
 
     if (!definition) {
@@ -588,11 +626,35 @@
       selectedPriceCategory = category;
     }
 
-    $("#modalTitle").textContent = definition.title;
+    let fields = definition.fields;
+    if (type === "feed") {
+      const feedApp = window.AgriPredictFeed;
+      if (typeof feedApp?.hydrate === "function") await feedApp.hydrate();
+      const allocations = (feedApp?.state?.allocations || [])
+        .filter(allocation => allocation.batchId === getBatch()?.id &&
+          typeof feedApp.allocationRemaining === "function" &&
+          feedApp.allocationRemaining(allocation) > 0.000001)
+        .map(allocation => {
+          const formula = feedApp.state.formulas.find(item => item.id === allocation.formulaId);
+          const remaining = feedApp.allocationRemaining(allocation);
+          return {
+            value: allocation.id,
+            label: (formula?.name || "Allocated feed") + " · " +
+              remaining.toLocaleString("en-UG", {maximumFractionDigits: 2}) + " kg remaining"
+          };
+        });
+      if (!allocations.length) {
+        notify("This batch has no feed remaining in its allocations. Allocate feed in Feed Management before recording consumption.");
+        return;
+      }
+      fields = definition.fields.map(field =>
+        field[0] === "allocationId" ? [...field.slice(0, 4), allocations] : field
+      );
+    }
 
-    $("#recordFields").innerHTML = definition.fields
-      .map(fieldHTML)
-      .join("");
+    $("#modalTitle").textContent = definition.title;
+    delete $("#recordForm").dataset.feedConsumptionEdit;
+    $("#recordFields").innerHTML = fields.map(fieldHTML).join("");
 
     const categoryField = $("#recordFields [name='category']");
 
@@ -618,7 +680,7 @@
     const button = event.target.closest("[data-record]");
 
     if (button) {
-      openRecord(button.dataset.record);
+      openRecord(button.dataset.record).catch(error => notify(error.message || "Could not open the record form."));
     }
   });
 
@@ -647,6 +709,26 @@
     const values = Object.fromEntries(
       new FormData(event.currentTarget).entries()
     );
+
+    const editConsumptionId = event.currentTarget.dataset.feedConsumptionEdit;
+    if (editConsumptionId) {
+      try {
+        const updated = await window.AgriPredictFeed.updateConsumption(editConsumptionId, {
+          date: values.date || today(),
+          quantity: number(values.quantity),
+          notes: values.notes || ""
+        });
+        await window.AgriPredictFeedUI.syncConsumptionToBroiler(updated);
+        delete event.currentTarget.dataset.feedConsumptionEdit;
+        closeModal();
+        renderDashboard();
+        renderCurrentPage();
+        notify("Feed consumption updated across Feed Management and farm records.");
+      } catch (error) {
+        $("#recordError").textContent = "Could not update feed consumption: " + (error.message || "Please try again.");
+      }
+      return;
+    }
 
     const type = $("#modalTitle").textContent;
 
@@ -690,17 +772,28 @@
     }
 
     if (recordType === "feed") {
-      const applicablePrice = getPriceAtDate(
-        batch,
-        values.feedType,
-        values.date
-      );
-
-      record.unitPrice = number(values.unitPrice) ||
-        number(applicablePrice?.price);
-
-      record.totalCost =
-        number(record.quantity) * number(record.unitPrice);
+      try {
+        if (!values.allocationId) throw new Error("Select an existing Batch Allocation.");
+        if (!window.AgriPredictFeed?.recordConsumption || !window.AgriPredictFeedUI?.syncConsumptionToBroiler) {
+          throw new Error("Feed Management is not ready. Refresh the page and try again.");
+        }
+        const consumption = await window.AgriPredictFeed.recordConsumption({
+          batchId: batch.id,
+          allocationId: values.allocationId,
+          quantity: number(values.quantity),
+          date: values.date || today(),
+          notes: values.notes || ""
+        });
+        await window.AgriPredictFeedUI.syncConsumptionToBroiler(consumption);
+      } catch (error) {
+        $("#recordError").textContent = "Could not save feed consumption: " + (error.message || "Please try again.");
+        return;
+      }
+      closeModal();
+      renderDashboard();
+      renderCurrentPage();
+      notify("Feed consumption saved to the shared records and allocation balance.");
+      return;
     }
 
     if (recordType === "sale") {
@@ -1032,18 +1125,19 @@
     );
 
     const html = records.length
-      ? records.map(record => `
-          <div class="activity-item">
-            <div>
-              <strong>${escapeHTML(recordTitle(record))}</strong>
-              <small>${formatDate(record.date)}</small>
-            </div>
-            <div>
-              <strong>${escapeHTML(recordSummary(record))}</strong>
-              <small>${escapeHTML(record.notes || record.description || "")}</small>
-            </div>
-          </div>
-        `).join("")
+      ? records.map(record => {
+          const actions = record.type === "feed" &&
+            ["feed-management", "feed-consumption"].includes(record.source)
+            ? '<div class="activity-actions"><button type="button" class="text-button" data-feed-record-edit="' +
+              escapeHTML(record.id) + '">Edit</button> <button type="button" class="text-button danger-text" data-feed-record-delete="' +
+              escapeHTML(record.id) + '">Delete</button></div>'
+            : "";
+          return '<div class="activity-item"><div><strong>' +
+            escapeHTML(recordTitle(record)) + '</strong><small>' + formatDate(record.date) +
+            '</small></div><div><strong>' + escapeHTML(recordSummary(record)) +
+            '</strong><small>' + escapeHTML(record.notes || record.description || "") +
+            '</small>' + actions + '</div></div>';
+        }).join("")
       : '<div class="empty-state"><p>No records found.</p></div>';
 
     $("#activityList").innerHTML = html;
@@ -1051,6 +1145,46 @@
   }
 
   $("#activityFilter")?.addEventListener("change", renderActivity);
+
+  function openFeedConsumptionEdit(consumptionId) {
+    const record = window.AgriPredictFeed?.state?.consumption?.find(item => item.id === consumptionId && item.type === "feed");
+    if (!record) { notify("The shared feed consumption record could not be found. Refresh the page."); return; }
+    $("#modalTitle").textContent = "Edit feed intake";
+    $("#recordFields").innerHTML = [
+      ["date", "Date", "date", "required"],
+      ["quantity", "Quantity consumed (kg)", "number", "required"],
+      ["notes", "Notes", "textarea", ""]
+    ].map(fieldHTML).join("");
+    $("#recordFields [name='date']").value = record.date || today();
+    $("#recordFields [name='quantity']").value = record.quantity;
+    $("#recordFields [name='notes']").value = record.notes || "";
+    $("#recordForm").dataset.feedConsumptionEdit = record.id;
+    $("#recordError").textContent = "";
+    $("#recordModal").hidden = false;
+  }
+
+  document.addEventListener("click", async event => {
+    const edit = event.target.closest("[data-feed-record-edit]");
+    if (edit) {
+      openFeedConsumptionEdit(edit.dataset.feedRecordEdit);
+      return;
+    }
+    const remove = event.target.closest("[data-feed-record-delete]");
+    if (!remove) return;
+    const record = window.AgriPredictFeed?.state?.consumption?.find(item => item.id === remove.dataset.feedRecordDelete && item.type === "feed");
+    if (!record) { notify("The shared feed consumption record could not be found. Refresh the page."); return; }
+    if (!window.confirm("Delete this feed consumption record of " + formatNumber(record.quantity) +
+      " kg? It will be removed from Feed Management, the batch and the main farm dashboard.")) return;
+    try {
+      const deleted = await window.AgriPredictFeed.deleteConsumption(record.id);
+      await window.AgriPredictFeedUI.syncConsumptionToBroiler(deleted, true);
+      renderDashboard();
+      renderCurrentPage();
+      notify("Feed consumption deleted across all connected records.");
+    } catch (error) {
+      notify("Could not delete feed consumption: " + (error.message || "Please try again."));
+    }
+  });
 
   function recordTitle(record) {
     const names = {
@@ -1313,7 +1447,7 @@
   $$("[data-price-category]").forEach(button => {
     button.addEventListener("click", () => {
       selectedPriceCategory = button.dataset.priceCategory;
-      openRecord("feed_price", selectedPriceCategory);
+      openRecord("feed_price", selectedPriceCategory).catch(error => notify(error.message || "Could not open the price form."));
     });
   });
 

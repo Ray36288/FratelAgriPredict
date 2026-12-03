@@ -183,13 +183,26 @@
       transactions.push({...tx,amount:Number(tx.amount)});
     };
 
+    const feedState = readFeed();
+    const consumption = Array.isArray(feedState.consumption) ? feedState.consumption : [];
+    const allocations = Array.isArray(feedState.allocations) ? feedState.allocations : [];
+    const formulas = Array.isArray(feedState.formulas) ? feedState.formulas : [];
+    const canonicalById = new Map(consumption.filter(record=>record?.type==="feed").map(record=>[String(record.id),record]));
+
     broilerBatches().forEach(batch => {
       const records = Array.isArray(batch.records) ? batch.records : [];
       records.forEach(record => {
         if (!record || !record.date) return;
         if (record.type === "feed") {
-          const amount = number(record.totalCost) || number(record.quantity)*number(record.unitPrice);
-          if (amount > 0) push({id:record.id,date:record.date,category:"feed",amount,description:`${batch.name||"Broiler batch"} · ${record.feedType||"Feed use"}`,enterprise:"broiler"});
+          const canonical = canonicalById.get(String(record.id));
+          if (["feed-management", "feed-consumption"].includes(record.source) && !canonical) return;
+          const allocation = canonical ? allocations.find(item=>item.id===canonical.allocationId) : null;
+          const quantity = canonical ? number(canonical.quantity) : number(record.quantity);
+          const amount = canonical ? quantity*number(allocation?.costPerKg) : (number(record.totalCost) || quantity*number(record.unitPrice));
+          const date = canonical?.date || record.date;
+          const formula = canonical ? formulas.find(item=>item.id===allocation?.formulaId) : null;
+          const description = (batch.name||"Broiler batch") + " · " + (formula?.name||record.feedType||"Feed use");
+          if (amount > 0) push({id:record.id,date,category:"feed",amount,description,enterprise:"broiler"});
         } else if (record.type === "expense") {
           const amount = number(record.amount);
           if (amount > 0) push({id:record.id,date:record.date,category:categoryFor(record.category),amount,description:record.description||record.category||"Farm expense",enterprise:"broiler"});
@@ -204,16 +217,15 @@
 
     // Feed-management consumption is used only when a matching feed record was not
     // already synchronized into the broiler batch ledger.
-    const feedState = readFeed();
-    const consumption = Array.isArray(feedState.consumption) ? feedState.consumption : [];
-    const allocations = Array.isArray(feedState.allocations) ? feedState.allocations : [];
+    // Add canonical ledger rows that have not yet been mirrored into batch history.
     const broilerRecordIds = new Set(broilerBatches().flatMap(b=>(b.records||[]).filter(r=>r.type==="feed").map(r=>String(r.id))));
     consumption.filter(r=>r?.type==="feed").forEach(record=>{
       if (broilerRecordIds.has(String(record.id))) return;
       const allocation = allocations.find(a=>a.id===record.allocationId);
+      const formula = formulas.find(item=>item.id===allocation?.formulaId);
       const unitCost = number(allocation?.costPerKg) || (number(allocation?.totalCost)/Math.max(1,number(allocation?.quantity)));
       const amount = number(record.quantity)*unitCost;
-      if (amount>0) push({id:record.id,date:record.date,category:"feed",amount,description:"Feed Management consumption",enterprise:"broiler"});
+      if (amount>0) push({id:record.id,date:record.date,category:"feed",amount,description:"Feed Management consumption · "+(formula?.name||"Allocated feed"),enterprise:"broiler"});
     });
 
     (cloudPortfolio?.expenses || []).filter(item => item.transactionType !== "income" && item.category !== "feed_purchase_payment").forEach(item => {
@@ -414,6 +426,10 @@
   }
 
   window.AgriPredictFarmPortfolio = {render,setProjects,registerSource,publishInventory,publishExpenses,getSnapshot:()=>latestModel||buildModel(),periods:[...PERIODS],refreshCloud:hydrateCloudPortfolio};
+  window.addEventListener("agripredict:farm-records-updated", () => {
+    cloudPortfolioPromise = null;
+    hydrateCloudPortfolio();
+  });
   hydrateCloudPortfolio();
   window.addEventListener("focus", () => { cloudPortfolioPromise = null; hydrateCloudPortfolio(); });
 })();

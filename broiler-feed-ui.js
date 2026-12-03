@@ -99,6 +99,52 @@
     return mapped[0] || null;
   }
 
+  function getLegacyFeedRecords() {
+    const linkedIds = new Set(state.consumption.filter(item => item.type === "feed").map(item => String(item.id)));
+    return (window.FratelAgriPredictDashboard?.getBatches?.() || []).flatMap(batch =>
+      (Array.isArray(batch.records) ? batch.records : [])
+        .filter(record => record?.type === "feed" &&
+          !linkedIds.has(String(record.id)) &&
+          !["feed-management", "feed-consumption"].includes(record.source))
+        .map(record => Object.assign({}, record, {
+          batchId: batch.id, batchName: batch.name || "Batch", legacy: true
+        }))
+    );
+  }
+
+  function renderDailyConsumptionTable(records, emptyLabel) {
+    const rows = records.map(record => {
+      const batch = APP.getBatch(record.batchId);
+      const birds = APP.liveBirds(record.batchId);
+      const age = APP.batchAge(batch, record.date);
+      if (record.legacy) {
+        return [
+          date(record.date), esc(record.batchName || batch?.name || "—"), age + " days",
+          "Legacy / unallocated", "—", fmt(record.quantity) + " kg", "—", fmt(birds),
+          fmt(birds > 0 ? n(record.quantity) / birds : 0) + " kg",
+          '<span class="form-help">Historical · not linked to an allocation</span>'
+        ];
+      }
+      const allocation = state.allocations.find(item => item.id === record.allocationId);
+      const prior = state.consumption.filter(item => item.type === "feed" &&
+        item.allocationId === record.allocationId &&
+        (String(item.date) < String(record.date) ||
+          (item.date === record.date && String(item.createdAt) < String(record.createdAt))))
+        .reduce((sum, item) => sum + n(item.quantity), 0);
+      const opening = Math.max(0, n(allocation?.quantity) - prior);
+      const closing = Math.max(0, opening - n(record.quantity));
+      const actions = '<button type="button" class="text-button" data-feed-consumption-edit="' + esc(record.id) + '">Edit</button> ' +
+        '<button type="button" class="text-button danger-text" data-feed-consumption-delete="' + esc(record.id) + '">Delete</button>';
+      return [
+        date(record.date), esc(batch?.name || "—"), age + " days",
+        esc(state.formulas.find(formula => formula.id === allocation?.formulaId)?.name || "—"),
+        fmt(opening) + " kg", fmt(record.quantity) + " kg", fmt(closing) + " kg", fmt(birds),
+        fmt(birds > 0 ? n(record.quantity) / birds : 0) + " kg", actions
+      ];
+    });
+    renderTable("#dailyFeedConsumptionTableBody", Array(10).fill(""), rows, emptyLabel);
+  }
+
   function ensureDialog() {
     if (dialog) return dialog;
     dialog = document.createElement("dialog");
@@ -186,12 +232,17 @@
     const ingredients=state.ingredients.filter(x=>x.active);
     const rawTotal=ingredients.reduce((s,x)=>s+Math.max(0,APP.rawStock(x.id)),0);
     const finishedTotal=state.formulas.reduce((s,x)=>s+Math.max(0,APP.finishedStock(x.id)),0);
-    const consumed=state.consumption.filter(x=>x.type==="feed").reduce((s,x)=>s+n(x.quantity),0);
+    const legacyRecords = getLegacyFeedRecords();
+    const consumed = state.consumption.filter(x=>x.type==="feed").reduce((s,x)=>s+n(x.quantity),0)
+      + legacyRecords.reduce((s,x)=>s+n(x.quantity),0);
     const avg=APP.averageFeedCostPerKg();
     const set=(id,v)=>{const el=$(id);if(el)el.textContent=v;};
     const activeBatch=state.batches.find(b=>b.id===state.selectedBatch)||state.batches[0];
     const activeSummary=activeBatch?APP.batchFeedSummary(activeBatch.id):null;
-    set("#feedTotalStock",`${fmt(finishedTotal)} kg`); set("#feedTotalConsumed",`${fmt(consumed)} kg`); set("#feedAverageCost",money(avg)); set("#rawMaterialStock",`${fmt(rawTotal)} kg`); set("#feedCostPerBird",money(activeSummary&&activeSummary.liveBirds>0?activeSummary.feedCost/activeSummary.liveBirds:0));
+    const activeLegacyRecords = activeBatch ? legacyRecords.filter(record=>record.batchId===activeBatch.id) : [];
+    const activeLegacyCost = activeLegacyRecords.reduce((sum,record)=>sum+(n(record.totalCost)||n(record.quantity)*n(record.unitPrice)),0);
+    const activeFeedCost = n(activeSummary?.feedCost)+activeLegacyCost;
+    set("#feedTotalStock",`${fmt(finishedTotal)} kg`); set("#feedTotalConsumed",`${fmt(consumed)} kg`); set("#feedAverageCost",money(avg)); set("#rawMaterialStock",`${fmt(rawTotal)} kg`); set("#feedCostPerBird",money(activeSummary&&activeSummary.liveBirds>0?activeFeedCost/activeSummary.liveBirds:0));
     const projectedNeed=state.batches.reduce((sum,b)=>{const remaining=Math.max(0,n(b.targetAgeDays)-APP.batchAge(b));return sum+APP.liveBirds(b.id)*n(b.targetFeedPerBird)*remaining/Math.max(1,n(b.targetAgeDays));},0);
     set("#feedProjectedNeed", state.batches.length ? `${fmt(projectedNeed)} kg` : "—");
     const alerts=ingredients.filter(x=>APP.rawStock(x.id)<=0).map(x=>`<p class="alert-item">${esc(x.name)}: no recorded stock</p>`);
@@ -223,23 +274,20 @@
     else if(latestFormula) renderSavedFormula(latestFormula);
     else renderDraftFormula();
     const priceHistory=$("#ingredientPriceHistory");if(priceHistory){const savedHistory=Array.isArray(state.priceHistory)?state.priceHistory:[];const trackedPurchases=new Set(savedHistory.map(x=>x.purchaseId).filter(Boolean));const legacyPurchases=state.purchases.filter(x=>!trackedPurchases.has(x.id)).map(x=>({id:x.id,ingredientId:x.ingredientId,date:x.date,unitPrice:x.landedUnitCost??x.unitPrice,source:"landed-purchase-price"}));const history=[...savedHistory,...legacyPurchases].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,8);priceHistory.innerHTML=history.length?history.map(x=>`<p>${date(x.date)} · ${esc(APP.getIngredient(x.ingredientId)?.name||"Ingredient")} · ${money(x.unitPrice)}/kg · ${x.source==="manual-price-update"?"Manual update":"Landed purchase"}</p>`).join(""):'<p class="empty-state">No ingredient price history yet.</p>'; }
-    const batchCosts=$("#feedBatchCostComparison");if(batchCosts){batchCosts.innerHTML=state.batches.length?state.batches.map(b=>{const x=APP.batchFeedSummary(b.id);return `<p><strong>${esc(b.name)}</strong> · ${money(x.feedCost)} allocated feed cost · ${fmt(x.feedPerLiveBird)} kg per live bird</p>`;}).join(""):'<p class="empty-state">No batch cost data available.</p>'; }
+    const batchCosts=$("#feedBatchCostComparison");if(batchCosts){batchCosts.innerHTML=state.batches.length?state.batches.map(b=>{const x=APP.batchFeedSummary(b.id);const oldCost=legacyRecords.filter(r=>r.batchId===b.id).reduce((sum,r)=>sum+(n(r.totalCost)||n(r.quantity)*n(r.unitPrice)),0);return `<p><strong>${esc(b.name)}</strong> · ${money(x.feedCost+oldCost)} feed cost · ${fmt(x.feedPerLiveBird)} kg per live bird</p>`;}).join(""):'<p class="empty-state">No batch cost data available.</p>'; }
     const nutrientBody=$("#formulaNutritionTableBody");
     if(nutrientBody){const names=[["protein","Crude protein (%)"],["energy","Metabolizable energy (kcal/kg)"],["fibre","Crude fibre (%)"],["calcium","Calcium (%)"],["phosphorus","Phosphorus (%)"],["lysine","Lysine (%)"],["methionine","Methionine (%)"]];nutrientBody.innerHTML=latestFormula?names.map(([key,label])=>`<tr><td>${label}</td><td>${latestFormula.nutrients[key]==null?"Not available":fmt(latestFormula.nutrients[key])}</td><td>Not set</td><td>—</td></tr>`).join(""):'<tr><td colspan="4" class="empty-state">Nutrient data not available.</td></tr>'; }
-    const batchSummary=$("#feedBatchSummary");if(batchSummary){batchSummary.innerHTML=state.batches.length?state.batches.map(b=>{const x=APP.batchFeedSummary(b.id);return `<p><strong>${esc(b.name)}</strong> · ${fmt(x.consumed)} kg consumed · ${fmt(x.remainingAllocated)} kg allocated balance</p>`;}).join(""):'<p class="empty-state">No active broiler batch linked.</p>'; }
+    const batchSummary=$("#feedBatchSummary");if(batchSummary){batchSummary.innerHTML=state.batches.length?state.batches.map(b=>{const x=APP.batchFeedSummary(b.id);const legacyUsed=legacyRecords.filter(r=>r.batchId===b.id).reduce((sum,r)=>sum+n(r.quantity),0);return `<p><strong>${esc(b.name)}</strong> · ${fmt(x.consumed+legacyUsed)} kg consumed · ${fmt(x.remainingAllocated)} kg allocated balance</p>`;}).join(""):'<p class="empty-state">No active broiler batch linked.</p>'; }
     const produced=state.production.reduce((s,x)=>s+n(x.quantity),0);const productionCost=state.production.reduce((s,x)=>s+n(x.productionCost),0);set("#totalFeedProduced",`${fmt(produced)} kg`);set("#totalFeedProductionCost",money(productionCost));set("#productionAverageCost",money(produced>0?productionCost/produced:0));
     const activity=$("#feedRecentActivity");if(activity){const items=[...state.purchases.map(x=>({date:x.date,label:"Ingredient purchase",detail:money(x.totalCost)})),...state.production.map(x=>({date:x.date,label:"Feed production",detail:`${fmt(x.quantity)} kg`})),...state.allocations.map(x=>({date:x.date,label:"Feed allocation",detail:`${fmt(x.quantity)} kg`}))].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,6);activity.innerHTML=items.length?items.map(x=>`<p>${date(x.date)} · <strong>${esc(x.label)}</strong> · ${esc(x.detail)}</p>`).join(""):'<p class="empty-state">No feed activity yet.</p>'; }
     renderTable("#feedProductionTableBody",Array(9).fill(""),state.production.map(x=>[date(x.date),esc(x.id.slice(0,8)),esc(state.formulas.find(f=>f.id===x.formulaId)?.name||"—"),`${fmt(x.quantity)} kg`,"0 kg",`${fmt(x.quantity)} kg`,money(x.productionCost),money(x.costPerKg),"—"]),"No production records yet.");
     renderTable("#feedAllocationTableBody",Array(8).fill(""),state.allocations.map(x=>[date(x.date),esc(APP.getBatch(x.batchId)?.name||"—"),esc(state.formulas.find(f=>f.id===x.formulaId)?.name||"—"),`${fmt(x.quantity)} kg`,money(x.costPerKg),money(x.totalCost),"—",`<button type="button" class="text-button" data-allocation-edit="${esc(x.id)}">Edit</button> <button type="button" class="text-button danger-text" data-allocation-delete="${esc(x.id)}">Delete</button>`]),"No feed allocations yet.");
-    renderTable("#batchFeedBalanceTableBody",Array(6).fill(""),state.batches.map(b=>{const x=APP.batchFeedSummary(b.id);return [esc(b.name),`${fmt(x.allocated)} kg`,`${fmt(x.consumed)} kg`,`${fmt(x.remainingAllocated)} kg`,money(x.feedCost),money(x.liveBirds>0?x.feedCost/x.liveBirds:0)];}),"No batch balances available.");
-    renderTable("#dailyFeedConsumptionTableBody",Array(10).fill(""),state.consumption.filter(x=>x.type==="feed").map(x=>{
-      const allocation=state.allocations.find(a=>a.id===x.allocationId);
-      const prior=state.consumption.filter(c=>c.type==="feed"&&c.allocationId===x.allocationId&&String(c.date)<String(x.date)).reduce((sum,c)=>sum+n(c.quantity),0);
-      const opening=Math.max(0,n(allocation?.quantity)-prior),closing=Math.max(0,opening-n(x.quantity)),birds=APP.liveBirds(x.batchId);
-      return [date(x.date),esc(APP.getBatch(x.batchId)?.name||"—"),`${APP.batchAge(APP.getBatch(x.batchId),x.date)} days`,esc(state.formulas.find(f=>f.id===allocation?.formulaId)?.name||"—"),`${fmt(opening)} kg`,`${fmt(x.quantity)} kg`,`${fmt(closing)} kg`,fmt(birds),`${fmt(birds>0?n(x.quantity)/birds:0)} kg`,`<button type="button" class="text-button" data-feed-consumption-edit="${esc(x.id)}">Edit</button> <button type="button" class="text-button danger-text" data-feed-consumption-delete="${esc(x.id)}">Delete</button>`];
-    }),"No feed consumption recorded.");
+    renderTable("#batchFeedBalanceTableBody",Array(6).fill(""),state.batches.map(b=>{const x=APP.batchFeedSummary(b.id);const legacyUsed=legacyRecords.filter(r=>r.batchId===b.id).reduce((sum,r)=>sum+n(r.quantity),0);const legacyCost=legacyRecords.filter(r=>r.batchId===b.id).reduce((sum,r)=>sum+(n(r.totalCost)||n(r.quantity)*n(r.unitPrice)),0);return [esc(b.name),`${fmt(x.allocated)} kg`,`${fmt(x.consumed+legacyUsed)} kg`,`${fmt(x.remainingAllocated)} kg`,money(x.feedCost+legacyCost),money(x.liveBirds>0?(x.feedCost+legacyCost)/x.liveBirds:0)];}),"No batch balances available.");
+    const allConsumptionRows = [...state.consumption.filter(x=>x.type==="feed"), ...legacyRecords]
+      .sort((a,b)=>String(b.date).localeCompare(String(a.date)) || String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
+    renderDailyConsumptionTable(allConsumptionRows,"No feed consumption recorded.");
     set("#feedTotalExpenditure",money(state.purchases.filter(x=>!x.voidedAt).reduce((s,x)=>s+n(x.totalCost),0)));
-    set("#feedCostBirdAnalysis",money(activeSummary&&activeSummary.liveBirds>0?activeSummary.feedCost/activeSummary.liveBirds:0));
+    set("#feedCostBirdAnalysis",money(activeSummary&&activeSummary.liveBirds>0?activeFeedCost/activeSummary.liveBirds:0));
     const mainBatch=(window.FratelAgriPredictDashboard?.getBatches?.()||[]).find(b=>b.id===activeBatch?.id);
     const weightRecords=(mainBatch?.records||[]).filter(x=>x.type==="weight").sort((a,b)=>String(a.date).localeCompare(String(b.date)));
     const latestWeight=weightRecords[weightRecords.length-1];
@@ -256,13 +304,17 @@
   }
 
   async function syncFeedConsumptionToBroiler(record, deleted = false) {
+    const publish = () => {
+      window.dispatchEvent(new CustomEvent("agripredict:broiler-data-updated"));
+      window.dispatchEvent(new CustomEvent("agripredict:farm-records-updated"));
+    };
     const batch=(window.FratelAgriPredictDashboard?.getBatches?.()||[]).find(x=>x.id===record.batchId);
-    if(!batch)return;
+    if(!batch){ publish(); return false; }
     batch.records=Array.isArray(batch.records)?batch.records:[];
     const linkedRecord=batch.records.find(x=>x.id===record.id);
     if(deleted){
-      if(!linkedRecord)return;
-      if(linkedRecord.source && linkedRecord.source!=="feed-management")return;
+      if(!linkedRecord){ publish(); return false; }
+      if(linkedRecord.source && !["feed-management","feed-consumption"].includes(linkedRecord.source)){ publish(); return false; }
       batch.records=batch.records.filter(x=>x.id!==record.id);
     }else{
       const allocation=state.allocations.find(x=>x.id===record.allocationId);
@@ -271,21 +323,32 @@
       if(linkedRecord){
         linkedRecord.date=record.date;linkedRecord.quantity=n(record.quantity);
         linkedRecord.unitPrice=unitPrice;linkedRecord.totalCost=n(record.quantity)*unitPrice;
+        linkedRecord.feedType=formula?.name||"Feed management allocation";
+        linkedRecord.notes=record.notes||"Recorded feed consumption";
+        linkedRecord.source="feed-consumption";
       }else{
         batch.records.push({
           id:record.id,type:"feed",date:record.date,quantity:n(record.quantity),
           feedType:formula?.name||"Feed management allocation",unitPrice,
-          totalCost:n(record.quantity)*unitPrice,source:"feed-management",
-          notes:"Recorded through Feed Management"
+          totalCost:n(record.quantity)*unitPrice,source:"feed-consumption",
+          notes:record.notes||"Recorded feed consumption"
         });
       }
     }
-    if (!window.FratelCloud) throw new Error("Supabase broiler storage is unavailable.");
-    const saved = await window.FratelCloud.saveLivestockBatch(batch, "broiler");
-    batch.cloudId = saved.cloudId;
-    window.dispatchEvent(new CustomEvent("agripredict:broiler-data-updated"));
+    if (!window.FratelCloud) { publish(); return false; }
+    try {
+      const saved = await window.FratelCloud.saveLivestockBatch(batch, "broiler");
+      batch.cloudId = saved.cloudId;
+      publish();
+      return true;
+    } catch (error) {
+      // The feed ledger is authoritative; dashboard readers merge it even when
+      // the convenience mirror cannot be written during a temporary outage.
+      console.warn("Feed ledger saved, but its batch history mirror needs a later retry:", error);
+      publish();
+      return false;
+    }
   }
-
   function switchTab(name) {
     $$("[data-feed-tab]").forEach(b=>b.classList.toggle("active",b.dataset.feedTab===name));
     $$(".feed-tab-content").forEach(p=>{const active=p.id===`feedTab-${name}`;p.classList.toggle("active",active);p.hidden=!active;});
@@ -674,7 +737,15 @@
     $("#formulaIngredientCategory")?.addEventListener("change",renderFormulaIngredientLibrary);
     $("#ingredientSearch")?.addEventListener("input",filterIngredients);
     $("#ingredientCategoryFilter")?.addEventListener("change",filterIngredients);
-    const filterConsumption=()=>{const batchId=$("#feedConsumptionBatchFilter")?.value||"";const from=$("#feedConsumptionStartDate")?.value||"";const to=$("#feedConsumptionEndDate")?.value||"";const rows=state.consumption.filter(x=>x.type==="feed"&&(!batchId||x.batchId===batchId)&&(!from||x.date>=from)&&(!to||x.date<=to));renderTable("#dailyFeedConsumptionTableBody",Array(10).fill(""),rows.map(x=>{const allocation=state.allocations.find(a=>a.id===x.allocationId);const prior=state.consumption.filter(c=>c.type==="feed"&&c.allocationId===x.allocationId&&(String(c.date)<String(x.date)||(c.date===x.date&&String(c.createdAt)<String(x.createdAt)))).reduce((sum,c)=>sum+n(c.quantity),0);const opening=Math.max(0,n(allocation?.quantity)-prior),closing=Math.max(0,opening-n(x.quantity)),birds=APP.liveBirds(x.batchId);return [date(x.date),esc(APP.getBatch(x.batchId)?.name||"—"),`${APP.batchAge(APP.getBatch(x.batchId),x.date)} days`,esc(state.formulas.find(f=>f.id===allocation?.formulaId)?.name||"—"),`${fmt(opening)} kg`,`${fmt(x.quantity)} kg`,`${fmt(closing)} kg`,fmt(birds),`${fmt(birds>0?n(x.quantity)/birds:0)} kg`,`<button type="button" class="text-button" data-feed-consumption-edit="${esc(x.id)}">Edit</button> <button type="button" class="text-button danger-text" data-feed-consumption-delete="${esc(x.id)}">Delete</button>`];}),"No feed consumption matches these filters.");};
+    const filterConsumption=()=>{
+      const batchId=$("#feedConsumptionBatchFilter")?.value||"";
+      const from=$("#feedConsumptionStartDate")?.value||"";
+      const to=$("#feedConsumptionEndDate")?.value||"";
+      const rows=[...state.consumption.filter(x=>x.type==="feed"),...getLegacyFeedRecords()]
+        .filter(x=>(!batchId||x.batchId===batchId)&&(!from||x.date>=from)&&(!to||x.date<=to))
+        .sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+      renderDailyConsumptionTable(rows,"No feed consumption matches these filters.");
+    };
     $("#filterFeedConsumptionBtn")?.addEventListener("click",filterConsumption);
   }
   function refresh(batch) { if(batch) currentBatch(); render(); }
@@ -703,6 +774,6 @@
     render();
     if(draftFormulaItems.length)renderDraftFormula();
   }
-  window.AgriPredictFeedUI={refresh,render,initialise};
+  window.AgriPredictFeedUI={refresh,render,initialise,syncConsumptionToBroiler:syncFeedConsumptionToBroiler};
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",initialise,{once:true});else initialise();
 })();

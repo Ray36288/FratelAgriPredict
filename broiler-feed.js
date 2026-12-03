@@ -48,6 +48,8 @@
   }
 
   async function saveState() {
+    if (cloudHydrationPromise) await cloudHydrationPromise;
+    else if (!state.ownerId) await hydrateFromCloud();
     const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
     ["ingredients", "suppliers", "purchases", "rawMovements", "formulas",
       "production", "finishedMovements", "allocations", "consumption", "priceHistory"].forEach(key => {
@@ -1169,6 +1171,7 @@
       allocationId: allocation.id,
       quantity: qty,
       date: data.date || today(),
+      notes: String(data.notes || "").trim(),
       createdAt: new Date().toISOString()
     };
 
@@ -1194,6 +1197,7 @@
     assertDate(date);
     record.quantity = quantity;
     record.date = date;
+    if (changes.notes !== undefined) record.notes = String(changes.notes || "").trim();
     record.updatedAt = new Date().toISOString();
     return record;
   }
@@ -1557,6 +1561,8 @@
      ============================================================ */
 
   const persistAfter = fn => async (...args) => {
+    if (cloudHydrationPromise) await cloudHydrationPromise;
+    else if (!state.ownerId) await hydrateFromCloud();
     const result = fn(...args);
     await saveState();
     document.dispatchEvent(new CustomEvent("agripredict:feed-data-updated", { detail: { operation: fn.name || "feed-update" } }));
@@ -1608,6 +1614,7 @@
     recordConsumption: persistAfter(recordConsumption),
     updateConsumption: persistAfter(updateConsumption),
     deleteConsumption: persistAfter(deleteConsumption),
+    allocationRemaining,
     recordMortality: persistAfter(recordMortality),
     birdsAliveOnDate,
     batchFeedSummary,
