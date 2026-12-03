@@ -1239,8 +1239,10 @@
         }).join("")
       : '<div class="empty-state"><p>No records found.</p></div>';
 
-    $("#activityList").innerHTML = html;
-    $("#activityListRecords").innerHTML = html;
+    const overviewActivity = $("#activityList");
+    const dailyRecordsActivity = $("#activityListRecords");
+    if (overviewActivity) overviewActivity.innerHTML = html;
+    if (dailyRecordsActivity) dailyRecordsActivity.innerHTML = html;
   }
 
   $("#activityFilter")?.addEventListener("change", renderActivity);
