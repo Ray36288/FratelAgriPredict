@@ -281,6 +281,7 @@
     if (view === "financials") renderFinancials();
     if (view === "health") renderHealth();
     if (view === "feed") renderFeed();
+    if (view === "feed-planner") window.FratelBroilerWorkbookUI?.refresh?.();
     if (view === "prices") renderPrices();
     if (view === "batch-settings") renderBatchSettings();
   }

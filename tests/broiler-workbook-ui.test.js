@@ -4,6 +4,9 @@ import { readFile } from "node:fs/promises";
 
 const source = await readFile(new URL("../broiler-workbook-intelligence.js", import.meta.url), "utf8");
 const engine = await readFile(new URL("../broiler-workbook-engine.js", import.meta.url), "utf8");
+const feedUI = await readFile(new URL("../broiler-feed-ui.js", import.meta.url), "utf8");
+const dashboard = await readFile(new URL("../broiler-dashboard.html", import.meta.url), "utf8");
+const feedEngine = await readFile(new URL("../broiler-feed.js", import.meta.url), "utf8");
 
 test("every Daily Feed Planner dropdown is present", () => {
   for (const id of ["bwiFlockSource", "bwiStage", "bwiWeek7Stage", "bwiIngredient", "bwiSellWeek", "bwiModalFeedSource"]) {
@@ -80,6 +83,35 @@ test("planner summaries are calculated from live flock and workbook results", ()
   assert.ok(source.includes("function renderPlannerSummary()"));
   assert.ok(source.includes("result.totals.feedKg"));
   assert.ok(source.includes("of 7 weeks have a priced formula"));
+});
+test("Daily Feed Planner is a standalone workspace menu, not a Feed Management sub-tab", async () => {
+  const dashboard = await readFile(new URL("../broiler-dashboard.html", import.meta.url), "utf8");
+  assert.ok(dashboard.includes('data-view="feed-planner"'));
+  assert.ok(source.includes('p.id="feedPlannerPage"'));
+  assert.ok(source.includes('p.dataset.page="feed-planner"'));
+  assert.ok(source.includes('host.append(p)'));
+  assert.ok(!source.includes('data-feed-tab="workbook"'));
+});
+
+test("ingredient catalogue displays crude fibre and purchase form loads live catalogue pricing", () => {
+  assert.ok(dashboard.includes("<th>Crude Fibre (%)</th>"));
+  assert.ok(feedUI.includes('x.fibre==null?"—":fmt(x.fibre)'));
+  assert.ok(feedUI.includes('value:firstIngredient?.currentPrice??""'));
+  assert.ok(feedUI.includes('ingredientSelect?.addEventListener("change"'));
+  assert.ok(feedUI.includes("priceInput.value=Number(selected.currentPrice||0)"));
+});
+
+test("supplier and purchase records expose edit and delete controls", () => {
+  assert.ok(feedUI.includes("data-supplier-edit="));
+  assert.ok(feedUI.includes("data-supplier-delete="));
+  assert.ok(feedUI.includes("data-purchase-edit="));
+  assert.ok(feedUI.includes("data-purchase-delete="));
+  assert.ok(feedUI.includes("APP.updateSupplier(supplier.id,v)"));
+  assert.ok(feedUI.includes("APP.updatePurchase(purchase.id,v)"));
+  assert.ok(feedEngine.includes("updateSupplier: persistAfter(updateSupplier)"));
+  assert.ok(feedEngine.includes("deleteSupplier: persistAfter(deleteSupplier)"));
+  assert.ok(feedEngine.includes("updatePurchase: persistAfter(updatePurchase)"));
+  assert.ok(feedEngine.includes("deletePurchase: persistAfter(deletePurchase)"));
 });
 test("reference workbook and detailed reports are collapsed by default", () => {
   assert.ok(source.includes('<details class=\\\"bwi-details bwi-reference\\\">'));

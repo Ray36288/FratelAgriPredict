@@ -14,12 +14,12 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="supabase-config.js" defer></script>
   <script src="cloud-data.js" defer></script>
-  <script src="broiler-feed.js?v=20261130-5" defer></script>
-  <script src="broiler-feed-ui.js?v=20261130-4" defer></script>
-  <script src="broiler-dashboard.js?v=20261129-2" defer></script>
+  <script src="broiler-feed.js?v=20261203-2" defer></script>
+  <script src="broiler-feed-ui.js?v=20261203-1" defer></script>
+  <script src="broiler-dashboard.js?v=20261203-1" defer></script>
   <script src="agri-forecast-intelligence.js" defer></script>
   <script src="broiler-workbook-engine.js?v=20261130-4" defer></script>
-  <script src="broiler-workbook-intelligence.js?v=20261130-8" defer></script>
+  <script src="broiler-workbook-intelligence.js?v=20261203-1" defer></script>
 </head>
 
 <body>
@@ -377,6 +377,11 @@
             <span>Feed Management</span>
           </button>
 
+          <button type="button" class="sidebar-link" data-view="feed-planner">
+            <span class="nav-icon">▤</span>
+            <span>Feed Planner</span>
+          </button>
+
           <button
             type="button"
             class="sidebar-link"
@@ -462,6 +467,7 @@
                 <button type="button" data-view="predictions">Predictions</button>
                 <button type="button" data-view="health">Health</button>
                 <button type="button" data-view="feed">Feed Management</button>
+                <button type="button" data-view="feed-planner">Feed Planner</button>
                 <button type="button" data-view="prices">Price Management</button>
                 <span class="quick-nav-heading">BUSINESS</span>
                 <button type="button" data-view="financials">Financials</button>
@@ -604,6 +610,13 @@
                 <span class="menu-card-icon">♧</span>
                 <strong>Feed Management</strong>
                 <small>Consumption and feed tracking</small>
+                <span class="menu-card-arrow">→</span>
+              </button>
+
+              <button type="button" class="app-menu-card" data-view="feed-planner">
+                <span class="menu-card-icon">▤</span>
+                <strong>Feed Planner</strong>
+                <small>Plan feeding, ingredients and costs</small>
                 <span class="menu-card-arrow">→</span>
               </button>
 
@@ -1543,6 +1556,7 @@
                         <th>Current landed price/kg</th>
                         <th>Crude Protein (%)</th>
                         <th>Metabolizable Energy</th>
+                        <th>Crude Fibre (%)</th>
                         <th>Stock (kg)</th>
                         <th>Status</th>
                         <th>Actions</th>
@@ -1550,7 +1564,7 @@
                 </thead>
                 <tbody id="ingredientTableBody">
                     <tr>
-                        <td colspan="9">No ingredients recorded yet.</td>
+                        <td colspan="10">No ingredients recorded yet.</td>
                     </tr>
                 </tbody>
             </table>
@@ -1583,7 +1597,7 @@
                         <th>Contact Person</th>
                         <th>Telephone</th>
                         <th>Location</th>
-                        <th>Ingredients Supplied</th>
+                        <th>Notes / Payment Terms</th>
                         <th>Payment Terms</th>
                         <th>Actions</th>
                     </tr>

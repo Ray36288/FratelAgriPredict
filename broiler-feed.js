@@ -380,6 +380,26 @@
     return state.suppliers.find(item => item.id === id);
   }
 
+  function updateSupplier(id, changes) {
+    const supplier = getSupplier(id);
+    if (!supplier) throw new Error("Supplier not found.");
+    const name = changes.name === undefined ? supplier.name : assertText(changes.name, "Supplier name");
+    if (state.suppliers.some(item => item.id !== id && item.name.toLowerCase() === name.toLowerCase())) throw new Error("A supplier with this name already exists.");
+    supplier.name = name;
+    ["contact", "telephone", "address", "notes"].forEach(key => { if (changes[key] !== undefined) supplier[key] = String(changes[key] || ""); });
+    supplier.updatedAt = new Date().toISOString();
+    return supplier;
+  }
+
+  function deleteSupplier(id) {
+    const supplier = getSupplier(id);
+    if (!supplier) throw new Error("Supplier not found.");
+    const linked = state.purchases.some(item => item.supplierId === id && !item.voidedAt);
+    if (linked) { supplier.active = false; supplier.archivedAt = new Date().toISOString(); return { deleted: false, archived: true, supplier }; }
+    state.suppliers = state.suppliers.filter(item => item.id !== id);
+    return { deleted: true, archived: false, supplier };
+  }
+
   /* ============================================================
      4. INVENTORY LEDGER
      ============================================================ */
@@ -554,6 +574,57 @@
     return purchase;
   }
 
+  function updatePurchase(purchaseId, changes) {
+    const purchase = state.purchases.find(item => item.id === purchaseId && !item.voidedAt);
+    if (!purchase) throw new Error("Purchase record not found.");
+    const supplier = getSupplier(changes.supplierId === undefined ? purchase.supplierId : changes.supplierId);
+    const ingredient = getIngredient(changes.ingredientId === undefined ? purchase.ingredientId : changes.ingredientId);
+    if (!supplier) throw new Error("Select a valid supplier.");
+    if (!ingredient) throw new Error("Select a valid ingredient.");
+    const quantity = positive(changes.quantity === undefined ? purchase.quantity : changes.quantity, "Purchase quantity");
+    const unitPrice = positive(changes.unitPrice === undefined ? purchase.unitPrice : changes.unitPrice, "Unit price");
+    const transportCost = number(changes.transportCost === undefined ? purchase.transportCost : changes.transportCost);
+    const otherCost = number(changes.otherCost === undefined ? purchase.otherCost : changes.otherCost);
+    const totalCost = quantity * unitPrice + transportCost + otherCost;
+    const paidAmount = number(purchase.paidAmount);
+    if (transportCost < 0 || otherCost < 0) throw new Error("Additional purchase costs cannot be negative.");
+    if (totalCost + 0.005 < paidAmount) throw new Error("Purchase total cannot be lower than payments already recorded.");
+    const purchaseDate = changes.date === undefined ? purchase.date : changes.date;
+    if (!dateIsValid(purchaseDate)) throw new Error("Purchase date is invalid.");
+    const oldIngredientId = purchase.ingredientId;
+    Object.assign(purchase, { supplierId: supplier.id, ingredientId: ingredient.id, invoiceNumber: changes.invoiceNumber === undefined ? purchase.invoiceNumber : String(changes.invoiceNumber || ""), date: purchaseDate, quantity, unitPrice, transportCost, otherCost, totalCost, landedUnitCost: totalCost / quantity, balanceDue: Math.max(0, totalCost - paidAmount), paymentStatus: totalCost - paidAmount <= 0.005 ? "Paid" : paidAmount > 0 ? "Part paid" : "Unpaid", notes: changes.notes === undefined ? purchase.notes : String(changes.notes || ""), updatedAt: new Date().toISOString() });
+    const movement = state.rawMovements.find(item => item.reference === purchase.id && item.type === "purchase");
+    if (movement) Object.assign(movement, { ingredientId: ingredient.id, quantity, unitCost: purchase.landedUnitCost, date: purchaseDate });
+    state.priceHistory = state.priceHistory.filter(item => item.purchaseId !== purchase.id);
+    state.priceHistory.push({ id: uid(), ingredientId: ingredient.id, unitPrice: purchase.landedUnitCost, date: purchase.date, source: "landed-purchase-price", purchaseId: purchase.id, createdAt: new Date().toISOString() });
+    [oldIngredientId, ingredient.id].forEach(id => {
+      const item = getIngredient(id); if (!item) return;
+      const latest = state.purchases.filter(p => p.ingredientId === id && !p.voidedAt).sort((x,y) => String(y.date).localeCompare(String(x.date)) || String(y.createdAt).localeCompare(String(x.createdAt)))[0];
+      if (latest) item.currentPrice = Number(latest.landedUnitCost ?? latest.unitPrice);
+      else { const prior = state.priceHistory.filter(entry => entry.ingredientId === id).sort((x,y) => String(y.date).localeCompare(String(x.date)))[0]; if (prior) item.currentPrice = Number(prior.unitPrice); }
+      refreshActiveFormulaCosts(id);
+    });
+    return purchase;
+  }
+
+  function deletePurchase(purchaseId) {
+    const purchase = state.purchases.find(item => item.id === purchaseId && !item.voidedAt);
+    if (!purchase) throw new Error("Purchase record not found.");
+    purchase.voidedAt = new Date().toISOString();
+    purchase.paymentStatus = "Voided";
+    const movement = state.rawMovements.find(item => item.reference === purchase.id && item.type === "purchase");
+    if (movement) { movement.voidedAt = purchase.voidedAt; movement.quantity = 0; }
+    state.priceHistory = state.priceHistory.filter(item => item.purchaseId !== purchase.id);
+    const ingredient = getIngredient(purchase.ingredientId);
+    if (ingredient) {
+      const latest = state.purchases.filter(p => p.ingredientId === ingredient.id && !p.voidedAt).sort((x,y) => String(y.date).localeCompare(String(x.date)) || String(y.createdAt).localeCompare(String(x.createdAt)))[0];
+      if (latest) ingredient.currentPrice = Number(latest.landedUnitCost ?? latest.unitPrice);
+      else { const prior = state.priceHistory.filter(entry => entry.ingredientId === ingredient.id).sort((x,y) => String(y.date).localeCompare(String(x.date)))[0]; if (prior) ingredient.currentPrice = Number(prior.unitPrice); }
+      refreshActiveFormulaCosts(ingredient.id);
+    }
+    return { deleted: true, archived: true, purchase };
+  }
+
   function recordPurchasePayment(purchaseId, data) {
     const purchase=state.purchases.find(item=>item.id===purchaseId);
     if(!purchase) throw new Error("Purchase record not found.");
@@ -573,9 +644,9 @@
 
   function purchaseSummary() {
     return {
-      totalPurchases: state.purchases.length,
-      quantityPurchased: sum(state.purchases, p => p.quantity),
-      totalSpent: sum(state.purchases, p => p.totalCost)
+      totalPurchases: state.purchases.filter(p => !p.voidedAt).length,
+      quantityPurchased: sum(state.purchases.filter(p => !p.voidedAt), p => p.quantity),
+      totalSpent: sum(state.purchases.filter(p => !p.voidedAt), p => p.totalCost)
     };
   }
 
@@ -1387,8 +1458,12 @@
     deleteIngredient: persistAfter(deleteIngredient),
     getIngredient,
     addSupplier: persistAfter(addSupplier),
+    updateSupplier: persistAfter(updateSupplier),
+    deleteSupplier: persistAfter(deleteSupplier),
     getSupplier,
     recordPurchase: persistAfter(recordPurchase),
+    updatePurchase: persistAfter(updatePurchase),
+    deletePurchase: persistAfter(deletePurchase),
     recordPurchasePayment: persistAfter(recordPurchasePayment),
     purchaseSummary,
     rawStock,
