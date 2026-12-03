@@ -495,7 +495,7 @@
           field("quantity","Quantity (kg)","number",{min:0.01,step:"0.01"}),
           field("date","Allocation date","date",{value:new Date().toISOString().slice(0,10)})
         ],v=>APP.allocateFeed(v));
-        const formulaSelect=$("#feedEntryFields select[name="formulaId"]");
+        const formulaSelect=$('#feedEntryFields select[name="formulaId"]');
         if(formulaSelect){
           const preview=document.createElement("p");
           preview.className="form-help";
