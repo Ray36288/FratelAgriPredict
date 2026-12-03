@@ -273,7 +273,7 @@
 
   function projectSummary() {
     const rows = data.batches.map(batch => ({ batch, stats: calculate(batch) }));
-    return rows.reduce((total, row) => {
+    const summary = rows.reduce((total, row) => {
       const s = row.stats;
       total.batches += 1;
       total.completedBatches += ["completed", "closed"].includes(row.batch.status) ? 1 : 0;
@@ -289,6 +289,12 @@
       total.records += s.records.length;
       return total;
     }, { batches: 0, completedBatches: 0, placed: 0, additions: 0, sold: 0, mortality: 0, alive: 0, feed: 0, costs: 0, revenue: 0, profit: 0, records: 0 });
+    summary.activeBatches = summary.batches - summary.completedBatches;
+    summary.projectClosed = summary.batches > 0 && summary.activeBatches === 0;
+    summary.projectCompletedAt = summary.projectClosed
+      ? rows.map(row => row.batch.completedAt || row.batch.updatedAt || "").filter(Boolean).sort().at(-1) || ""
+      : "";
+    return summary;
   }
 
   /* =======================================================
@@ -440,6 +446,11 @@
     }
 
     let batch;
+
+    if (!editingBatchId && projectSummary().projectClosed) {
+      $("#setupError").textContent = "This farm project is completed. An administrator must reopen it before another batch can be created.";
+      return;
+    }
 
     if (editingBatchId) {
       batch = data.batches.find(item => item.id === editingBatchId);
@@ -856,6 +867,13 @@
     const completed = ["completed", "closed"].includes(batch.status);
     const title = batch.name || "Unnamed batch";
 
+    $("#projectStatus").textContent = summary.projectClosed
+      ? "Farm project completed" + (summary.projectCompletedAt ? " · " + formatDate(summary.projectCompletedAt) : "")
+      : "Farm project active · " + formatNumber(summary.activeBatches) + " active batch" + (summary.activeBatches === 1 ? "" : "es");
+    $("#projectStatus").classList.toggle("is-completed", summary.projectClosed);
+    $("#projectNewBatchBtn").hidden = summary.projectClosed;
+    $("#addBatchBtn").hidden = summary.projectClosed;
+    $("#settingsAddBatchBtn").hidden = summary.projectClosed;
     $("#projectBatchCount").textContent = formatNumber(summary.batches);
     $("#projectCompletedCount").textContent = formatNumber(summary.completedBatches);
     $("#projectPlacedCount").textContent = formatNumber(summary.placed + summary.additions);
@@ -866,9 +884,9 @@
     $("#projectCostTotal").textContent = money(summary.costs);
     $("#projectRevenueTotal").textContent = money(summary.revenue);
     $("#projectProfitTotal").textContent = money(summary.profit);
-    $("#projectFlowNote").textContent = summary.alive === 0 && summary.placed > 0
-      ? "All recorded birds have been sold or lost. Your flock cycle is complete; its full history remains available below."
-      : "Whole-project totals combine every recorded flock cycle, including completed batches.";
+    $("#projectFlowNote").textContent = summary.projectClosed
+      ? "Every batch is closed. The farm project is complete; all records and financial history remain available. Contact an administrator if the project needs to be reopened."
+      : "Whole-project totals combine every recorded flock cycle. The farm project stays open while at least one batch remains active.";
     $("#projectBatchHistory").innerHTML = [...data.batches]
       .sort((a, b) => String(b.placementDate || "").localeCompare(String(a.placementDate || "")))
       .map(item => {
