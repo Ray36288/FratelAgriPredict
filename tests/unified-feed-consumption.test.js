@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const dashboard = await readFile(new URL("../broiler-dashboard.js", import.meta.url), "utf8");
+const dashboardHTML = await readFile(new URL("../broiler-dashboard.html", import.meta.url), "utf8");
 const feedUI = await readFile(new URL("../broiler-feed-ui.js", import.meta.url), "utf8");
 const feedEngine = await readFile(new URL("../broiler-feed.js", import.meta.url), "utf8");
 const cloudData = await readFile(new URL("../cloud-data.js", import.meta.url), "utf8");
