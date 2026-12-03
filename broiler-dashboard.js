@@ -256,7 +256,8 @@
       : 0;
 
     const weights = records
-      .filter(record => record.type === "weight")
+      .filter(record => record.type === "weight" && number(record.averageWeight) > 0 &&
+        /^\\d{4}-\\d{2}-\\d{2}$/.test(String(record.date || "")))
       .sort((a, b) => String(a.date).localeCompare(String(b.date)));
 
     const latestWeight = weights.length
@@ -1183,9 +1184,11 @@
     if (weights.length >= 2) {
       gainKg = number(lastWeight.averageWeight) - number(firstWeight.averageWeight);
       elapsedDays = Math.max(1, Math.round((new Date(`${lastWeight.date}T00:00:00`) - new Date(`${firstWeight.date}T00:00:00`)) / 86400000));
-    } else if (lastWeight && initialKg !== null && stats.age > 0) {
+    } else if (lastWeight && initialKg !== null && batch.placementDate) {
       gainKg = number(lastWeight.averageWeight) - initialKg;
-      elapsedDays = Math.max(1, stats.age);
+      const placementDay = new Date(`${batch.placementDate}T00:00:00`);
+      const measurementDay = new Date(`${lastWeight.date}T00:00:00`);
+      elapsedDays = Math.max(1, Math.round((measurementDay - placementDay) / 86400000));
     }
     const biomassGain = gainKg !== null && gainKg > 0 ? gainKg * Math.max(1, stats.alive) : null;
     const fcr = biomassGain && stats.feedConsumed > 0 ? stats.feedConsumed / biomassGain : null;
@@ -1197,6 +1200,17 @@
     $("#performanceADG").textContent = adg !== null ? `${formatNumber(adg)} g/day` : "Not enough data";
     $("#performanceMortality").textContent = mortalityRate !== null ? `${formatNumber(mortalityRate)}%` : "Not available";
     $("#performanceTargetGap").textContent = targetGap !== null ? `${targetGap >= 0 ? "+" : ""}${formatNumber(targetGap)}%` : "Not available";
+    const weightProgress = lastWeight && number(batch.targetWeight) > 0
+      ? number(lastWeight.averageWeight) / number(batch.targetWeight) * 100 : null;
+    const progressBar = $("#growthWeightProgressBar");
+    if (progressBar) progressBar.style.width = `${Math.max(0, Math.min(100, weightProgress || 0))}%`;
+    const progressValue = $("#growthWeightProgressValue");
+    if (progressValue) progressValue.textContent = weightProgress == null
+      ? "Not available" : `${formatNumber(weightProgress)}% of target weight`;
+    const progressNote = $("#growthWeightProgressNote");
+    if (progressNote) progressNote.textContent = weightProgress == null
+      ? "Record at least one valid average bird weight and set a target weight to calculate weight progress."
+      : `Latest recorded average: ${formatNumber(lastWeight.averageWeight)} kg against a ${formatNumber(batch.targetWeight)} kg target. The lifecycle bar on the dashboard separately measures age against target age.`;
     $("#performanceMethodNote").textContent = fcr === null
       ? "FCR needs feed consumption and at least two weight points, or an initial weight plus a later measurement. ADG uses the measured weight change over elapsed days. Missing values are not guessed."
       : "FCR uses total recorded feed divided by estimated live-weight gain since the first available weight baseline. ADG uses measured average-weight change.";
@@ -1692,25 +1706,29 @@
 
   function renderLivePriceSimulation() {
     const output = $("#priceSimulationOutput");
-    const batch = getBatch();
-    if (!output || !batch) return;
+    if (!output) return;
     const change = number($("#priceSimulationChange")?.value);
-    $("#priceChangeValue").textContent = `${change > 0 ? "+" : ""}${change}%`;
+    const changeLabel = $("#priceChangeValue");
+    if (changeLabel) changeLabel.textContent = `${change > 0 ? "+" : ""}${change}%`;
     const days = number($("#priceSimulationHorizon")?.value) || 60;
     const scope = $("#priceSimulationScope")?.value || "active";
-    const batches = scope === "farm" ? data.batches : [batch];
-    let baselineFeed = 0;
-    let feedCost = 0;
-    let currentRevenue = 0;
-    let recordedCosts = 0;
+    const selectedBatch = getBatch();
+    const batches = scope === "farm" ? data.batches : [selectedBatch].filter(Boolean);
+    if (!batches.length) {
+      output.innerHTML = '<p class="empty-message">Create or select a broiler batch before running this simulation.</p>';
+      return;
+    }
+    const sharedProductionPrice = number(window.AgriPredictFeed?.averageFeedCostPerKg?.());
+    let baselineFeed = 0, feedCost = 0, currentRevenue = 0, recordedCosts = 0, priceBasisAvailable = true;
     const rows = batches.map(b => {
       const estimate = estimateBatchFeed(b, days);
-      const unitPrice = number($("#feedPriceAssumption")?.value) || number(latestFeedPrice(b));
+      const enteredPrice = number($("#feedPriceAssumption")?.value);
+      const unitPrice = enteredPrice > 0 ? enteredPrice : number(latestFeedPrice(b)) || sharedProductionPrice;
+      if (!(unitPrice > 0)) priceBasisAvailable = false;
       baselineFeed += estimate.projected;
-      feedCost += estimate.projected * unitPrice;
-      const s = estimate.stats;
-      currentRevenue += s.revenue;
-      recordedCosts += s.totalCosts;
+      feedCost += estimate.projected * Math.max(0, unitPrice);
+      currentRevenue += estimate.stats.revenue;
+      recordedCosts += estimate.stats.totalCosts;
       return {name:b.name || "Batch", feed:estimate.projected, price:unitPrice, cost:estimate.projected*unitPrice};
     });
     const simulatedFeedCost = feedCost * (1 + change/100);
@@ -1720,21 +1738,24 @@
     output.innerHTML = `
       <div class="simulation-results-grid">
         <div class="simulation-result"><span>Forecast feed requirement</span><strong>${formatNumber(baselineFeed)} kg</strong></div>
-        <div class="simulation-result"><span>Current-price feed budget</span><strong>${money(feedCost)}</strong></div>
-        <div class="simulation-result"><span>Simulated feed budget</span><strong>${money(simulatedFeedCost)}</strong></div>
-        <div class="simulation-result"><span>Budget impact</span><strong class="${delta > 0 ? "negative-value" : "positive-value"}">${delta > 0 ? "+" : ""}${money(delta)}</strong></div>
-        <div class="simulation-result"><span>Estimated costs incl. forecast feed</span><strong>${money(projectedCost)}</strong></div>
-        <div class="simulation-result"><span>Illustrative profit / loss</span><strong>${money(projectedProfit)}</strong></div>
+        <div class="simulation-result"><span>Current-price feed budget</span><strong>${priceBasisAvailable ? money(feedCost) : "Price needed"}</strong></div>
+        <div class="simulation-result"><span>Simulated feed budget</span><strong>${priceBasisAvailable ? money(simulatedFeedCost) : "Price needed"}</strong></div>
+        <div class="simulation-result"><span>Budget impact</span><strong class="${delta > 0 ? "negative-value" : "positive-value"}">${priceBasisAvailable ? `${delta > 0 ? "+" : ""}${money(delta)}` : "—"}</strong></div>
+        <div class="simulation-result"><span>Estimated costs incl. forecast feed</span><strong>${priceBasisAvailable ? money(projectedCost) : "Price needed"}</strong></div>
+        <div class="simulation-result"><span>Illustrative profit / loss</span><strong>${priceBasisAvailable ? money(projectedProfit) : "Price needed"}</strong></div>
       </div>
       <div class="table-container"><table><thead><tr><th>Batch</th><th>Forecast feed</th><th>Current price/kg</th><th>Simulated feed cost</th></tr></thead><tbody>
-      ${rows.map(r=>`<tr><td>${escapeHTML(r.name)}</td><td>${formatNumber(r.feed)} kg</td><td>${money(r.price)}</td><td>${money(r.cost*(1+change/100))}</td></tr>`).join("")}
-      </tbody></table></div>
-      <p class="form-help">Simulation only: actual price history and transactions are unchanged. Profit estimate adds forecast feed to recorded costs and compares it with revenue already recorded; it is not a final-batch profit forecast. Enter a selling-price assumption separately in batch setup/records to improve revenue projections.</p>`;
+      ${rows.map(r=>`<tr><td>${escapeHTML(r.name)}</td><td>${formatNumber(r.feed)} kg</td><td>${r.price > 0 ? money(r.price) : "Not recorded"}</td><td>${r.price > 0 ? money(r.cost*(1+change/100)) : "—"}</td></tr>`).join("")}</tbody></table></div>
+      <p class="form-help">${priceBasisAvailable ? "Simulation only: actual price history and transactions are unchanged. Price basis is the entered feed-price assumption, otherwise the batch's latest recorded feed price or average recorded feed-production cost." : "The slider is active, but no feed-price basis exists yet. Enter a price assumption or record a feed purchase/production cost to calculate the budget impact."} Feed demand uses recorded use where available, otherwise editable age-based standards. The profit figure is illustrative, not a final-batch profit forecast.</p>`;
   }
 
   $("#priceSimulationChange")?.addEventListener("input", renderLivePriceSimulation);
-  $("#priceSimulationHorizon")?.addEventListener("change", renderLivePriceSimulation);
-  $("#priceSimulationScope")?.addEventListener("change", renderLivePriceSimulation);
+  ["priceSimulationHorizon","priceSimulationScope","feedPriceAssumption","feedStandardStarter","feedStandardGrower","feedStandardFinisher"].forEach(id => {
+    $(`#${id}`)?.addEventListener("input", renderLivePriceSimulation);
+    $(`#${id}`)?.addEventListener("change", renderLivePriceSimulation);
+  });
+  document.addEventListener("agripredict:feed-data-updated", renderLivePriceSimulation);
+  document.addEventListener("agripredict:broiler-data-updated", renderLivePriceSimulation);
   $("#runPriceSimulationBtn")?.addEventListener("click", renderLivePriceSimulation);
 
 function renderPriceSimulation() {
