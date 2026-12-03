@@ -145,12 +145,30 @@
   function getRecords(batch = getBatch()) {
     if (!batch) return [];
     const saved = Array.isArray(batch.records) ? [...batch.records] : [];
-    const savedIds = new Set(saved.map(record => String(record.id)));
     const feedState = window.AgriPredictFeed?.state || {};
     const allocations = Array.isArray(feedState.allocations) ? feedState.allocations : [];
     const formulas = Array.isArray(feedState.formulas) ? feedState.formulas : [];
-    const missingFeedRecords = (Array.isArray(feedState.consumption) ? feedState.consumption : [])
-      .filter(record => record.type === "feed" && record.batchId === batch.id && !savedIds.has(String(record.id)))
+    const canonicalById = new Map(
+      (Array.isArray(feedState.consumption) ? feedState.consumption : [])
+        .filter(record => record.type === "feed" && record.batchId === batch.id)
+        .map(record => [String(record.id), record])
+    );
+    const normalisedSaved = saved.map(record => {
+      const canonical = record.type === "feed" ? canonicalById.get(String(record.id)) : null;
+      if (!canonical) return record;
+      const allocation = allocations.find(item => item.id === canonical.allocationId);
+      const formula = formulas.find(item => item.id === allocation?.formulaId);
+      const unitPrice = number(allocation?.costPerKg);
+      return {
+        ...record, date: canonical.date, quantity: number(canonical.quantity),
+        feedType: formula?.name || record.feedType || "Feed Management allocation",
+        unitPrice, totalCost: number(canonical.quantity) * unitPrice,
+        source: "feed-consumption", notes: canonical.notes || record.notes || "Recorded feed consumption"
+      };
+    });
+    const savedIds = new Set(normalisedSaved.map(record => String(record.id)));
+    const missingFeedRecords = [...canonicalById.values()]
+      .filter(record => !savedIds.has(String(record.id)))
       .map(record => {
         const allocation = allocations.find(item => item.id === record.allocationId);
         const formula = formulas.find(item => item.id === allocation?.formulaId);
@@ -162,7 +180,7 @@
           source: "feed-consumption", notes: record.notes || "Recorded feed consumption"
         };
       });
-    return [...saved, ...missingFeedRecords].sort((a, b) =>
+    return [...normalisedSaved, ...missingFeedRecords].sort((a, b) =>
       String(b.date || "").localeCompare(String(a.date || ""))
     );
   }
