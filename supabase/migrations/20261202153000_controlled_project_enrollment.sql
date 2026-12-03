@@ -107,18 +107,46 @@ begin
   from public.projects p
   where p.id = new.project_id;
 
-  insert into public.farm_enterprises
-    (farm_id, project_id, project_enrollment_id, enterprise_type, name, start_date)
-  values (
-    v_farm_id,
-    new.project_id,
-    new.id,
-    coalesce(nullif(lower(regexp_replace(v_project_slug, '[^a-zA-Z0-9]+', '_', 'g')), ''), 'other'),
-    coalesce(v_project_name, 'Farm Enterprise'),
-    coalesce(new.project_started_on, new.enrolled_at::date, current_date)
-  )
-  on conflict (project_enrollment_id) where project_enrollment_id is not null
-  do nothing;
+  -- Match the same canonical enterprise keys used by cloud-data.js.
+  -- Several public project slugs are shorter aliases (e.g. "layers", "dairy").
+  v_project_slug := case lower(regexp_replace(coalesce(v_project_slug, ''), '[^a-zA-Z0-9]+', '_', 'g'))
+    when 'broiler' then 'broiler_farming'
+    when 'croiler' then 'croiler_farming'
+    when 'layer' then 'layer_farming'
+    when 'layers' then 'layer_farming'
+    when 'piggery' then 'piggery'
+    when 'fish' then 'fish_farming'
+    when 'crop' then 'crop_farming'
+    when 'crops' then 'crop_farming'
+    when 'dairy' then 'dairy_farming'
+    else coalesce(nullif(lower(regexp_replace(v_project_slug, '[^a-zA-Z0-9]+', '_', 'g')), ''), 'other')
+  end;
+
+  -- Reuse an existing active enterprise when the farmer already had one
+  -- before joining AgriPredict; link it instead of creating a duplicate.
+  update public.farm_enterprises
+  set project_id = new.project_id,
+      project_enrollment_id = new.id,
+      start_date = coalesce(start_date, new.project_started_on, new.enrolled_at::date, current_date)
+  where farm_id = v_farm_id
+    and enterprise_type = v_project_slug
+    and status = 'active'
+    and project_enrollment_id is null;
+
+  if not found then
+    insert into public.farm_enterprises
+      (farm_id, project_id, project_enrollment_id, enterprise_type, name, start_date)
+    values (
+      v_farm_id,
+      new.project_id,
+      new.id,
+      v_project_slug,
+      coalesce(v_project_name, 'Farm Enterprise'),
+      coalesce(new.project_started_on, new.enrolled_at::date, current_date)
+    )
+    on conflict (project_enrollment_id) where project_enrollment_id is not null
+    do nothing;
+  end if;
 
   return new;
 end;
