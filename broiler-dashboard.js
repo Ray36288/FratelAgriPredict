@@ -144,8 +144,25 @@
 
   function getRecords(batch = getBatch()) {
     if (!batch) return [];
-
-    return [...(batch.records || [])].sort((a, b) =>
+    const saved = Array.isArray(batch.records) ? [...batch.records] : [];
+    const savedIds = new Set(saved.map(record => String(record.id)));
+    const feedState = window.AgriPredictFeed?.state || {};
+    const allocations = Array.isArray(feedState.allocations) ? feedState.allocations : [];
+    const formulas = Array.isArray(feedState.formulas) ? feedState.formulas : [];
+    const missingFeedRecords = (Array.isArray(feedState.consumption) ? feedState.consumption : [])
+      .filter(record => record.type === "feed" && record.batchId === batch.id && !savedIds.has(String(record.id)))
+      .map(record => {
+        const allocation = allocations.find(item => item.id === record.allocationId);
+        const formula = formulas.find(item => item.id === allocation?.formulaId);
+        const unitPrice = number(allocation?.costPerKg);
+        return {
+          id: record.id, type: "feed", date: record.date, quantity: number(record.quantity),
+          feedType: formula?.name || "Feed Management allocation",
+          unitPrice, totalCost: number(record.quantity) * unitPrice,
+          source: "feed-consumption", notes: record.notes || "Recorded feed consumption"
+        };
+      });
+    return [...saved, ...missingFeedRecords].sort((a, b) =>
       String(b.date || "").localeCompare(String(a.date || ""))
     );
   }
@@ -165,7 +182,7 @@
   function calculate(batch = getBatch()) {
     if (!batch) return {};
 
-    const records = batch.records || [];
+    const records = getRecords(batch);
 
     const mortality = records
       .filter(record => record.type === "mortality")
