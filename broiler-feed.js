@@ -48,6 +48,8 @@
   }
 
   async function saveState() {
+    if (cloudHydrationPromise) await cloudHydrationPromise;
+    else if (!state.ownerId) await hydrateFromCloud();
     const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
     ["ingredients", "suppliers", "purchases", "rawMovements", "formulas",
       "production", "finishedMovements", "allocations", "consumption", "priceHistory"].forEach(key => {
@@ -1559,6 +1561,8 @@
      ============================================================ */
 
   const persistAfter = fn => async (...args) => {
+    if (cloudHydrationPromise) await cloudHydrationPromise;
+    else if (!state.ownerId) await hydrateFromCloud();
     const result = fn(...args);
     await saveState();
     document.dispatchEvent(new CustomEvent("agripredict:feed-data-updated", { detail: { operation: fn.name || "feed-update" } }));
