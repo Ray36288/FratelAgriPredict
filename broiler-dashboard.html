@@ -1007,6 +1007,76 @@
 
 
         <!-- =================================================
+             DAILY RECORDS
+        ================================================== -->
+        <section class="app-page" id="dailyRecordsPage" data-page="daily-records">
+          <div class="page-heading">
+            <div>
+              <span class="eyebrow">FLOCK MANAGEMENT</span>
+              <h1>Daily Records</h1>
+              <p>Record day-to-day flock activities and review the history for this batch.</p>
+            </div>
+          </div>
+
+          <div class="record-action-grid">
+            <button type="button" class="record-action-card" data-record="feed">
+              <span class="record-icon">♧</span>
+              <strong>Record feed intake</strong>
+              <small>Record feed consumed from an existing batch allocation.</small>
+            </button>
+            <button type="button" class="record-action-card" data-record="weight">
+              <span class="record-icon">↗</span>
+              <strong>Record bird weight</strong>
+              <small>Enter a sample size and average bird weight.</small>
+            </button>
+            <button type="button" class="record-action-card" data-record="mortality">
+              <span class="record-icon">−</span>
+              <strong>Record mortality</strong>
+              <small>Record birds lost and the possible cause.</small>
+            </button>
+            <button type="button" class="record-action-card" data-record="health">
+              <span class="record-icon">＋</span>
+              <strong>Record health event</strong>
+              <small>Record vaccinations, treatments and health costs.</small>
+            </button>
+            <button type="button" class="record-action-card" data-record="expense">
+              <span class="record-icon">UGX</span>
+              <strong>Record farm expense</strong>
+              <small>Capture other running costs for this batch.</small>
+            </button>
+            <button type="button" class="record-action-card" data-record="sale">
+              <span class="record-icon">⇧</span>
+              <strong>Record bird sale</strong>
+              <small>Enter birds sold and price per bird; total value calculates automatically.</small>
+            </button>
+          </div>
+
+          <article class="content-panel">
+            <div class="panel-heading analytics-panel-heading">
+              <div>
+                <h2>Recorded activity</h2>
+                <p>Review saved records and manage shared feed consumption entries.</p>
+              </div>
+              <label class="activity-filter-label" for="activityFilter">Filter records
+                <select id="activityFilter" class="activity-filter">
+                  <option value="all">All activities</option>
+                  <option value="feed">Feed intake</option>
+                  <option value="weight">Bird weight</option>
+                  <option value="mortality">Mortality</option>
+                  <option value="health">Health events</option>
+                  <option value="expense">Farm expenses</option>
+                  <option value="sale">Bird sales</option>
+                </select>
+              </label>
+            </div>
+            <div class="activity-list" id="activityListRecords">
+              <div class="empty-state"><p>No records have been added to this batch yet.</p></div>
+            </div>
+          </article>
+        </section>
+
+
+        <!-- =================================================
              FORECASTING INTELLIGENCE
         ================================================== -->
         <section class="app-page" id="forecastIntelligencePage" data-page="forecasting">
