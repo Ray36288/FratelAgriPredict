@@ -118,7 +118,7 @@ test("ingredient analysis ranks spend and computes weighted landed cost per kg",
   assert.equal(element("#broilerIngredientSpend").textContent, "UGX 170,000");
   assert.equal(element("#broilerIngredientTop").textContent, "Maize");
   assert.equal(element("#broilerIngredientQuantity").textContent, "120 kg");
-  assert.ok(element("#broilerIngredientSpendRows").innerHTML.includes("5,000/kg"));
+  assert.ok(element("#broilerIngredientSpendRows").innerHTML.includes("UGX 1,000/kg"));
 });
 
 test("CAPEX stores directly attributable cost components and applies enterprise RLS", () => {
