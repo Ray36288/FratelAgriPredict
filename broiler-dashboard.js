@@ -123,6 +123,7 @@
       }
       data.ownerId = user.id;
       for (const batch of data.batches) {
+        syncBatchCompletion(batch);
         const saved = await window.FratelCloud.saveLivestockBatch(batch, "broiler");
         batch.cloudId = saved.cloudId;
         batch.ownerId = user.id;
@@ -209,7 +210,9 @@
     const totalCosts = chickCost + expenses + feedCost + healthCost;
 
     const initialBirds = number(batch.initialBirds);
-    const alive = Math.max(0, initialBirds - mortality - sold);
+    const additions = records.filter(record => record.type === "addition")
+      .reduce((sum, record) => sum + number(record.quantity), 0);
+    const alive = Math.max(0, initialBirds + additions - mortality - sold);
 
     const survival = initialBirds > 0
       ? (alive / initialBirds) * 100
@@ -230,6 +233,7 @@
       records,
       mortality,
       sold,
+      additions,
       alive,
       survival,
       feedConsumed,
@@ -247,6 +251,44 @@
       targetAge,
       remainingDays: Math.max(0, targetAge - age)
     };
+  }
+
+  function syncBatchCompletion(batch) {
+    if (!batch || batch.status === "completed" || batch.status === "closed") return false;
+    const stats = calculate(batch);
+    if (number(batch.initialBirds) < 1 || stats.alive > 0) return false;
+    const finalCountRecords = (batch.records || [])
+      .filter(record => ["mortality", "sale"].includes(record.type) && number(record.quantity) > 0)
+      .sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+    if (!finalCountRecords.length || stats.mortality + stats.sold < number(batch.initialBirds)) return false;
+    const lastEvent = finalCountRecords[finalCountRecords.length - 1];
+    batch.status = "completed";
+    batch.completedAt = lastEvent.date || today();
+    batch.completionReason = stats.mortality > 0 && stats.sold > 0
+      ? "All birds accounted for through mortality and sales"
+      : stats.mortality > 0 ? "All birds lost through mortality" : "All birds sold";
+    batch.completionNote = "Automatically completed when the recorded live bird count reached zero.";
+    return true;
+  }
+
+  function projectSummary() {
+    const rows = data.batches.map(batch => ({ batch, stats: calculate(batch) }));
+    return rows.reduce((total, row) => {
+      const s = row.stats;
+      total.batches += 1;
+      total.completedBatches += ["completed", "closed"].includes(row.batch.status) ? 1 : 0;
+      total.placed += number(row.batch.initialBirds);
+      total.additions += s.additions;
+      total.sold += s.sold;
+      total.mortality += s.mortality;
+      total.alive += s.alive;
+      total.feed += s.feedConsumed;
+      total.costs += s.totalCosts;
+      total.revenue += s.revenue;
+      total.profit += s.profit;
+      total.records += s.records.length;
+      return total;
+    }, { batches: 0, completedBatches: 0, placed: 0, additions: 0, sold: 0, mortality: 0, alive: 0, feed: 0, costs: 0, revenue: 0, profit: 0, records: 0 });
   }
 
   /* =======================================================
@@ -578,8 +620,13 @@
       return;
     }
 
-    if (!getBatch()) {
+    const selectedBatch = getBatch();
+    if (!selectedBatch) {
       notify("Create or select a batch first.");
+      return;
+    }
+    if (["completed", "closed"].includes(selectedBatch.status)) {
+      notify("This flock cycle is completed. Start a new batch to record new bird activities; the completed history remains available.");
       return;
     }
 
@@ -640,6 +687,10 @@
 
     if (!batch) {
       $("#recordError").textContent = "No active batch selected.";
+      return;
+    }
+    if (["completed", "closed"].includes(batch.status)) {
+      $("#recordError").textContent = "This flock cycle is completed. Create a new batch for new bird activities.";
       return;
     }
 
@@ -795,12 +846,30 @@
 
   function renderDashboard() {
     const batch = getBatch();
-
     if (!batch) return;
 
+    data.batches.forEach(syncBatchCompletion);
     const stats = calculate(batch);
-
+    const summary = projectSummary();
+    const completed = ["completed", "closed"].includes(batch.status);
     const title = batch.name || "Unnamed batch";
+
+    $("#projectBatchCount").textContent = formatNumber(summary.batches);
+    $("#projectCompletedCount").textContent = formatNumber(summary.completedBatches);
+    $("#projectPlacedCount").textContent = formatNumber(summary.placed + summary.additions);
+    $("#projectSoldCount").textContent = formatNumber(summary.sold);
+    $("#projectMortalityCount").textContent = formatNumber(summary.mortality);
+    $("#projectLiveCount").textContent = formatNumber(summary.alive);
+    $("#projectFeedTotal").textContent = formatNumber(summary.feed) + " kg";
+    $("#projectCostTotal").textContent = money(summary.costs);
+    $("#projectRevenueTotal").textContent = money(summary.revenue);
+    $("#projectProfitTotal").textContent = money(summary.profit);
+    $("#projectFlowNote").textContent = summary.alive === 0 && summary.placed > 0
+      ? "All recorded birds have been sold or lost. Your flock cycle is complete; its full history remains available below."
+      : "Whole-project totals combine every recorded flock cycle, including completed batches.";
+    $("#homeQuickActions").hidden = completed;
+    $("#homeBatchStatus").textContent = completed ? "Completed · " + (batch.completionReason || "Cycle closed") : "Active batch";
+    $("#homeBatchStatus").closest(".active-batch-status")?.classList.toggle("is-completed", completed);
     const meta = [
       batch.house,
       batch.breed,
@@ -809,17 +878,16 @@
 
     $("#homeBatchTitle").textContent = title;
     $("#homeBatchMeta").textContent = meta;
-    $("#homeBatchStatus").textContent = "Active batch";
-
     $("#batchTitle").textContent = title;
     $("#batchMeta").textContent = meta;
 
-    $("#batchStatus").textContent = "Active";
+    $("#batchStatus").textContent = completed ? "Completed" : "Active";
     $("#ageNumber").textContent = stats.age;
     $("#currentStage").textContent = lifecycleStage(stats.age);
 
-    $("#stageHint").textContent =
-      `Your flock is currently in the ${lifecycleStage(stats.age).toLowerCase()} stage.`;
+    $("#stageHint").textContent = completed
+      ? `This flock cycle closed on ${formatDate(batch.completedAt || today())}. Historical records are preserved.`
+      : `Your flock is currently in the ${lifecycleStage(stats.age).toLowerCase()} stage.`;
 
     const targetDate = new Date(
       `${batch.placementDate}T00:00:00`
@@ -1848,8 +1916,11 @@ function renderPriceSimulation() {
 
       const cloudBatches = await window.FratelCloud.loadLivestockBatches("broiler");
       data.batches = cloudBatches.map(normaliseBatch);
+      const newlyCompleted = data.batches.some(syncBatchCompletion);
 
-      activeBatchId = data.batches[0]?.id || "";
+      activeBatchId = data.batches.find(batch => !["completed", "closed"].includes(batch.status))?.id
+        || data.batches[0]?.id || "";
+      if (newlyCompleted) await saveData();
 
       if (!data.batches.length) {
         activeBatchId = "";
