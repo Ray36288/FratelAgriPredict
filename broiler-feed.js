@@ -733,10 +733,23 @@
     };
   }
 
+  function assertFormulaStockAvailable(items) {
+    const shortages = (items || []).map(item => {
+      const available = rawStock(item.ingredientId);
+      return { name: item.name || getIngredient(item.ingredientId)?.name || "Ingredient",
+        required: number(item.quantity), available, shortage: number(item.quantity) - available };
+    }).filter(item => item.shortage > 0.000001);
+    if (shortages.length) {
+      throw new Error("Cannot save this formula: insufficient ingredient stock. " +
+        shortages.map(item => `${item.name}: ${quantity(item.available)} kg available, ${quantity(item.shortage)} kg short.`).join(" "));
+    }
+  }
+
   function createFormula(data) {
     const name = assertText(data.name, "Formula name");
 
     const calculated = calculateFormula(data.items);
+    assertFormulaStockAvailable(calculated.items);
 
     const formula = {
       id: uid(),
@@ -774,6 +787,7 @@
       }
     });
     const calculated = calculateFormula(data.items, { allowInactive: true });
+    assertFormulaStockAvailable(calculated.items);
 
     original.status = "superseded";
 
@@ -895,7 +909,7 @@
       formulaVersion: formula.version,
       quantity: targetWeight,
       productionCost,
-      costPerKg: productionCost / targetWeight,
+      costPerKg: number(formula.costPerKg),
       date: data.date || today(),
       batchNumber: data.batchNumber || "",
       notes: data.notes || "",
@@ -1025,8 +1039,9 @@
       batchId: batch.id,
       formulaId: formula.id,
       quantity: qty,
-      costPerKg: number(data.costPerKg),
-      totalCost: qty * number(data.costPerKg),
+      // Formula costing is the single source of truth for every new allocation.
+      costPerKg: number(formula.costPerKg),
+      totalCost: qty * number(formula.costPerKg),
       date: data.date || today(),
       notes: data.notes || "",
       createdAt: new Date().toISOString()
