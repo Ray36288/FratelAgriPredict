@@ -8,6 +8,7 @@
     return Number.isFinite(result) ? result : 0;
   };
   const money = value => "UGX " + Math.round(number(value)).toLocaleString("en-UG");
+  const signedMoney = value => (number(value) > 0 ? "+" : number(value) < 0 ? "−" : "") + money(Math.abs(number(value)));
   const quantity = value => number(value).toLocaleString("en-UG", { maximumFractionDigits: 2 });
   const escapeHTML = value => String(value ?? "").replace(/[&<>"']/g, character => ({
     "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
@@ -306,7 +307,7 @@
     }).sort((a,b) => String(b.acquiredOn || b.createdAt || "").localeCompare(String(a.acquiredOn || a.createdAt || "")));
 
     if (!rows.length) {
-      body.innerHTML = '<tr><td colspan="8" class="empty-message">No assets match these filters. Register acquired or planned capital assets above.</td></tr>';
+      body.innerHTML = '<tr><td colspan="10" class="empty-message">No assets match these filters. Register acquired or planned capital assets above.</td></tr>';
       return;
     }
     body.innerHTML = rows.map(asset => {
@@ -314,18 +315,32 @@
       const statusClass = asset.isArchived ? "archived" : asset.status;
       const location = [asset.location, asset.houseReference].filter(Boolean).join(" · ");
       const detail = [asset.manufacturer,asset.model,asset.serialNumber].filter(Boolean).join(" · ");
+      const invoiceDetail = [
+        asset.supplierName,
+        asset.invoiceReference ? "Inv " + asset.invoiceReference : "",
+        asset.invoiceAmount == null ? "" : number(asset.invoiceAmount).toLocaleString("en-UG") + " " + (asset.invoiceCurrency || "UGX") +
+          (asset.invoiceAmountUgx == null ? "" : " ≈ " + money(asset.invoiceAmountUgx))
+      ].filter(Boolean).join(" · ");
       const acquisition = [dateText(asset.acquiredOn), asset.availableForUseOn ? "Ready " + dateText(asset.availableForUseOn) : ""].filter(Boolean).join(" · ");
+      const varianceApplicable = number(asset.budgetedCost) > 0 && !["planned","disposed"].includes(asset.status);
+      const variance = varianceApplicable ? result.cost - number(asset.budgetedCost) : null;
+      const varianceLabel = variance == null ? "—" : (Math.abs(variance) < 0.01 ? "On budget" :
+        (variance > 0 ? "Over by " : "Under by ") + money(Math.abs(variance)));
+      const varianceClass = variance == null ? "" : variance > 0.01 ? "capex-over-budget" : variance < -0.01 ? "capex-under-budget" : "capex-on-budget";
       const edit = asset.isArchived ? "" : '<button type="button" class="text-button" data-capex-edit="' + escapeHTML(asset.id) + '">Edit</button>';
       const archive = asset.isArchived ? "" : ' <button type="button" class="text-button danger-text" data-capex-archive="' + escapeHTML(asset.id) + '">Archive</button>';
       const code = asset.assetCode || "Pending code";
       return '<tr><td><strong>' + escapeHTML(code) + '</strong><span class="capex-asset-name">' +
-        escapeHTML(asset.assetName) + '</span><small>' + escapeHTML(detail || asset.assetCategory) + '</small></td>' +
+        escapeHTML(asset.assetName) + '</span><small>' + escapeHTML([detail,invoiceDetail].filter(Boolean).join(" · ") || asset.assetCategory) + '</small></td>' +
         '<td>' + escapeHTML(labels[asset.assetClass] || asset.assetClass) + '<small>' +
         escapeHTML(location || "Location not recorded") + '</small></td>' +
         '<td><span class="capex-status capex-status-' + statusClass + '">' +
         escapeHTML(labels[asset.isArchived ? "archived" : asset.status] || asset.status) + '</span></td>' +
         '<td>' + escapeHTML(acquisition || dateText(asset.createdAt?.slice?.(0,10))) + '</td>' +
-        '<td>' + money(result.cost) + '</td><td>' + money(result.accumulated) + '</td><td><strong>' +
+        '<td>' + (number(asset.budgetedCost) > 0 ? money(asset.budgetedCost) : "—") + '</td>' +
+        '<td>' + money(result.cost) + '</td>' +
+        '<td class="' + varianceClass + '">' + escapeHTML(varianceLabel) + '</td>' +
+        '<td>' + money(result.accumulated) + '</td><td><strong>' +
         money(result.netBookValue) + '</strong>' + (result.disposalGainLoss == null ? "" : '<small>Disposal gain / (loss): ' + money(result.disposalGainLoss) + '</small>') +
         '</td><td class="capex-actions">' + edit + archive + '</td></tr>';
     }).join("");
@@ -338,10 +353,19 @@
     const book = activeCapital.reduce((sum, asset) => sum + depreciation(asset).netBookValue, 0);
     const annual = activeCapital.reduce((sum, asset) => sum + depreciation(asset).annualCharge, 0);
     const inService = visible.filter(asset => asset.status === "in_service").length;
+    const budget = visible.reduce((sum, asset) => sum + number(asset.budgetedCost), 0);
+    const variance = visible.filter(asset => number(asset.budgetedCost) > 0 && !["planned","disposed"].includes(asset.status))
+      .reduce((sum, asset) => sum + capitalizedCost(asset) - number(asset.budgetedCost), 0);
     if ($("#capexGrossCost")) $("#capexGrossCost").textContent = money(gross);
     if ($("#capexNetBookValue")) $("#capexNetBookValue").textContent = money(book);
     if ($("#capexAnnualDepreciation")) $("#capexAnnualDepreciation").textContent = money(annual);
     if ($("#capexInServiceCount")) $("#capexInServiceCount").textContent = quantity(inService);
+    if ($("#capexBudgetTotal")) $("#capexBudgetTotal").textContent = money(budget);
+    if ($("#capexBudgetVarianceTotal")) {
+      $("#capexBudgetVarianceTotal").textContent = signedMoney(variance);
+      $("#capexBudgetVarianceTotal").classList.toggle("analytics-negative", variance > 0.01);
+      $("#capexBudgetVarianceTotal").classList.toggle("capex-under-budget-value", variance < -0.01);
+    }
   }
 
   function render() {
@@ -354,7 +378,7 @@
     if (loadingPromise && !force) return loadingPromise;
     if (!window.FratelCloud?.loadBroilerCapexAssets) {
       const body = $("#capexAssetRows");
-      if (body) body.innerHTML = '<tr><td colspan="8" class="empty-message">The cloud data service is unavailable. Check your connection and reload.</td></tr>';
+      if (body) body.innerHTML = '<tr><td colspan="10" class="empty-message">The cloud data service is unavailable. Check your connection and reload.</td></tr>';
       return [];
     }
     loadingPromise = (async () => {
@@ -366,7 +390,7 @@
       return assets;
     })().catch(error => {
       const body = $("#capexAssetRows");
-      if (body) body.innerHTML = '<tr><td colspan="8" class="empty-message">CAPEX assets could not be loaded: ' + escapeHTML(error.message || "Check your connection.") + '</td></tr>';
+      if (body) body.innerHTML = '<tr><td colspan="10" class="empty-message">CAPEX assets could not be loaded: ' + escapeHTML(error.message || "Check your connection.") + '</td></tr>';
       throw error;
     }).finally(() => { loadingPromise = null; });
     return loadingPromise;
@@ -430,14 +454,16 @@
       return [
         asset.assetCode,asset.assetName,asset.assetCategory,asset.assetClass,asset.status,
         asset.location,asset.houseReference,asset.acquiredOn,asset.availableForUseOn,
-        d.cost,d.accumulated,d.netBookValue,asset.depreciationMethod,
+        number(asset.budgetedCost),d.cost,
+        number(asset.budgetedCost) > 0 && !["planned","disposed"].includes(asset.status) ? d.cost - number(asset.budgetedCost) : "",
+        d.accumulated,d.netBookValue,asset.depreciationMethod,
         asset.usefulLifeMonths,asset.residualValue,d.annualCharge,
         asset.supplierName,asset.invoiceReference,asset.serialNumber
       ];
     });
     const headers = ["Asset code","Asset name","Category","Class","Status","Location","House / unit",
-      "Acquired on","Available for use on","Capitalized cost UGX","Accumulated depreciation UGX",
-      "Estimated net book value UGX","Depreciation method","Useful life months","Residual value UGX",
+      "Acquired on","Available for use on","Approved budget UGX","Capitalized cost UGX","Actual less budget UGX",
+      "Accumulated depreciation UGX","Estimated net book value UGX","Depreciation method","Useful life months","Residual value UGX",
       "Indicative annual depreciation UGX","Supplier","Invoice reference","Serial number"];
     const csvCell = value => '"' + String(value ?? "").replace(/"/g,'""') + '"';
     const content = [headers,...rows].map(row => row.map(csvCell).join(",")).join("\r\n");
