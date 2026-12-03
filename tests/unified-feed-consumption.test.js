@@ -39,8 +39,21 @@ test("deleted feed consumption rows are removed from the cloud snapshot", () => 
   assert.ok(cloudData.includes('remove("feed_consumption"'));
 });
 
-test("the whole-farm dashboard de-duplicates mirrored feed records", () => {
+test("the whole-farm dashboard uses canonical quantities and costs for mirrored feed records", () => {
+  assert.ok(portfolio.includes("const canonicalById = new Map"));
+  assert.ok(portfolio.includes("const canonical = canonicalById.get(String(record.id))"));
+  assert.ok(portfolio.includes('["feed-management", "feed-consumption"].includes(record.source) && !canonical'));
   assert.ok(portfolio.includes("const broilerRecordIds = new Set"));
-  assert.ok(portfolio.includes("if (broilerRecordIds.has(String(record.id))) return;"));
   assert.ok(feedUI.includes('new CustomEvent("agripredict:farm-records-updated")'));
+});
+
+test("the broiler dashboard prefers canonical quantities and ignores stale mirrored rows after deletion", () => {
+  assert.ok(dashboard.includes("const canonicalById = new Map"));
+  assert.ok(dashboard.includes("const normalisedSaved = saved.map"));
+  assert.ok(dashboard.includes('["feed-management", "feed-consumption"].includes(record.source) && !canonical'));
+});
+
+test("feed writes cannot save a partial state before cloud hydration finishes", () => {
+  assert.ok(feedEngine.includes("if (cloudHydrationPromise) await cloudHydrationPromise"));
+  assert.ok(feedEngine.includes("else if (!state.ownerId) await hydrateFromCloud()"));
 });
