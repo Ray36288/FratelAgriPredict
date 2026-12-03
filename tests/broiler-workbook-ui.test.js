@@ -113,6 +113,16 @@ test("supplier and purchase records expose edit and delete controls", () => {
   assert.ok(feedEngine.includes("updatePurchase: persistAfter(updatePurchase)"));
   assert.ok(feedEngine.includes("deletePurchase: persistAfter(deletePurchase)"));
 });
+test("formula editor displays stock shortages without blocking recipe saving", () => {
+  assert.ok(feedUI.includes("function formulaStockMessage(items)"));
+  assert.ok(feedUI.includes("formulaStockMessage(draftFormulaItems)"));
+  assert.ok(feedUI.includes("formulaStockMessage(formula.items)"));
+  assert.ok(dashboard.includes("Stock Availability"));
+  assert.ok(dashboard.includes("id=\"formulaStockStatus\""));
+  assert.ok(feedEngine.includes("if (rawStock(item.ingredientId) < item.quantity)"));
+  assert.ok(feedEngine.includes("Only deduct ingredients after all stock checks pass."));
+});
+
 test("reference workbook and detailed reports are collapsed by default", () => {
   assert.ok(source.includes('<details class=\\\"bwi-details bwi-reference\\\">'));
   assert.ok(source.includes('<details class=\\\"bwi-details bwi-report-details\\\">'));
