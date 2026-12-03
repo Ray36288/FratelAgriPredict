@@ -132,7 +132,8 @@ test("CAPEX stores directly attributable cost components and applies enterprise 
   assert.ok(cloudSource.includes("saveBroilerCapexAsset"));
   assert.ok(cloudSource.includes("archiveBroilerCapexAsset"));
   assert.ok(cloudSource.includes("invoiceAmountUgx"));
-  assert.ok(capexFxMigration.includes("invoice_amount_ugx numeric(18,2)"));\n  assert.ok(capexFxMigration.includes("generated always"));
+  assert.ok(capexFxMigration.includes("invoice_amount_ugx numeric(18,2)"));
+  assert.ok(capexFxMigration.includes("generated always"));
 });
 
 test("CAPEX capitalized cost separates recoverable taxes and applies direct-cost components", async () => {
