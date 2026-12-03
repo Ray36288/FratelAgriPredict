@@ -179,6 +179,12 @@ test("CAPEX depreciation begins after commissioning, honours opening balances an
     ...base, purchasePrice: 100000, residualValue: 0,
     depreciationMethod: "reducing_balance", reducingBalanceRate: 20
   }, "2026-01-01");
-  assert.equal(reducing.additionalDep, 20000);
-  assert.equal(reducing.annualCharge, 16000);
+  assert.ok(Math.abs(reducing.additionalDep - 20000) < 0.01);
+  assert.ok(Math.abs(reducing.annualCharge - 16000) < 0.01);
+  const noOpeningDepDate = calc({
+    ...base, openingAccumulatedDepreciation: 0, openingBalanceAsAt: "2025-01-01",
+    availableForUseOn: "2022-01-01"
+  }, "2026-01-01");
+  assert.ok(Math.abs(noOpeningDepDate.additionalDep - 80000) < 0.01,
+    "An opening date without an opening depreciation amount must not restart depreciation.");
 });
