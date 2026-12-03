@@ -312,3 +312,15 @@ test("bird sale form shows a read-only live total and requires a unit selling pr
   assert.ok(dashboardJs.includes("unitPrice.addEventListener(\"input\""));
   assert.ok(dashboardJs.includes("saleDate.addEventListener(\"change\""));
 });
+
+
+test("Broiler Daily Records page exists and activity rendering tolerates optional containers", () => {
+  assert.ok(dashboardHtml.includes('data-page="daily-records"'));
+  assert.ok(dashboardHtml.includes('id="activityFilter"'));
+  assert.ok(dashboardHtml.includes('id="activityListRecords"'));
+  for (const type of ["feed", "weight", "mortality", "health", "expense", "sale"]) {
+    assert.ok(dashboardHtml.includes('data-record="' + type + '"'), "Missing daily record action: " + type);
+  }
+  assert.ok(dashboardJs.includes('if (overviewActivity) overviewActivity.innerHTML = html;'));
+  assert.ok(dashboardJs.includes('if (dailyRecordsActivity) dailyRecordsActivity.innerHTML = html;'));
+});
