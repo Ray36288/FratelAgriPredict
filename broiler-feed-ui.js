@@ -413,8 +413,8 @@
         if(!allocation)return;
         const used=state.consumption.filter(x=>x.allocationId===allocation.id&&["feed","transfer_out"].includes(x.type)).reduce((sum,x)=>sum+n(x.quantity),0);
         openForm("Edit batch allocation",[
-          field("batchId","Broiler batch","select",{value:allocation.batchId,options:batchOptions()}),
-          field("formulaId","Generated formula","select",{value:allocation.formulaId,options:formulaOptions()}),
+          field("batchId","Broiler batch","select",{value:allocation.batchId,options:used>0.000001?[{value:allocation.batchId,label:APP.getBatch(allocation.batchId)?.name||"Current batch"}]:batchOptions()}),
+          field("formulaId","Generated formula","select",{value:allocation.formulaId,options:used>0.000001?[{value:allocation.formulaId,label:state.formulas.find(x=>x.id===allocation.formulaId)?.name||"Current formula"}]:formulaOptions()}),
           field("quantity","Quantity issued (kg)","number",{min:Math.max(0.01,used),step:"0.01",value:allocation.quantity}),
           field("date","Allocation date","date",{value:allocation.date}),
           field("notes","Notes","text",{required:false,value:allocation.notes||""})
@@ -422,8 +422,6 @@
         if(used>0.000001){
           const batchField=$('#feedEntryFields select[name="batchId"]');
           const formulaField=$('#feedEntryFields select[name="formulaId"]');
-          if(batchField)batchField.disabled=true;
-          if(formulaField)formulaField.disabled=true;
           const hint=document.createElement("p");hint.className="form-help";hint.textContent=`${fmt(used)} kg has already been consumed or transferred. Batch and formula are locked; quantity cannot be reduced below this amount.`;
           $('#feedEntryFields')?.append(hint);
         }
