@@ -79,3 +79,13 @@ test("recorded broiler sales expose a confirmed delete action with rollback on s
   assert.match(source, /batch\.records\.splice\(saleIndex, 0, sale\)/);
   assert.match(source, /Bird sale deleted from your online farm records/);
 });
+
+
+test("Price Management shows where selected-batch costs are spent", () => {
+  assert.match(dashboard, /function renderExpenseAllocation\(batch\)/);
+  assert.match(dashboard, /Chick purchase/);
+  assert.match(dashboard, /Feed consumed/);
+  assert.match(dashboard, /Health and treatment/);
+  assert.match(dashboard, /priceExpenseAllocation/);
+  assert.match(dashboard, /aria-valuenow/);
+});
