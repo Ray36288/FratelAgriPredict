@@ -1793,21 +1793,21 @@ function renderPriceSimulation() {
       return;
     }
     output.innerHTML = `
-      <div class="expense-allocation-total">
+      <div class="expense-allocation-total" style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--border-color,#e5e7eb)">
         <span>Total recorded costs for ${escapeHTML(batch.name || "selected batch")}</span>
         <strong>${money(total)}</strong>
       </div>
-      <div class="expense-allocation-list">
+      <div class="expense-allocation-list" style="display:grid;gap:16px;padding-top:16px">
         ${rows.map(([category, amount]) => {
           const share = amount / total * 100;
           return `
             <div class="expense-allocation-row">
-              <div class="expense-allocation-label">
+              <div class="expense-allocation-label" style="display:flex;justify-content:space-between;gap:12px;margin-bottom:6px">
                 <strong>${escapeHTML(category)}</strong>
                 <span>${money(amount)} · ${formatNumber(share)}%</span>
               </div>
-              <div class="expense-allocation-track" role="progressbar" aria-label="${escapeHTML(category)} share of recorded costs" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${share.toFixed(1)}">
-                <div class="expense-allocation-fill" style="width:${Math.max(0, Math.min(100, share))}%"></div>
+              <div class="expense-allocation-track" role="progressbar" aria-label="${escapeHTML(category)} share of recorded costs" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${share.toFixed(1)}" style="height:12px;background:var(--surface-muted,#e5e7eb);border-radius:999px;overflow:hidden">
+                <div class="expense-allocation-fill" style="width:${Math.max(0, Math.min(100, share))}%;height:100%;background:var(--accent-color,#27845b);border-radius:999px"></div>
               </div>
             </div>`;
         }).join("")}
