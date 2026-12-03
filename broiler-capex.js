@@ -135,6 +135,12 @@
     const formula = $("#capexCostFormula");
     if (formula) formula.textContent = money(costs) + " directly attributable cost − " + money(discount) +
       " discounts. Recoverable tax (" + money(values.recoverableTaxAmount) + ") is excluded.";
+    const invoiceEquivalent = $("#capexInvoiceAmountUGX");
+    if (invoiceEquivalent) {
+      invoiceEquivalent.textContent = values.invoiceAmount === ""
+        ? "Not entered"
+        : money(number(values.invoiceAmount) * number(values.exchangeRateToUgx || 1));
+    }
   }
 
   function resetForm() {
@@ -209,6 +215,16 @@
     }
     if (values.openingBalanceAsAt && values.availableForUseOn && values.openingBalanceAsAt < values.availableForUseOn) {
       return "The opening balance date cannot be before the available-for-use date.";
+    }
+    if (values.openingAccumulatedDepreciation && values.openingBalanceAsAt > isoToday()) {
+      return "The opening accumulated depreciation date cannot be in the future.";
+    }
+    if (["in_service","under_repair","idle","disposed","retired"].includes(values.status) &&
+      values.availableForUseOn && values.availableForUseOn > isoToday()) {
+      return "An asset marked as commissioned, in service, idle, under repair, retired or disposed cannot have a future available-for-use date.";
+    }
+    if (values.status === "disposed" && values.disposalDate > isoToday()) {
+      return "A disposal date cannot be in the future.";
     }
     if (values.status === "disposed") {
       if (!values.disposalDate) return "Enter the disposal date for a disposed asset.";
