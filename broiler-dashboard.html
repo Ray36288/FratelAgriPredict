@@ -1487,6 +1487,7 @@
                   <label>Source invoice currency<input name="invoiceCurrency" maxlength="3" value="UGX"></label>
                   <label>Source invoice amount (source currency)<input type="number" name="invoiceAmount" min="0" step="any"></label>
                   <label>Historical exchange rate to UGX<input type="number" name="exchangeRateToUgx" min="0.00000001" step="any" value="1"><small>Evidence only: enter the actual historical rate used. Enter all cost components below in UGX.</small></label>
+                  <div class="capex-invoice-equivalent"><span>Source invoice equivalent (UGX)</span><strong id="capexInvoiceAmountUGX">Not entered</strong><small>Calculated from source invoice amount × historical exchange rate. It is not automatically treated as the capitalized purchase price.</small></div>
                   <label>Approved / planned budget (UGX)<input type="number" name="budgetedCost" min="0" step="1000" value="0"></label>
                   <label>Acquisition base / fair value / construction cost (UGX)<input type="number" name="purchasePrice" min="0" step="any" value="0"></label>
                   <label>Delivery and freight (UGX)<input type="number" name="deliveryCost" min="0" step="any" value="0"></label>
