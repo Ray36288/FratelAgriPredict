@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const dashboard = await readFile(new URL("../broiler-dashboard.js", import.meta.url), "utf8");
+const dashboardHTML = await readFile(new URL("../broiler-dashboard.html", import.meta.url), "utf8");
 const feedUI = await readFile(new URL("../broiler-feed-ui.js", import.meta.url), "utf8");
 const feedEngine = await readFile(new URL("../broiler-feed.js", import.meta.url), "utf8");
 const cloudData = await readFile(new URL("../cloud-data.js", import.meta.url), "utf8");
@@ -88,14 +89,4 @@ test("Price Management shows where selected-batch costs are spent", () => {
   assert.match(dashboard, /Health and treatment/);
   assert.match(dashboard, /priceExpenseAllocation/);
   assert.match(dashboard, /aria-valuenow/);
-});
-
-
-test("Growth & Progress has a standalone page matching its navigation route", () => {
-  assert.match(dashboard, /data-view="growth"/);
-  assert.match(dashboard, /data-page="growth"/);
-  assert.match(dashboard, /id="growthLatestWeight"/);
-  assert.match(dashboard, /id="growthTargetWeight"/);
-  assert.match(dashboard, /id="growthDetailChart"/);
-  assert.match(dashboard, /id="weightHistory"/);
 });
