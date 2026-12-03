@@ -1178,6 +1178,26 @@
     return record;
   }
 
+  function updateConsumption(consumptionId, changes) {
+    const record = state.consumption.find(item => item.id === consumptionId && item.type === "feed");
+    if (!record) throw new Error("Daily feed consumption record not found.");
+    const allocation = state.allocations.find(item => item.id === record.allocationId && item.batchId === record.batchId);
+    if (!allocation) throw new Error("The original feed allocation could not be found. This record cannot be edited.");
+    const quantity = changes.quantity === undefined ? number(record.quantity) : positive(changes.quantity, "Consumption quantity");
+    const otherUsed = sum(state.consumption.filter(item =>
+      item.id !== record.id && item.allocationId === allocation.id && ["feed", "transfer_out"].includes(item.type)
+    ), item => item.quantity);
+    if (otherUsed + quantity > allocation.quantity + 0.000001) {
+      throw new Error("This change would exceed the feed remaining in the allocation.");
+    }
+    const date = changes.date === undefined ? record.date : changes.date;
+    assertDate(date);
+    record.quantity = quantity;
+    record.date = date;
+    record.updatedAt = new Date().toISOString();
+    return record;
+  }
+
   function allocationRemaining(allocation) {
     const used = sum(state.consumption.filter(item =>
       item.allocationId === allocation.id && ["feed", "transfer_out"].includes(item.type)
@@ -1578,6 +1598,7 @@
     updateAllocation: persistAfter(updateAllocation),
     deleteAllocation: persistAfter(deleteAllocation),
     recordConsumption: persistAfter(recordConsumption),
+    updateConsumption: persistAfter(updateConsumption),
     recordMortality: persistAfter(recordMortality),
     birdsAliveOnDate,
     batchFeedSummary,
