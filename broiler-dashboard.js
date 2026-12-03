@@ -155,6 +155,7 @@
     );
     const normalisedSaved = saved.map(record => {
       const canonical = record.type === "feed" ? canonicalById.get(String(record.id)) : null;
+      if (record.type === "feed" && ["feed-management", "feed-consumption"].includes(record.source) && !canonical) return null;
       if (!canonical) return record;
       const allocation = allocations.find(item => item.id === canonical.allocationId);
       const formula = formulas.find(item => item.id === allocation?.formulaId);
@@ -166,7 +167,8 @@
         source: "feed-consumption", notes: canonical.notes || record.notes || "Recorded feed consumption"
       };
     });
-    const savedIds = new Set(normalisedSaved.map(record => String(record.id)));
+    const activeSavedRecords = normalisedSaved.filter(Boolean);
+    const savedIds = new Set(activeSavedRecords.map(record => String(record.id)));
     const missingFeedRecords = [...canonicalById.values()]
       .filter(record => !savedIds.has(String(record.id)))
       .map(record => {
@@ -180,7 +182,7 @@
           source: "feed-consumption", notes: record.notes || "Recorded feed consumption"
         };
       });
-    return [...normalisedSaved, ...missingFeedRecords].sort((a, b) =>
+    return [...activeSavedRecords, ...missingFeedRecords].sort((a, b) =>
       String(b.date || "").localeCompare(String(a.date || ""))
     );
   }
