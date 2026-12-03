@@ -19,11 +19,21 @@
   let draftFormulaItems = [];
   let editingFormulaId = null;
 
+  function formulaStockMessage(items) {
+    const shortages=(items||[]).map(item=>{
+      const available=Math.max(0,n(APP.rawStock(item.ingredientId)));
+      const required=Math.max(0,n(item.quantity));
+      return {name:item.name||APP.getIngredient(item.ingredientId)?.name||"Ingredient",available,shortage:Math.max(0,required-available)};
+    }).filter(item=>item.shortage>0.000001);
+    if(!shortages.length) return '<span class="formula-stock-available" role="status">Stock available for this recipe</span>';
+    return '<span class="formula-stock-shortage" role="status">Insufficient stock: '+shortages.map(item=>esc(item.name)+": "+fmt(item.shortage)+" kg short ("+fmt(item.available)+" kg available)").join("; ")+"</span>";
+  }
   function renderDraftFormula() {
     const body=$("#formulaIngredientTableBody");
     if(!body) return;
     if(!draftFormulaItems.length) {
-      body.innerHTML='<tr><td colspan="6" class="empty-state">Add ingredients to begin formulating.</td></tr>';
+      body.innerHTML='<tr><td colspan="7" class="empty-state">Add ingredients to begin formulating.</td></tr>';
+      const stockStatus=$("#formulaStockStatus");if(stockStatus)stockStatus.innerHTML="Add ingredients to check stock availability.";
       ["formulaTotalWeight","formulaSummaryWeight"].forEach(id=>{const el=$("#"+id);if(el)el.textContent="0 kg";});
       ["formulaTotalCost","formulaSummaryCost","formulaCostPerKg"].forEach(id=>{const el=$("#"+id);if(el)el.textContent="UGX 0";});
       const inclusion=$("#formulaTotalInclusion");if(inclusion)inclusion.textContent="0%";
@@ -38,7 +48,9 @@
     body.innerHTML=draftFormulaItems.map((item,index)=>{
       const cost=n(item.quantity)*n(item.unitPrice);
       const rate=totalWeight>0?n(item.quantity)/totalWeight*100:0;
-      return `<tr><td>${esc(item.name)}</td><td><input type="number" min="0.001" step="0.001" aria-label="Quantity of ${esc(item.name)} in kilograms" data-draft-quantity="${index}" value="${esc(item.quantity)}"> kg</td><td>${money(item.unitPrice)}</td><td>${money(cost)}</td><td>${fmt(rate)}%</td><td><button type="button" class="text-button" data-draft-remove="${index}">Remove</button></td></tr>`;
+      const available=APP.rawStock(item.ingredientId),shortage=Math.max(0,n(item.quantity)-n(available));
+      const stockCell=shortage>0.000001?`<span class="formula-stock-shortage">${fmt(shortage)} kg short<br>${fmt(available)} kg available</span>`:`<span class="formula-stock-available">${fmt(available)} kg available</span>`;
+      return `<tr><td>${esc(item.name)}</td><td><input type="number" min="0.001" step="0.001" aria-label="Quantity of ${esc(item.name)} in kilograms" data-draft-quantity="${index}" value="${esc(item.quantity)}"> kg</td><td>${money(item.unitPrice)}</td><td>${money(cost)}</td><td>${fmt(rate)}%</td><td>${stockCell}</td><td><button type="button" class="text-button" data-draft-remove="${index}">Remove</button></td></tr>`;
     }).join("");
     setText("formulaTotalWeight",`${fmt(totalWeight)} kg`);
     setText("formulaSummaryWeight",`${fmt(totalWeight)} kg`);
@@ -46,16 +58,18 @@
     setText("formulaSummaryCost",money(totalCost));
     setText("formulaCostPerKg",money(totalWeight>0?totalCost/totalWeight:0));
     setText("formulaTotalInclusion",`${fmt(totalWeight>0?100:0)}%`);
+    const stockStatus=$("#formulaStockStatus");if(stockStatus)stockStatus.innerHTML=formulaStockMessage(draftFormulaItems);
   }
   function setText(id,value) { const el=$("#"+id); if(el) el.textContent=value; }
 
   function renderSavedFormula(formula) {
     const body=$("#formulaIngredientTableBody"); if(!body) return;
     const items=formula?.items||[];
-    body.innerHTML=items.length?items.map(item=>`<tr><td>${esc(item.name)}</td><td>${fmt(item.quantity)} kg</td><td>${money(item.unitPrice)}</td><td>${money(item.cost)}</td><td>${fmt(item.inclusionRate)}%</td><td>—</td></tr>`).join(""):'<tr><td colspan="6" class="empty-state">Add ingredients to begin formulating.</td></tr>';
+    body.innerHTML=items.length?items.map(item=>{const available=APP.rawStock(item.ingredientId),shortage=Math.max(0,n(item.quantity)-n(available));const stockCell=shortage>0.000001?`<span class="formula-stock-shortage">${fmt(shortage)} kg short<br>${fmt(available)} kg available</span>`:`<span class="formula-stock-available">${fmt(available)} kg available</span>`;return `<tr><td>${esc(item.name)}</td><td>${fmt(item.quantity)} kg</td><td>${money(item.unitPrice)}</td><td>${money(item.cost)}</td><td>${fmt(item.inclusionRate)}%</td><td>${stockCell}</td><td>—</td></tr>`;}).join(""):'<tr><td colspan="7" class="empty-state">Add ingredients to begin formulating.</td></tr>';
     setText("formulaTotalWeight",`${fmt(formula?.totalWeight)} kg`); setText("formulaSummaryWeight",`${fmt(formula?.totalWeight)} kg`);
     setText("formulaTotalCost",money(formula?.totalCost)); setText("formulaSummaryCost",money(formula?.totalCost));
     setText("formulaCostPerKg",money(formula?.costPerKg)); setText("formulaTotalInclusion",items.length?"100%":"0%");
+    const stockStatus=$("#formulaStockStatus");if(stockStatus)stockStatus.innerHTML=formulaStockMessage(items);
   }
   function clearFormulaEditor() {
     editingFormulaId=null; draftFormulaItems=[];
@@ -156,7 +170,7 @@
       return !query || [formula.name,formula.stage,ingredientText].join(" ").toLowerCase().includes(query);
     });
     host.innerHTML=matches.length?matches.map(formula=>`<div class="feed-list-row">
-      <div><strong>${esc(formula.name)}</strong><span>${esc(formula.stage)} · ${money(formula.costPerKg)}/kg · v${Number(formula.version||1)}</span></div>
+      <div><strong>${esc(formula.name)}</strong><span>${esc(formula.stage)} · ${money(formula.costPerKg)}/kg · v${Number(formula.version||1)} · ${formulaStockMessage(formula.items)}</span></div>
       <div class="feed-list-actions">
         <button type="button" class="text-button" data-formula-edit="${esc(formula.id)}">Edit</button>
         <button type="button" class="text-button danger-text" data-formula-delete="${esc(formula.id)}">Delete</button>
