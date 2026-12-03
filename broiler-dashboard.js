@@ -384,6 +384,8 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  $("#projectNewBatchBtn")?.addEventListener("click", () => showSetup());
+
   function openWorkspace() {
     $("#setupView").hidden = true;
     $("#workspaceView").hidden = false;
@@ -867,6 +869,17 @@
     $("#projectFlowNote").textContent = summary.alive === 0 && summary.placed > 0
       ? "All recorded birds have been sold or lost. Your flock cycle is complete; its full history remains available below."
       : "Whole-project totals combine every recorded flock cycle, including completed batches.";
+    $("#projectBatchHistory").innerHTML = [...data.batches]
+      .sort((a, b) => String(b.placementDate || "").localeCompare(String(a.placementDate || "")))
+      .map(item => {
+        const itemStats = calculate(item);
+        const itemClosed = ["completed", "closed"].includes(item.status);
+        return `<div class="project-batch-row">
+          <span><strong>${escapeHTML(item.name || "Unnamed flock")}</strong><small>${formatDate(item.placementDate)} · ${formatNumber(item.initialBirds)} placed</small></span>
+          <span><b>${itemClosed ? "Completed" : "Active"}</b><small>${formatNumber(itemStats.sold)} sold · ${formatNumber(itemStats.mortality)} lost · ${formatNumber(itemStats.alive)} remaining</small></span>
+          <button type="button" class="btn btn-outline" data-switch-batch="${escapeHTML(item.id)}">${item.id === activeBatchId ? "Selected" : "View cycle"}</button>
+        </div>`;
+      }).join("");
     $("#homeQuickActions").hidden = completed;
     $("#homeBatchStatus").textContent = completed ? "Completed · " + (batch.completionReason || "Cycle closed") : "Active batch";
     $("#homeBatchStatus").closest(".active-batch-status")?.classList.toggle("is-completed", completed);
