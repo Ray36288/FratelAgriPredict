@@ -982,6 +982,11 @@
               </div>
             </div>
 
+            <div class="growth-weight-progress" aria-live="polite">
+              <div><strong>Weight progress</strong><span id="growthWeightProgressValue">Not available</span></div>
+              <div class="growth-weight-progress-track"><div id="growthWeightProgressBar"></div></div>
+              <p id="growthWeightProgressNote" class="form-help">Record a bird weight and set a target weight to calculate progress.</p>
+            </div>
             <div id="growthDetailChart" class="chart-container">
               <div class="empty-state">
                 <p>Record bird weights to build your growth chart.</p>
@@ -1881,6 +1886,13 @@
                 <p>Monitor raw ingredients and manufactured feed separately.</p>
             </div>
         </div>
+
+        <div class="analytics-kpis inventory-value-kpis" aria-live="polite">
+            <div><small>Raw ingredient stock value</small><strong id="feedRawInventoryValue">UGX 0</strong></div>
+            <div><small>Finished feed stock value</small><strong id="feedFinishedInventoryValue">UGX 0</strong></div>
+            <div><small>Total feed inventory value</small><strong id="feedTotalInventoryValue">UGX 0</strong></div>
+        </div>
+        <p class="form-help">Estimated value of stock currently on hand. Raw ingredients use the latest landed ingredient cost (or recorded receipt cost if no current price exists); finished feed uses recorded production cost. Raw and finished stocks are counted separately to avoid double-counting ingredients already used in production.</p>
 
         <div class="inventory-subtabs">
             <button type="button" class="active" data-inventory-tab="raw">Raw Materials</button>
