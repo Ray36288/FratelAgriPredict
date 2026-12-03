@@ -160,7 +160,7 @@ test("CAPEX validation rejects missing disposal details, future opening balances
   const valid = {
     assetName:"Standby generator", assetCategory:"power_system", assetClass:"machinery_equipment",
     acquisitionMethod:"purchased", acquiredOn:"2025-01-01", availableForUseOn:"2025-02-01",
-    status:"in_service", purchasePrice:"120000", deliveryCost:"0", sitePreparationCost:"0",
+    status:"in_service", invoiceCurrency:"UGX", purchasePrice:"120000", deliveryCost:"0", sitePreparationCost:"0",
     installationCost:"0", nonrecoverableTaxCost:"0", professionalFees:"0", otherDirectCost:"0",
     discountAmount:"0", recoverableTaxAmount:"0", exchangeRateToUgx:"1",
     depreciationMethod:"straight_line", usefulLifeMonths:"60", residualValue:"0",
@@ -172,6 +172,9 @@ test("CAPEX validation rejects missing disposal details, future opening balances
   assert.match(validate({ ...valid, status:"disposed", disposalDate:"" }), /Enter the disposal date/);
   assert.match(validate({ ...valid, openingAccumulatedDepreciation:"1000", openingBalanceAsAt:"2099-01-01" }), /cannot be in the future/);
   assert.match(validate({ ...valid, availableForUseOn:"2099-01-01" }), /cannot have a future available-for-use date/);
+  assert.match(validate({ ...valid, deliveryCost:"-1" }), /must be a valid non-negative amount/);
+  assert.match(validate({ ...valid, invoiceCurrency:"US" }), /three-letter source invoice currency/);
+  assert.match(validate({ ...valid, usefulLifeMonths:"60.5" }), /positive whole number of months/);
 });
 
 test("CAPEX page includes custody, commissioning, lifecycle, cost and depreciation controls", () => {
