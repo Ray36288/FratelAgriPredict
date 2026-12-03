@@ -414,6 +414,10 @@
   }
 
   window.AgriPredictFarmPortfolio = {render,setProjects,registerSource,publishInventory,publishExpenses,getSnapshot:()=>latestModel||buildModel(),periods:[...PERIODS],refreshCloud:hydrateCloudPortfolio};
+  window.addEventListener("agripredict:farm-records-updated", () => {
+    cloudPortfolioPromise = null;
+    hydrateCloudPortfolio();
+  });
   hydrateCloudPortfolio();
   window.addEventListener("focus", () => { cloudPortfolioPromise = null; hydrateCloudPortfolio(); });
 })();
