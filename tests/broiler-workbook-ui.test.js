@@ -137,17 +137,16 @@ test("formula saving rejects ingredient quantities above available raw stock", (
   assert.ok(feedUI.includes("requested>available+0.000001"));
 });
 
-test("feed transfers are limited to same-project batches and retain the original feed cost", () => {
-  assert.ok(feedEngine.includes("function transferFeed(data)"));
-  assert.ok(feedEngine.includes("function transferableAllocations()"));
-  assert.ok(feedEngine.includes("type: \"transfer_out\""));
-  assert.ok(feedEngine.includes("transferredOutCost"));
-  assert.ok(feedEngine.includes("transferableAllocations,"));
-  assert.ok(feedUI.includes("feedTransferHistoryBody"));
-  assert.ok(dashboard.includes('data-feed-tab="transfers"'));
-  assert.ok(dashboard.includes('id="createFeedTransferBtn"'));
-  assert.ok(feedEngine.includes("AGRI_FEED_TRANSFER:"));
-  assert.ok(cloudData.includes('startsWith("AGRI_FEED_TRANSFER:")'));
+test("batch allocations can be edited and safely deleted with stock reversal", () => {
+  assert.ok(feedEngine.includes("function updateAllocation(allocationId, changes)"));
+  assert.ok(feedEngine.includes("function deleteAllocation(allocationId)"));
+  assert.ok(feedEngine.includes("allocation_reversal"));
+  assert.ok(feedEngine.includes("already consumed or transferred"));
+  assert.ok(feedUI.includes("data-allocation-edit"));
+  assert.ok(feedUI.includes("data-allocation-delete"));
+  assert.ok(dashboard.includes('data-feed-tab="allocation"'));
+  assert.ok(!dashboard.includes('data-feed-tab="transfers"'));
+  assert.ok(!feedUI.includes("createFeedTransferBtn"));
 });
 
 test("batch allocation always takes cost per kg from the generated formula", () => {
