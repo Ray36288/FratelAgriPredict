@@ -1292,17 +1292,17 @@
     editingSaleId = sale.id;
     $("#modalTitle").textContent = recordDefinitions.sale.title;
     $("#recordFields").innerHTML = recordDefinitions.sale.fields.map(field => fieldHTML(field, "sale")).join("");
-    $("#recordFields [name="date"]").value = sale.date || today();
-    $("#recordFields [name="quantity"]").value = sale.quantity ?? "";
-    const priceField = $("#recordFields [name="unitPrice"]");
+    $("#recordFields [name='date']").value = sale.date || today();
+    $("#recordFields [name='quantity']").value = sale.quantity ?? "";
+    const priceField = $("#recordFields [name='unitPrice']");
     priceField.value = sale.unitPrice ?? "";
     priceField.dataset.userEdited = "true";
-    $("#recordFields [name="customer"]").value = sale.customer || "";
-    $("#recordFields [name="notes"]").value = sale.notes || "";
+    $("#recordFields [name='customer']").value = sale.customer || "";
+    $("#recordFields [name='notes']").value = sale.notes || "";
     bindBirdSaleCalculator(batch);
     $("#recordError").textContent = "";
     $("#recordModal").hidden = false;
-    $("#recordFields [name="date"]").focus();
+    $("#recordFields [name='date']").focus();
   }
 
   document.addEventListener("click", async event => {
