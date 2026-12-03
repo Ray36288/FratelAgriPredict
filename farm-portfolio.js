@@ -195,6 +195,7 @@
         if (!record || !record.date) return;
         if (record.type === "feed") {
           const canonical = canonicalById.get(String(record.id));
+          if (["feed-management", "feed-consumption"].includes(record.source) && !canonical) return;
           const allocation = canonical ? allocations.find(item=>item.id===canonical.allocationId) : null;
           const quantity = canonical ? number(canonical.quantity) : number(record.quantity);
           const amount = canonical ? quantity*number(allocation?.costPerKg) : (number(record.totalCost) || quantity*number(record.unitPrice));
