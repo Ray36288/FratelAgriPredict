@@ -183,6 +183,12 @@ test("CAPEX page includes custody, commissioning, lifecycle, cost and depreciati
   ]) assert.ok(dashboardHtml.includes('name="' + item + '"'), "Missing CAPEX field " + item);
   assert.ok(dashboardHtml.includes('data-view="capex"'));
   assert.ok(dashboardHtml.includes("Export CSV"));
+  assert.ok(dashboardHtml.includes('id="capexBudgetTotal"'));
+  assert.ok(dashboardHtml.includes('id="capexBudgetVarianceTotal"'));
+  assert.ok(dashboardHtml.includes("<th>Approved budget</th>"));
+  assert.ok(capexSource.includes("function exportCsv()"));
+  assert.ok(capexSource.includes('"Actual less budget UGX"'));
+  assert.ok(capexSource.includes("capexInvoiceAmountUGX"));
   assert.ok(dashboardHtml.includes("Routine servicing and repairs are operating costs"));
   assert.ok(dashboardJs.includes('if (view === "capex")'));
 });
