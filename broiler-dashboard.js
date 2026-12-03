@@ -316,6 +316,7 @@
     if (view === "growth") renderGrowth();
     if (view === "predictions") renderPredictions();
     if (view === "financials") renderFinancials();
+    if (view === "capex") window.FratelBroilerCapex?.refresh?.().catch(error => notify(error.message || "CAPEX assets could not be loaded."));
     if (view === "health") renderHealth();
     if (view === "feed") renderFeed();
     if (view === "feed-planner") window.FratelBroilerWorkbookUI?.refresh?.();
@@ -874,6 +875,7 @@
       growth: renderGrowth,
       predictions: renderPredictions,
       financials: renderFinancials,
+      capex: () => window.FratelBroilerCapex?.render?.(),
       health: renderHealth,
       feed: renderFeed,
       prices: renderPrices,
@@ -966,6 +968,7 @@
     renderGrowthChart();
     renderActivity();
     populateBatchSelect();
+    window.FratelBroilerOverviewAnalytics?.render?.();
   }
 
   function lifecycleStage(age) {
