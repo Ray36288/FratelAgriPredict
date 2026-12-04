@@ -283,3 +283,39 @@ body.dashboard-page{margin:0}*{box-sizing:border-box}.dashboard-layout{min-heigh
   .project-management-actions { width:100%; }
   .project-management-actions button { flex:1 1 auto; }
 }
+
+
+/* Main farmer dashboard live graph panels */
+.farm-insights-section{margin:24px 0 28px}
+.farm-insights-section>.section-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:14px}
+.farm-insights-section>.section-heading h3{margin:4px 0 5px;color:#20372B;font-size:20px}
+.farm-insights-section>.section-heading p{margin:0;color:#718077;font-size:12px}
+.farm-chart-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.farm-chart-panel{min-width:0}
+.farm-chart-wide{grid-column:1/-1}
+.farm-chart-header{align-items:flex-start;gap:16px}
+.farm-chart-controls{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.chart-control{display:grid;gap:4px;color:#718077;font-size:10px;font-weight:700}
+.chart-control select{min-width:104px;max-width:160px;padding:8px 9px;border:1px solid #DDE8E0;border-radius:9px;background:#fff;color:#254B32;font:inherit;font-size:11px}
+.farm-svg-chart{width:100%;min-height:230px;overflow:hidden}
+.farm-svg-chart svg{display:block;width:100%;height:auto;min-height:210px}
+.chart-empty{display:grid;place-items:center;min-height:190px;padding:20px;text-align:center;color:#718077;font-size:12px;background:#F8FBF8;border:1px dashed #DDE8E0;border-radius:12px}
+.chart-footnote{margin:8px 0 0;color:#718077;font-size:10px;line-height:1.5}
+.farm-chart-legend{display:flex;flex-wrap:wrap;gap:14px;margin:4px 0 0;color:#65766B;font-size:10px}
+.farm-chart-legend span{display:inline-flex;align-items:center;gap:6px}
+.farm-chart-legend i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.farm-bar-chart{display:grid;gap:13px;padding:8px 0}
+.farm-bar-row{display:grid;grid-template-columns:minmax(92px,1fr) minmax(80px,2fr) auto;align-items:center;gap:10px}
+.farm-bar-label{font-size:11px;color:#65766B;font-weight:700}
+.farm-bar-track{height:11px;background:#EFF4F0;border-radius:20px;overflow:hidden}
+.farm-bar-fill{height:100%;border-radius:20px;background:#22A65A;min-width:2px}
+.farm-bar-value{font-size:11px;color:#254B32;font-weight:800;text-align:right;white-space:nowrap}
+.farm-batch-chart{display:grid;gap:13px}
+.farm-batch-row{display:grid;grid-template-columns:minmax(120px,1fr) minmax(100px,3fr) auto;align-items:center;gap:12px}
+.farm-batch-name{min-width:0;font-size:11px;font-weight:700;color:#355642;overflow-wrap:anywhere}
+.farm-batch-track{height:14px;background:#EFF4F0;border-radius:20px;overflow:hidden}
+.farm-batch-fill{height:100%;border-radius:20px;background:linear-gradient(90deg,#22C55E,#169B50)}
+.farm-batch-count{font-size:11px;font-weight:800;color:#254B32;text-align:right;white-space:nowrap}
+.farm-batch-meta{grid-column:2/4;margin-top:-8px;color:#718077;font-size:10px}
+@media(max-width:850px){.farm-chart-grid{grid-template-columns:1fr}.farm-chart-wide{grid-column:auto}.farm-chart-header{display:block}.farm-chart-controls{justify-content:flex-start;margin-top:12px}}
+@media(max-width:520px){.farm-insights-section>.section-heading{align-items:flex-start;flex-direction:column}.farm-chart-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}.chart-control select{width:100%;max-width:none}.farm-batch-row{grid-template-columns:minmax(90px,1fr) minmax(70px,2fr) auto;gap:8px}.farm-bar-row{grid-template-columns:minmax(85px,1fr) minmax(65px,1.5fr) auto;gap:7px}}
