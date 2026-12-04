@@ -258,7 +258,7 @@
     const categoryRecentCount = Object.fromEntries(categories.map(category=>[category,recent.filter(t=>t.category===category && !t.oneOff).length]));
     const dailyTotal = categories.reduce((s,category)=>s+totals[category],0);
     const providers = sourceProviders.size;
-    return {inventory,transactions,recent,sums,totals,historicalTotal,recentOperating,recentRecords,categoryRecentCount,dailyTotal,providers};
+    return {inventory,transactions,recent,sums,totals,historicalTotal,recentOperating,recentRecords,categoryRecentCount,dailyTotal,providers,batches:broilerBatches()};
   }
 
   function renderInventory(model) {
@@ -374,6 +374,7 @@
     if(!document.body.classList.contains("dashboard-page"))return;
     const model=buildModel(); latestModel=model;
     renderInventory(model); renderActivity(model); renderPerformance(model); renderForecast(model); renderProjectsSummary();
+    window.dispatchEvent(new CustomEvent("agripredict:portfolio-rendered"));
   }
 
   function setProjects(projects,enrollments) {
