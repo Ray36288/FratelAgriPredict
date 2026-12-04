@@ -4318,3 +4318,48 @@ select, input, textarea {
 .growth-weight-progress-track { height:10px; margin-top:11px; overflow:hidden; border-radius:20px; background:var(--line); }
 .growth-weight-progress-track > div { width:0; height:100%; border-radius:20px; background:linear-gradient(90deg,var(--green),var(--lime)); transition:width .35s ease; }
 .growth-weight-progress .form-help { margin:9px 0 0; }
+
+
+/* Back to the farmer's main dashboard */
+.broiler-exit-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
+  text-decoration: none;
+  flex-shrink: 0;
+}
+
+.app-header > .broiler-exit-link {
+  margin-right: 14px;
+}
+
+.setup-header .broiler-exit-link {
+  margin-left: 14px;
+}
+
+@media (max-width: 760px) {
+  .app-header > .broiler-exit-link {
+    min-height: 36px;
+    padding: 7px 9px;
+    margin-right: 8px;
+    font-size: 10px;
+  }
+
+  .setup-header {
+    gap: 9px;
+    padding: 0 16px;
+  }
+
+  .setup-header .broiler-exit-link {
+    min-height: 36px;
+    padding: 7px 9px;
+    margin-left: auto;
+    font-size: 10px;
+  }
+
+  .setup-label {
+    display: none;
+  }
+}
