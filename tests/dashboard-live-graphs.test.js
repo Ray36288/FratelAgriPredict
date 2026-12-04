@@ -22,7 +22,7 @@ test("charts use saved batch records and portfolio transactions, not demo values
   assert.match(charts, /model\.batches/);
   assert.match(charts, /model\.transactions/);
   assert.match(charts, /averageWeight/);
-  assert.match(charts, /record\.type==="mortality"/);
+  assert.match(charts, /r\?\.type==="mortality"/);
   assert.match(charts, /record\.type==="sale"/);
   assert.doesNotMatch(charts, /sampleData|demoData|mockData/i);
 });
