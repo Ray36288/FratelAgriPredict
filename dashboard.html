@@ -10,7 +10,8 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="supabase-config.js" defer></script>
   <script src="cloud-data.js" defer></script>
-  <script src="farm-portfolio.js?v=20261203-1" defer></script>
+  <script src="farm-portfolio.js?v=20261204-1" defer></script>
+  <script src="farm-dashboard-charts.js?v=20261204-1" defer></script>
   <script src="app.js?v=project-enrollment-controls-1" defer></script>
 </head>
 <body class="dashboard-page">
@@ -68,6 +69,35 @@
           <article class="dashboard-stat-card stat-expenses"><div class="stat-card-top"><div class="stat-icon">◉</div><span class="stat-description">Recorded to date</span></div><h2 id="totalExpenses">UGX —</h2><p>Recorded Farm Costs</p></article>
           <article class="dashboard-stat-card stat-forecasts"><div class="stat-card-top"><div class="stat-icon">↗</div><span class="stat-description">Based on connected records</span></div><h2 id="forecastCount">—</h2><p>Available Cost Projections</p></article>
         </div>
+
+        <section class="farm-insights-section" aria-labelledby="farmInsightsHeading">
+          <div class="section-heading"><div><span class="section-eyebrow">LIVE FARM RECORDS</span><h3 id="farmInsightsHeading">Farm Insights &amp; Graphs</h3><p>Visual summaries update from saved records. Missing records are not estimated.</p></div><a href="#farmPerformance" class="panel-link">View Farm Performance</a></div>
+          <div class="farm-chart-grid">
+            <article class="dashboard-panel farm-chart-panel farm-chart-wide">
+              <div class="panel-header farm-chart-header"><div><h3>Production Trend</h3><p id="farmTrendNote">Recorded broiler weight, mortality and feed use</p></div>
+                <div class="farm-chart-controls">
+                  <label class="chart-control"><span>Measure</span><select id="farmTrendMetric"><option value="weight">Average weight (kg)</option><option value="mortality">Mortality (birds)</option><option value="feed">Feed consumed (kg)</option></select></label>
+                  <label class="chart-control"><span>Period</span><select id="farmTrendPeriod"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select></label>
+                  <label class="chart-control"><span>Batch</span><select id="farmTrendBatch"><option value="all">All batches</option></select></label>
+                </div>
+              </div>
+              <div id="farmTrendChart" class="farm-svg-chart" role="img" aria-label="Production trend graph"><div class="chart-empty">Loading recorded production data…</div></div>
+            </article>
+            <article class="dashboard-panel farm-chart-panel">
+              <div class="panel-header"><div><h3>Sales vs Expenses</h3><p>Recorded broiler sales and connected farm costs</p></div></div>
+              <div id="farmFinanceChart" class="farm-svg-chart" role="img" aria-label="Recorded sales compared with expenses"><div class="chart-empty">Loading financial records…</div></div>
+              <p class="chart-footnote">Sales show recorded sale value, not confirmed cash received. Costs show recorded expenses and feed use.</p>
+            </article>
+            <article class="dashboard-panel farm-chart-panel">
+              <div class="panel-header"><div><h3>Where Expenses Go</h3><p>Recorded operating costs · last 30 days</p></div></div>
+              <div id="farmExpenseChart" class="farm-bar-chart"><div class="chart-empty">Loading expense records…</div></div>
+            </article>
+            <article class="dashboard-panel farm-chart-panel farm-chart-wide">
+              <div class="panel-header"><div><h3>Batch Comparison</h3><p>Current birds remaining in connected broiler batches</p></div></div>
+              <div id="farmBatchChart" class="farm-batch-chart"><div class="chart-empty">Loading batch records…</div></div>
+            </article>
+          </div>
+        </section>
 
         <div class="dashboard-overview-grid">
           <article class="dashboard-panel"><div class="panel-header"><div><h3>My Farming Projects</h3><p>Your currently enrolled enterprises</p></div><a href="#myProjects" class="panel-link">View All</a></div><div id="dashboardProjectSummary" class="dashboard-project-summary" aria-live="polite"><div class="empty-state"><span class="empty-state-icon">🌱</span><h4>Loading your projects</h4><p>Your enrolled enterprises will appear here.</p></div></div></article>
