@@ -8,7 +8,7 @@
 
   <title>Fratel-AgriPredict | Broiler Management</title>
 
-  <link rel="stylesheet" href="broiler-dashboard.css?v=20261206-2">
+  <link rel="stylesheet" href="broiler-dashboard.css?v=20261206-3">
   <link rel="stylesheet" href="broiler-fresh-green.css?v=20261129-2">
   <link rel="stylesheet" href="broiler-workbook-intelligence.css?v=20261129-9">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
@@ -16,7 +16,7 @@
   <script src="cloud-data.js?v=20261206-1" defer></script>
   <script src="broiler-feed.js?v=20261206-3" defer></script>
   <script src="broiler-feed-ui.js?v=20261206-2" defer></script>
-  <script src="broiler-dashboard.js?v=20261206-7" defer></script>
+  <script src="broiler-dashboard.js?v=20261206-8" defer></script>
   <script src="broiler-overview-analytics.js?v=20261203-2" defer></script>
   <script src="broiler-capex.js?v=20261203-1" defer></script>
   <script src="agri-forecast-intelligence.js" defer></script>
@@ -736,11 +736,29 @@
               <div class="lifecycle-progress" id="timelineProgress"></div>
             </div>
 
-            <div class="lifecycle-stages">
-              <span>Flock age</span>
-              <span>Farm feeding programme</span>
-              <span>Target harvest</span>
+            <div class="lifecycle-stages" id="lifecycleStages" aria-label="Broiler age and feeding stages">
+              <span data-lifecycle-stage="brooding">
+                <strong>Brooding</strong>
+                <small>Days 1–7</small>
+              </span>
+              <span data-lifecycle-stage="starter">
+                <strong>Starter</strong>
+                <small>Days 8–14</small>
+              </span>
+              <span data-lifecycle-stage="grower">
+                <strong>Grower</strong>
+                <small>Days 15–21</small>
+              </span>
+              <span data-lifecycle-stage="finisher">
+                <strong>Finisher</strong>
+                <small>Day 22 onward</small>
+              </span>
+              <span data-lifecycle-stage="harvest">
+                <strong>Harvest</strong>
+                <small>At target age</small>
+              </span>
             </div>
+            <small class="field-help">The bar follows flock age from hatch to the farmer's harvest target. The stage badge above shows the assigned farm feed formula when one is set; otherwise it uses the age guide below.</small>
             <small class="field-help">The progress bar shows age against the farmer-set harvest age only. It does not measure bird growth or confirm harvest readiness.</small>
 
             <div class="lifecycle-footer">
