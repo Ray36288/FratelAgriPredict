@@ -44,7 +44,6 @@ function migrateSavedModel(saved){
  const oldBirds=Array.isArray(saved?.birdCountByWeek)?saved.birdCountByWeek:[],allDefault=oldBirds.length>0&&oldBirds.every(v=>Number(v)===5000);
  merged.birdCountByWeek=Array.from({length:count},(_,i)=>allDefault?null:(oldBirds[i]??null));
  merged.ingredients=[];merged.stages=[];
- const savedVersion=Number(saved?.modelVersion||0);
  merged.modelVersion=E.MODEL_VERSION;
  merged.planStartAgeDays=1;
  if(!Number.isFinite(Number(merged.planEndAgeDays))||Number(merged.planEndAgeDays)<=0)merged.planEndAgeDays=null;
@@ -287,17 +286,16 @@ function calculateModalSale(){
  };
  if(!window.FratelBroilerWorkbookUI?.isReady?.()){fail("Loading the saved feeding plan.");return;}
  if(!batch||!savedModel){fail("Batch or saved feeding plan is not available.");return;}
- const saleDate=String($("#record-date")?.value||""),baseDate=String(batch.hatchDate||"");
- if(!baseDate){fail("Enter the actual chick hatch date before calculating sale age or feed cost.");return;}
+ const saleDate=String($("#record-date")?.value||""),baseDate=String(batch.hatchDate||batch.placementDate||"");
  const parse=value=>{
   const match=String(value).match(/^(\d{4})-(\d{2})-(\d{2})$/);if(!match)return NaN;
   const stamp=Date.UTC(Number(match[1]),Number(match[2])-1,Number(match[3])),date=new Date(stamp);
   return date.getUTCFullYear()===Number(match[1])&&date.getUTCMonth()===Number(match[2])-1&&date.getUTCDate()===Number(match[3])?Math.floor(stamp/86400000):NaN;
  };
- const saleAge=Math.floor(parse(saleDate)-parse(baseDate))+1;
- if(!Number.isFinite(saleAge)||saleAge<1){fail("Check the hatch date and sale date.");return;}
+ const saleAge=Math.floor(parse(saleDate)-parse(baseDate));
+ if(!Number.isFinite(saleAge)||saleAge<0){fail("Check the hatch/placement date and sale date.");return;}
  const targetAge=Number(batch.targetAgeDays);
- if(batch.targetAgeConfirmed!==true||!Number.isInteger(targetAge)||targetAge<=0){fail("Confirm the farmer's actual target harvest age in batch details before using this guide.");return;}
+ if(!Number.isInteger(targetAge)||targetAge<=0){fail("Enter the farmer's target harvest age before using this guide.");return;}
  const quantity=Number($("#record-quantity")?.value||0);
  if(!Number.isInteger(quantity)||quantity<1){fail("Enter a whole number of birds to sell.");return;}
  const source=$("#bwiModalFeedSource").value,feedConfirmed=$("#bwiModalFeedConfirmed").checked,costsConfirmed=$("#bwiModalCostsConfirmed").checked;
@@ -315,7 +313,7 @@ function calculateModalSale(){
   }
   feedSourceLabel="recorded feed intake costs";
  }else{
-  if(saleAge>targetAge){fail("The sale date is beyond the target harvest age. Enter actual additional feed costs or use recorded feed costs.");return;}
+  if(saleAge+1>targetAge){fail("The sale date is beyond the target harvest age. Enter actual additional feed costs or use recorded feed costs.");return;}
   const saleBatch={...batch,records:(batch.records||[]).filter(record=>["addition","sale","mortality"].includes(String(record.type||"").toLowerCase())&&String(record.date||"")<saleDate)};
   let schedule,calculation;
   try{
@@ -323,7 +321,7 @@ function calculateModalSale(){
    calculation=E.calculate(schedule.model,{flockEvents:schedule.flockEvents,farmFormulas:window.AgriPredictFeed?.state?.formulas||[]});
   }catch(error){fail(error.message);return;}
   for(const week of calculation.weeks)for(const day of week.dailyRows){
-   if(day.ageDay<=saleAge){
+   if(day.ageDay<=saleAge+1){
     if(day.feedKg==null||week.costPerKg==null){fail("The saved plan is missing intake, live-bird or formula information for flock day "+day.ageDay+". Complete the entries first.");return;}
     feedCostTotal+=day.feedKg*week.costPerKg;
    }
