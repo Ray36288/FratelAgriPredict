@@ -933,10 +933,41 @@ small {
 
 .lifecycle-stages {
   display: flex;
+  align-items: stretch;
   justify-content: space-between;
-  gap: 8px;
+  gap: 7px;
   color: var(--muted);
   font-size: 10px;
+}
+
+.lifecycle-stages span {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 5px;
+  border-radius: 7px;
+  text-align: center;
+}
+
+.lifecycle-stages strong {
+  color: var(--ink);
+  font-size: 10px;
+}
+
+.lifecycle-stages small {
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.2;
+}
+
+.lifecycle-stages span.is-current {
+  background: var(--green-light);
+}
+
+.lifecycle-stages span.is-current strong {
+  color: var(--green);
 }
 
 .lifecycle-footer {
@@ -1743,6 +1774,15 @@ tr:last-child td {
   .overview-grid,
   .overview-bottom {
     grid-template-columns: 1fr;
+  }
+
+  .lifecycle-stages {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .lifecycle-stages span {
+    flex: 1 1 28%;
   }
 
   .financial-metrics {
