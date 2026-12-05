@@ -67,7 +67,8 @@ test("automatic feed plan follows actual hatch date, current age, placement, eve
   assert.ok(dashboardJS.includes("if (!values.hatchDate)"));
   assert.ok(dashboardJS.includes("targetAgeDays = Number(values.targetAgeDays)"));
   assert.ok(dashboardJS.includes("batch.targetAgeConfirmed = true"));
-  assert.ok(dashboardJS.includes("editBatch.targetAgeConfirmed !== true"));
+  assert.ok(dashboardJS.includes("field.value = values[name] ?? \"\";"));
+  assert.ok(!dashboardJS.includes("editBatch.targetAgeConfirmed !== true"));
 });
 
 test("lifecycle stage uses the farmer's formula assigned to the current flock-age week",()=>{
