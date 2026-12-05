@@ -116,7 +116,7 @@ test("Predictions retains its editable age-based feed budget and current price p
   assert.ok(dashboard.includes('id="feedStandardGrower"'));
   assert.ok(dashboard.includes('id="feedStandardFinisher"'));
   assert.ok(dashboard.includes('id="feedPriceAssumption"'));
-  assert.match(dashboard,/<input[^>]*id="feedPriceAssumption"[^>]*type="number"/);
+  assert.match(dashboard,/<input[^>]*type="number"[^>]*id="feedPriceAssumption"/);
   assert.doesNotMatch(dashboard,/<input[^>]*id="feedPriceAssumption"[^>]*(?:readonly|disabled)/i);
   assert.ok(dashboardJS.includes("feedStandardDefaults"));
   assert.ok(dashboardJS.includes("dailyFeedStandard"));
