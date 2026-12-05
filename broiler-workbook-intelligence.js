@@ -1,75 +1,399 @@
-/* Daily Feed Planner and broiler costing workspace; dashboard layout remains unchanged. */
+/* Daily Feed Planner and broiler costing workspace.
+ * Daily intake, target age, live birds and feed formulas come from farm records.
+ */
 (() => {
 "use strict";
 const E=window.FratelBroilerWorkbook;if(!E)return;
-const $=s=>document.querySelector(s),money=n=>n==null?"Not available":"UGX "+Number(n).toLocaleString("en-UG",{maximumFractionDigits:2}),fmt=n=>Number(n).toLocaleString("en-UG",{maximumFractionDigits:6}),precise=n=>{let v=Number(n);return v!==0&&Math.abs(v)<0.000001?v.toExponential(6):v.toLocaleString("en-UG",{maximumFractionDigits:10})},moneyPrecise=n=>n==null?"Not available":"UGX "+precise(n),esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-let model=E.createDefaultModel(),calculationModel=model,stage="rearing_0_4",result=E.calculate(model),busy=false,modelReady=false,expandedWeek=1;
-function normalizeIngredientName(value){return String(value||"").trim().toLowerCase().replace(/\s+/g," ");}function registeredIngredientByName(name){const matches=(window.AgriPredictFeed?.state?.ingredients||[]).filter(item=>item.active&&normalizeIngredientName(item.name)===normalizeIngredientName(name));return matches.length===1?matches[0]:null;}function syncRegisteredIngredientPrices(){model.ingredients.forEach(item=>{const ingredient=registeredIngredientByName(item.name);if(!ingredient)return;const price=Number(ingredient.currentPrice);if(Number.isFinite(price)&&price>=0)item.pricePerKg=price;});}function activeBatch(){const a=window.FratelAgriPredictDashboard?.getBatches?.()||[],selector=$("#batchSelect"),id=selector?.value;if(selector&&id)return a.find(x=>String(x.id)===String(id))||null;return a[0]||null;}
-function flock(b){if(!b)return null;let n=Number(b.initialBirds||0);(b.records||[]).forEach(r=>{let q=Math.max(0,Number(r.quantity||0));if(r.type==="addition")n+=q;if(r.type==="sale"||r.type==="mortality")n-=q;});return Math.max(0,n);}
-function mount(){if($("#feedPlannerPage"))return;const feed=$("#feedView"),host=$("#mainContent");if(!feed||!host)return;let p=document.createElement("section");p.id="feedPlannerPage";p.dataset.page="feed-planner";p.className="app-page bwi-page";p.innerHTML="<h1>Daily Feed Planner</h1><p>Plan each feeding week, record the grams per bird, and see flock feed and cost requirements update automatically.</p><div id=\"bwiPlannerSummary\" class=\"bwi-planner-summary\" aria-live=\"polite\"></div><p id=\"bwiMsg\">Reference model loaded; save to keep changes.</p><button id=\"bwiSave\" class=\"btn btn-primary\" type=\"button\">Save changes</button><div class=\"bwi-card\"><b>Active flock: </b><span id=\"bwiFlock\">No batch selected</span><label>Bird-count source <select id=\"bwiFlockSource\"><option value=\"batch\">Use selected batch records automatically</option><option value=\"manual\">Enter weekly bird counts manually</option></select></label><p id=\"bwiFlockSourceStatus\" role=\"status\">Choose how this planner should get the live bird count.</p><p>Recorded sales and mortality change feed requirements from the next feeding day. Existing records store dates but not times, so the recorded day is counted before the flock reduction.</p><button id=\"bwiUseFlock\" class=\"btn btn-outline\" type=\"button\">Use selected batch records</button><div id=\"bwiManualBirds\" class=\"bwi-manual-birds\"><h3>Weekly starting bird counts</h3><p>When using manual counts, enter the live birds at the start of each week. These counts are used to calculate each day’s flock feed requirement.</p><div class=\"bwi-scroll\"><table class=\"bwi-table\"><thead><tr><th>Week</th><th>Age range</th><th>Starting live birds</th></tr></thead><tbody id=\"bwiManualBirdRows\"></tbody></table></div></div></div><details class=\"bwi-details bwi-reference\"><summary>Starting stage formulation</summary><div class=\"bwi-card\"><h2>Starting stage formulation</h2><p>This stage mix supplies the starting calculation values. Create and assign saved farm formulas to individual weeks whenever your feeding programme requires them.</p><label>Stage <select id=\"bwiStage\"></select></label><div id=\"bwiFormulaTotals\"></div><div class=\"bwi-scroll\"><table class=\"bwi-table\"><thead><tr><th>Ingredient</th><th>Mix kg</th><th>Mix %</th><th>Current price/kg UGX</th><th>Mix cost UGX</th></tr></thead><tbody id=\"bwiIngredients\"></tbody></table></div><p id=\"bwiStageNote\"></p></div></details><div class=\"bwi-card bwi-week-formula-card\"><h2>Farm formulas by week</h2><p>Choose any saved formula for each week. Create as many formulas as you need in Feed Management → Formulation; each formula draws from your Ingredients Catalogue.</p><div id=\"bwiWeekFormulaSelectors\" class=\"bwi-week-formula-grid\" aria-live=\"polite\"></div><button id=\"bwiManageFormulas\" class=\"btn btn-outline\" type=\"button\">Create or manage formulas</button></div><div class=\"bwi-card\"><h2>Daily feeding plan</h2><p>Choose a week below. Only that week’s seven daily entries are shown, keeping the plan short and easy to use.</p><div id=\"bwiWeekTabs\" class=\"bwi-week-tabs\" role=\"group\" aria-label=\"Select feeding week\"></div><div id=\"bwiSelectedWeekSummary\" class=\"bwi-selected-week-summary\" aria-live=\"polite\"></div><label>Week 7 feeding stage (requires nutritional validation)<select id=\"bwiWeek7Stage\"><option value=\"\">Select a verified broiler formula</option><option value=\"rearing_0_4\">REARING · 0–4 weeks</option><option value=\"rearing_4_8\">REARING · 4–8 weeks</option><option value=\"pullet_8_17\">Pullet mix · nutritional validation required</option></select></label><div class=\"bwi-scroll\"><table class=\"bwi-table\"><thead><tr><th>Day</th><th>Age</th><th>Feed g/bird/day</th><th>Live birds</th><th>Flock feed kg</th><th>Feed stage</th><th>Feed cost</th></tr></thead><tbody id=\"bwiDailyRows\"></tbody></table></div><div id=\"bwiTotals\"></div><details class=\"bwi-details bwi-report-details\"><summary>Ingredient demand and weekly cost reports</summary><h3>Feeds in Kgs - ingredient quantities by week</h3><div class=\"bwi-scroll\"><table class=\"bwi-table\"><thead><tr><th>Ingredient</th><th>Week 1</th><th>Week 2</th><th>Week 3</th><th>Week 4</th><th>Week 5</th><th>Week 6</th><th>Week 7</th></tr></thead><tbody id=\"bwiFeedKgRows\"></tbody></table></div><h3>Cost of Feed - ingredient cost by week (UGX)</h3><div class=\"bwi-scroll\"><table class=\"bwi-table\"><thead><tr><th>Ingredient</th><th>Week 1</th><th>Week 2</th><th>Week 3</th><th>Week 4</th><th>Week 5</th><th>Week 6</th><th>Week 7</th></tr></thead><tbody id=\"bwiFeedCostRows\"></tbody></table></div><h3>Cost per bird at each stage</h3><div class=\"bwi-scroll\"><table class=\"bwi-table\"><thead><tr><th>Stage</th><th>Feed cost/kg</th><th>Feed kg across planned weeks</th><th>Stage feed cost</th><th>Stage feed cost/bird</th><th>Cumulative feed cost/bird (covered weeks)</th><th>Weeks covered</th></tr></thead><tbody id=\"bwiStageCosts\"></tbody></table></div><p>Stage totals cover only weeks for which daily intake and flock data are available. Week 7 is mapped to a Pullet-stage mix in the recorded schedule; that ration must not be treated as a broiler recommendation without nutritional validation. Intake beyond the available schedule must come from actual farm records.</p></details></div><details class=\"bwi-details bwi-tool-details\"><summary>Ingredient price simulation</summary><div class=\"bwi-card\"><h2>Ingredient price simulation</h2><label>Ingredient <select id=\"bwiIngredient\"></select></label><label>Simulated price/kg UGX <input id=\"bwiPrice\" type=\"number\" min=\"0\" step=\"any\"></label><input id=\"bwiSlider\" type=\"range\" min=\"0\" max=\"20000\" step=\"10\"><div id=\"bwiSim\"></div></div></details><details class=\"bwi-details bwi-tool-details\"><summary>Cost per bird and selling price</summary><div class=\"bwi-card\"><h2>Cost per bird and selling price</h2><p>Enter costs actually incurred. Missing costs are excluded, not invented.</p><label>Sell at end of week <select id=\"bwiSellWeek\"></select></label><label>Birds to sell <input id=\"bwiSellBirds\" type=\"number\" min=\"1\" value=\"1\"></label><label>Chick cost per bird UGX <input id=\"bwiChick\" type=\"number\" min=\"0\" step=\"any\"></label><label>Actual pullet feed kg per bird (Weeks 8-17) <input id=\"bwiExtraKg\" type=\"number\" min=\"0\" step=\"any\"></label><label>Actual pre-lay feed kg per bird (Weeks 17-20) <input id=\"bwiPrelayKg\" type=\"number\" min=\"0\" step=\"any\"></label><label>Actual feed cost per bird from Week 17 onward if pre-lay formula/intake is missing (UGX) <input id=\"bwiPrelayCost\" type=\"number\" min=\"0\" step=\"any\"></label><label>Other costs per bird UGX <input id=\"bwiOther\" type=\"number\" min=\"0\" step=\"any\"></label><label>Mortality/loss allocation per bird UGX <input id=\"bwiMortality\" type=\"number\" min=\"0\" step=\"any\"></label><label>Sale costs per bird UGX <input id=\"bwiSaleCost\" type=\"number\" min=\"0\" step=\"any\"></label><label>Profit markup % <input id=\"bwiMargin\" type=\"number\" min=\"0\" max=\"99.99\" value=\"0\"></label><div id=\"bwiSale\"></div></div></details><div class=\"bwi-card\" hidden><h2>Laying percentage and egg production</h2><p>Source values are zero. Enter a rate such as 75 for 75%.</p><div class=\"bwi-scroll\"><table class=\"bwi-table\"><thead><tr><th>Week</th><th>Laying %</th><th>Average birds</th><th>Daily eggs</th><th>Egg days/week</th><th>Weekly eggs</th></tr></thead><tbody id=\"bwiEggs\" hidden></tbody></table></div></div><div class=\"bwi-card\"><h2>Calculation Notes</h2><div id=\"bwiWarnings\"></div></div>";host.append(p);fill();}function fill(){$("#bwiStage").innerHTML=model.stages.map(x=>'<option value="'+x.id+'">'+esc(x.label)+" - "+esc(x.ageRange)+"</option>").join("");$("#bwiStage").value=stage;$("#bwiIngredient").innerHTML=model.ingredients.map(x=>'<option value="'+x.id+'">'+esc(x.name)+" · registered ingredient"+"</option>").join("");$("#bwiSellWeek").innerHTML=Array.from({length:20},(_,i)=>i+1).map(w=>'<option value="'+w+'">Week '+w+"</option>").join("");const s=$("#bwiWeek7Stage");if(s)s.value=model.weeklySchedule[6].formulaStageId||"";}function render(){syncRegisteredIngredientPrices();renderManualBirdCounts();try{calculationModel=model;let options={};const batch=activeBatch(),source=$("#bwiFlockSource")?.value||"batch";if(source==="batch"){if(!batch)throw new Error("Automatic bird counts need a selected Broiler batch. Select a batch above, or switch Bird-count source to manual entry.");const schedule=E.buildFlockScheduleFromBatch(model,batch);calculationModel=schedule.model;options={flockEvents:schedule.flockEvents};}result=E.calculate(calculationModel,options);applyFarmFormulaOverrides();renderWeekFormulaSelectors();renderWeekTabs();renderPlannerSummary();const status=$("#bwiFlockSourceStatus");if(status)status.textContent=source==="batch"?"Automatic mode: using "+(batch.name||"the selected batch")+", its starting bird count, additions, sales and mortality records.":"Manual mode: the seven weekly starting bird counts below are being used; batch records are not applied.";}catch(e){$("#bwiMsg").textContent=e.message;return;}let f=result.formulas.find(x=>x.stageId===stage);$("#bwiFormulaTotals").innerHTML="Mix weight: <b>"+fmt(f.totalMixKg)+" kg</b> | Cost/kg: <b>"+money(f.costPerKg)+"</b> | Formula cost: <b>"+money(f.totalMixCost)+"</b>";$("#bwiIngredients").innerHTML=f.entries.map(x=>{let raw=model.ingredients.find(i=>i.id===x.ingredientId).inclusionKg[stage];return "<tr><td>"+esc(x.name)+"<small>Starting stage line "+x.excelRow+"</small></td><td><input type=number min=0 step=any data-kg='"+x.ingredientId+"' value='"+(raw==null?"":raw)+"' placeholder='Not entered'></td><td>"+(f.totalMixKg?precise(x.inclusionKg/f.totalMixKg*100)+"%":"—")+"</td><td><input type=number min=0 step=any data-price='"+x.ingredientId+"' value='"+x.pricePerKg+"'></td><td>"+money(x.lineCost)+"</td></tr>";}).join("");$("#bwiStageNote").textContent=stage==="pre_lay_17_20"?"Pre-lay quantities are not available in the current farm model. Enter a complete, verified formulation before calculating.":stage==="pullet_8_17"?"Pullet-stage mix (8–17 weeks). This recorded formulation is available for inspection, but its suitability for broiler use must be confirmed by a poultry nutrition professional before feeding.":"Only ingredients with positive inclusion in this stage mix are shown. Use the saved farm formulas selector to build and assign a different recipe from registered ingredients.";const dailyWeek=result.weeks.find(x=>Number(x.week)===expandedWeek)||result.weeks[0];$("#bwiDailyRows").innerHTML=dailyWeek.dailyRows.map(d=>"<tr><td>Day "+d.day+"</td><td>"+((dailyWeek.week-1)*7+d.day)+"</td><td><input type=number min=0 step=0.1 data-intake-day='"+dailyWeek.week+":"+d.day+"' value='"+precise(d.feedGramsPerBird)+"'></td><td>"+fmt(d.birds)+"</td><td>"+precise(d.feedKg)+"</td><td>"+esc(dailyWeek.stage?.label||"No formula selected")+"</td><td>"+money(dailyWeek.costPerKg==null?null:d.feedKg*dailyWeek.costPerKg)+"</td></tr>").join("");$("#bwiTotals").textContent="Total feed: "+fmt(result.totals.feedKg)+" kg | Total feed cost: "+money(result.totals.feedCost)+" | Average cost/kg: "+money(result.totals.averageFeedCostPerKg)+" | Feed cost per bird: "+money(result.totals.feedCostPerBirdForFullSevenWeeks);renderIngredientWeekTables();renderStageCosts();$("#bwiEggs").innerHTML=result.weeks.map(x=>"<tr><td>Week "+x.week+"</td><td><input type=number min=0 max=100 step=any data-laying='"+x.week+"' value='"+(model.layingPercentages[x.week-1]*100)+"'></td><td>"+fmt(x.averageBirds)+"</td><td>"+fmt(x.dailyEggs)+"</td><td><input type=number min=0 max=7 step=1 data-eggdays='"+x.week+"' value='"+model.layingDaysPerWeek[x.week-1]+"'></td><td>"+fmt(x.weeklyEggs)+"</td></tr>").join("");$("#bwiWarnings").innerHTML=result.warnings.concat(["Hendrix 5% is listed twice; both rows are retained.","Feedlance 5% has 0.0001 kg inclusion in the 4-8 week formulation.","Layer and egg-production calculations are excluded from the broiler workflow.","Stage mapping: Week 1 uses the 0–4 week mix; Weeks 2–6 use the 4–8 week mix. Week 7 is associated with the Pullet-stage mix but remains unassigned to broiler costing until its nutritional suitability is confirmed."]).map(x=>"<p>"+esc(x)+"</p>").join("");sim();sale();}
-function renderWeekTabs(){const host=$("#bwiWeekTabs"),summary=$("#bwiSelectedWeekSummary");if(!host||!summary||!result.weeks.length)return;const current=result.weeks.find(x=>Number(x.week)===expandedWeek)||result.weeks[0];expandedWeek=Number(current.week);host.innerHTML=result.weeks.map(x=>{const selected=Number(x.week)===expandedWeek,ready=x.costPerKg!=null;return "<button type=\"button\" class=\"bwi-week-tab"+(selected?" is-active":"")+"\" data-week-nav=\""+x.week+"\" aria-pressed=\""+selected+"\"><span>Week "+x.week+"</span><strong>"+fmt(x.totalFeedKg)+" kg</strong><small>"+(ready?money(x.totalFeedCost):"Formula needed")+"</small></button>";}).join("");summary.innerHTML="<div class=\"bwi-selected-week-heading\"><div><small>NOW EDITING</small><strong>Week "+current.week+" · Days "+((current.week-1)*7+1)+"–"+(current.week*7)+"</strong><span>"+esc(current.stage?.label||"No feed formula selected")+"</span></div><span class=\"bwi-week-status"+(current.costPerKg!=null?" is-ready":" is-pending")+"\">"+(current.costPerKg!=null?"Cost calculated":"Formula required")+"</span></div><div class=\"bwi-week-metrics\"><span><small>Average feed / bird / day</small><b>"+fmt(current.days?current.weeklyIntakePerBirdKg/current.days*1000:0)+" g</b></span><span><small>Flock feed this week</small><b>"+fmt(current.totalFeedKg)+" kg</b></span><span><small>Live bird-days</small><b>"+fmt(current.birdsFedDays)+"</b></span><span><small>Feed cost this week</small><b>"+money(current.totalFeedCost)+"</b></span></div>";}
-function renderPlannerSummary(){const host=$("#bwiPlannerSummary");if(!host)return;const batch=activeBatch(),source=$("#bwiFlockSource")?.value||"batch",covered=result.weeks.filter(x=>x.costPerKg!=null).length,flockCount=source==="batch"?(batch?flock(batch):0):Number(model.birdCountByWeek[0]||0);host.innerHTML="<div class=\"bwi-kpi\"><small>Live bird count</small><strong>"+fmt(flockCount)+"</strong><span>"+(source==="batch"?"Current selected-batch count":"Week 1 starting count")+"</span></div><div class=\"bwi-kpi\"><small>Feed required · 7 weeks</small><strong>"+fmt(result.totals.feedKg)+" kg</strong><span>Based on daily grams and live birds</span></div><div class=\"bwi-kpi\"><small>Known feed cost</small><strong>"+money(result.totals.knownFeedCost)+"</strong><span>"+covered+" of 7 weeks have a priced formula</span></div><div class=\"bwi-kpi\"><small>Formula coverage</small><strong>"+covered+"/7 weeks</strong><span>"+(covered===7?"All weeks costed":"Select a formula for each uncosted week")+"</span></div>";}
-function renderStageCosts(){$("#bwiStageCosts").innerHTML=result.stageSummaries.filter(x=>["rearing_0_4","rearing_4_8","pullet_8_17","pre_lay_17_20"].includes(x.stageId)||String(x.stageId).startsWith("farm-")).map(x=>"<tr><td>"+esc(x.label)+"<small>"+esc(x.ageRange)+"</small></td><td>"+money(x.formulaCostPerKg)+"</td><td>"+fmt(x.feedKg)+"</td><td>"+money(x.feedCost)+"</td><td>"+money(x.perBirdFeedCost)+"</td><td>"+money(x.cumulativeFeedCostPerBird)+"</td><td>"+(x.weeks.length?"Week "+x.weeks.join(", "):"No weekly feed data")+"</td></tr>").join("");}
-function farmFormulas(){return (window.AgriPredictFeed?.state?.formulas||[]).filter(x=>x.status==="active"&&Array.isArray(x.items)&&Number(x.totalWeight)>0&&Number.isFinite(Number(x.costPerKg)));}function renderWeekFormulaSelectors(){const host=$("#bwiWeekFormulaSelectors");if(!host)return;const formulas=farmFormulas();host.innerHTML=model.weeklySchedule.map((week,index)=>{const selected=week.farmFormulaId||"";const unavailable=selected&&!formulas.some(x=>x.id===selected)?"<option value=\""+esc(selected)+"\" selected>Previously selected formula unavailable</option>":"";return "<label>Week "+week.week+"<select data-week-formula=\""+index+"\"><option value=\"\">Use starting stage formula</option>"+unavailable+formulas.map(f=>"<option value=\""+esc(f.id)+"\" "+(selected===f.id?"selected":"")+">"+esc(f.name)+" · v"+Number(f.version||1)+" · "+esc(f.stage||"Custom")+" · "+money(f.costPerKg)+"/kg</option>").join("")+"</select></label>";}).join("");if(!formulas.length){host.insertAdjacentHTML("beforeend","<p class=\"bwi-formula-help\">No saved farm formulas yet. Open Feed Management → Formulation to create one from your ingredient catalogue.</p>");}}function applyFarmFormulaOverrides(){const formulas=farmFormulas(),byId=new Map(formulas.map(x=>[x.id,x])),applied=[];result.weeks.forEach(week=>{const entry=model.weeklySchedule[week.week-1];let saved=entry?.farmFormulaId,selected=(window.AgriPredictFeed?.state?.formulas||[]).find(item=>item.id===saved),seen=new Set();while(selected&&selected.status==="superseded"&&!seen.has(selected.id)){seen.add(selected.id);const nextId=selected.revisedToId||(window.AgriPredictFeed?.state?.formulas||[]).find(item=>item.previousVersionId===selected.id)?.id;if(!nextId)break;selected=(window.AgriPredictFeed?.state?.formulas||[]).find(item=>item.id===nextId);if(selected&&selected.status==="active"){saved=selected.id;if(entry)entry.farmFormulaId=saved;}}const formula=byId.get(saved);if(saved&&!formula){week.stageId=null;week.stage={id:null,label:"Selected formula unavailable",ageRange:"Choose an active formula"};week.costPerKg=null;week.feedCostPerBird=null;week.totalFeedCost=null;week.ingredientRows=[];week.formulaUnavailable=true;return;}if(!formula)return;const total=Number(formula.totalWeight),cost=Number(formula.costPerKg);if(!(total>0)||!Number.isFinite(cost)||cost<0)throw new Error("The selected farm formula has invalid mix weight or cost.");week.stageId="farm-"+formula.id;week.stage={id:week.stageId,label:formula.name,ageRange:formula.stage||"Custom formula"};week.costPerKg=cost;week.feedCostPerBird=week.weeklyIntakePerBirdKg*cost;week.totalFeedCost=week.totalFeedKg*cost;week.ingredientRows=formula.items.map(item=>{const quantity=Number(item.quantity),unitPrice=Number(item.unitPrice);if(!(quantity>0)||!Number.isFinite(unitPrice)||unitPrice<0)throw new Error("The selected formula contains an invalid ingredient quantity or price.");const share=quantity/total,quantityKg=week.totalFeedKg*share;return{ingredientId:item.ingredientId,excelRow:null,name:item.name,inclusionKg:quantity,pricePerKg:unitPrice,lineCost:quantity*unitPrice,quantityKg,totalCost:quantityKg*unitPrice,proportion:share};});applied.push(formula);});const usedStages=[...new Set(result.weeks.map(x=>x.stageId).filter(Boolean))];const summaries=usedStages.map(id=>{const weeks=result.weeks.filter(x=>x.stageId===id),farm=id.startsWith("farm-"),formula=farm?byId.get(id.slice(5)):result.formulas.find(x=>x.stageId===id),complete=weeks.every(x=>x.costPerKg!=null);return{stageId:id,label:farm?(formula?.name||"Farm formula"):(formula?.stageLabel||id),ageRange:farm?(formula?.stage||"Custom formula"):(formula?.ageRange||""),complete,formulaCostPerKg:weeks.find(x=>x.costPerKg!=null)?.costPerKg??null,feedKg:weeks.reduce((a,x)=>a+x.totalFeedKg,0),feedCost:complete?weeks.reduce((a,x)=>a+(x.totalFeedCost||0),0):null,perBirdFeedCost:weeks.reduce((a,x)=>a+(x.feedCostPerBird||0),0),cumulativeFeedCostPerBird:null,weeks:weeks.map(x=>x.week)};}).sort((a,b)=>Math.min(...a.weeks)-Math.min(...b.weeks));let cumulative=0,canAccumulate=true;summaries.forEach(x=>{if(canAccumulate&&x.complete){cumulative+=x.perBirdFeedCost;x.cumulativeFeedCostPerBird=cumulative;}else{canAccumulate=false;x.cumulativeFeedCostPerBird=null;}});result.stageSummaries=summaries;const known=result.weeks.filter(x=>x.costPerKg!=null),knownCost=known.reduce((a,x)=>a+(x.totalFeedCost||0),0),complete=known.length===result.weeks.length;result.totals.knownFeedCost=knownCost;result.totals.feedCostComplete=complete;result.totals.feedCost=complete?knownCost:null;result.totals.averageFeedCostPerKg=complete&&result.totals.feedKg>0?knownCost/result.totals.feedKg:null;result.totals.feedCostPerBirdForFullSevenWeeks=complete?result.weeks.reduce((a,x)=>a+(x.feedCostPerBird||0),0):null;result.warnings=result.warnings.filter(w=>{const m=String(w).match(/^Week (\d+) has no selected, complete feed formula/);return !m||!model.weeklySchedule[Number(m[1])-1]?.farmFormulaId;});if(result.weeks.some(x=>x.formulaUnavailable))result.warnings.push("One or more weeks still point to a deleted or archived formula. Select an active formula or restore the starting stage formula before using the cost forecast.");}function renderIngredientWeekTables(){const used=new Map(model.ingredients.map(item=>[item.id,{ingredientId:item.id,name:item.name,excelRow:item.excelRow}]));result.weeks.forEach(week=>week.ingredientRows.forEach(item=>used.set(item.ingredientId,item)));const items=[...used.values()];const rows=(field)=>items.map(item=>{const vals=result.weeks.map(week=>week.ingredientRows.find(row=>row.ingredientId===item.ingredientId));const source=item.excelRow?"Starting stage line "+item.excelRow:"Selected farm formula";return "<tr><td>"+esc(item.name)+"<small>"+source+"</small></td>"+vals.map(x=>"<td>"+(x?precise(x[field]):"—")+"</td>").join("")+"</tr>";}).join("");$("#bwiFeedKgRows").innerHTML=rows("quantityKg")+"<tr><th>Total kg</th>"+result.weeks.map(x=>"<th>"+(x.ingredientRows.length?precise(x.totalFeedKg):"—")+"</th>").join("")+"</tr>";$("#bwiFeedCostRows").innerHTML=rows("totalCost")+"<tr><th>Total feed cost</th>"+result.weeks.map(x=>"<th>"+(x.ingredientRows.length?money(x.totalFeedCost):"—")+"</th>").join("")+"</tr>";}function sim(){let id=$("#bwiIngredient").value,item=model.ingredients.find(x=>x.id===id);if(!item)return;let raw=$("#bwiPrice").value,p=raw===""?item.pricePerKg:Number(raw);if(document.activeElement!==$("#bwiPrice"))$("#bwiPrice").value=item.pricePerKg;let s=$("#bwiSlider");s.max=Math.max(20000,Math.ceil(item.pricePerKg*2/100)*100);s.value=String(Math.max(0,Math.min(Number(s.max),Number.isFinite(p)?p:item.pricePerKg)));let r=E.simulateIngredientPrice(model,id,Number.isFinite(p)&&p>=0?p:item.pricePerKg),pricedWeeks=r.scenario.weeks.filter(x=>x.costPerKg!=null).length;$("#bwiSim").textContent="Current "+money(item.pricePerKg)+"/kg; simulated "+money(r.newPrice)+"/kg; change across priced weeks "+money(r.changeInFeedCost)+"; known priced-week total "+money(r.scenario.totals.knownFeedCost)+" ("+pricedWeeks+"/7 weeks costed).";}
-function sale(){let w=Number($("#bwiSellWeek").value||1),birds=Number($("#bwiSellBirds").value||0),baseRows=result.weeks.slice(0,Math.min(w,7));if(baseRows.some(x=>x.costPerKg==null)){$("#bwiSale").textContent="A feed formula is missing for one or more selected weeks. Complete or assign the required formula before calculating a sale price; missing feed costs are not treated as zero.";return;}let baseFeed=baseRows.reduce((s,x)=>s+x.feedCostPerBird,0),pulletRaw=$("#bwiExtraKg").value,pulletKg=pulletRaw===""?null:Number(pulletRaw),prelayKgRaw=$("#bwiPrelayKg").value,prelayKg=prelayKgRaw===""?null:Number(prelayKgRaw),prelayRaw=$("#bwiPrelayCost").value,manualLateCost=prelayRaw===""?null:Number(prelayRaw),chickRaw=$("#bwiChick").value,otherRaw=$("#bwiOther").value,mortalityRaw=$("#bwiMortality").value,saleRaw=$("#bwiSaleCost").value,margin=Number($("#bwiMargin").value||0),extraFeedCost=0;
-if(birds<1||[chickRaw,otherRaw,mortalityRaw,saleRaw].some(x=>x==="")||[chickRaw,otherRaw,mortalityRaw,saleRaw,margin].some(x=>!Number.isFinite(Number(x))||Number(x)<0)||margin>=100||(pulletKg!=null&&(!Number.isFinite(pulletKg)||pulletKg<0))||(prelayKg!=null&&(!Number.isFinite(prelayKg)||prelayKg<0))||(manualLateCost!=null&&(!Number.isFinite(manualLateCost)||manualLateCost<0))){$("#bwiSale").textContent="Enter chick, other, mortality and sale costs per bird. Enter 0 if a category truly has no cost.";return;}
-if(w>7){if(manualLateCost==null){$("#bwiSale").textContent="The saved daily feeding schedule provides intake inputs for Weeks 1–7 only. Enter the actual cumulative later-stage feed cost per bird before estimating a sale price beyond Week 7.";return;}extraFeedCost=manualLateCost;}let accumulated=baseFeed+extraFeedCost+Number(chickRaw)+Number(otherRaw)+Number(mortalityRaw),r=E.calculateBreakEvenSalePrice({birdsToSell:birds,accumulatedCostPerBird:accumulated,saleCostsTotal:birds*Number(saleRaw),profitMarginPercent:margin});$("#bwiSale").textContent="Feed cost/bird to Week 7: "+money(baseFeed)+"; later-stage feed cost/bird: "+money(extraFeedCost)+"; full entered cost/bird: "+money(accumulated+Number(saleRaw))+"; break-even selling price/bird: "+money(r.breakEvenPerBird)+"; price with "+margin+"% markup: "+money(r.suggestedPricePerBird)+"; total break-even for "+birds+" birds: "+money(r.totalCost);}async function load(){if(busy)return;busy=true;try{await window.FratelCloud.ready();let row=await window.FratelCloud.loadBroilerWorkbookModel();if(row?.modelData){let d=E.createDefaultModel(),s=row.modelData;model={...d,...s};["stages","ingredients","weeklySchedule","birdCountByWeek","layingPercentages","layingDaysPerWeek"].forEach(k=>{if(Array.isArray(s[k]))model[k]=s[k];});if(Array.isArray(model.weeklySchedule)&&model.weeklySchedule[6]?.formulaStageId==="pullet_8_17"&&model.week7PulletUseConfirmed!==true)model.weeklySchedule[6].formulaStageId=null;fill();render();modelReady=true;$("#bwiMsg").textContent="Saved feed plan loaded from your farm account.";}else{$("#bwiMsg").textContent="Starting feed model loaded. Save changes to keep this farm's settings.";modelReady=true;}}catch(e){modelReady=false;$("#bwiMsg").textContent="Cloud model could not load: "+e.message;}finally{busy=false;document.dispatchEvent(new Event("fratel:workbook-model-ready"));}}
-async function save(){let v=E.validateModel(model);if(!v.valid){$("#bwiMsg").textContent=v.errors.join(" ");return;}let b=$("#bwiSave");b.disabled=true;try{await window.FratelCloud.saveBroilerWorkbookModel(model,E.MODEL_VERSION);modelReady=true;$("#bwiMsg").textContent="Feed plan saved to your authenticated farm account.";}catch(e){$("#bwiMsg").textContent="Save failed: "+e.message;}finally{b.disabled=false;}}
-function useFlock(){if(!activeBatch()){$("#bwiMsg").textContent="Create or select a Broiler batch first.";return;}$("#bwiFlockSource").value="batch";render();$("#bwiMsg").textContent="Feed requirements now follow the selected batch. Recorded sales and mortality automatically reduce future daily bird counts.";}function update(t){if(t.dataset.birds&&$("#bwiFlockSource"))$("#bwiFlockSource").value="manual";if(t.dataset.kg){let x=model.ingredients.find(i=>i.id===t.dataset.kg);x.inclusionKg[stage]=t.value===""?null:Number(t.value);if(stage==="pre_lay_17_20")model.stages.find(x=>x.id===stage).status=model.ingredients.every(x=>x.inclusionKg[stage]!=null)?"active":"incomplete";}if(t.dataset.price){const item=model.ingredients.find(x=>x.id===t.dataset.price);if(!item)throw new Error("Ingredient price row not found.");const nextPrice=Number(t.value);if(!Number.isFinite(nextPrice)||nextPrice<0)throw new Error("Enter a valid non-negative ingredient price.");const registered=registeredIngredientByName(item.name);if(registered&&window.AgriPredictFeed?.updateIngredient){window.AgriPredictFeed.updateIngredient(registered.id,{currentPrice:nextPrice}).then(()=>{item.pricePerKg=nextPrice;render();$("#bwiMsg").textContent="Registered ingredient price updated. Active formulas and feed-cost calculations have been refreshed.";}).catch(error=>{$("#bwiMsg").textContent="Ingredient price was not saved: "+error.message;});return;}item.pricePerKg=nextPrice;}if(t.dataset.intakeDay){const [w,d]=t.dataset.intakeDay.split(":").map(Number),week=model.weeklySchedule[w-1];week.dailyIntakesKgPerBird=Array.isArray(week.dailyIntakesKgPerBird)?week.dailyIntakesKgPerBird:Array(week.days).fill(week.dailyKgPerBird);week.dailyIntakesKgPerBird[d-1]=Number(t.value)/1000;week.dailyKgPerBird=week.dailyIntakesKgPerBird.reduce((a,b)=>a+b,0)/Math.max(1,week.days);}if(t.dataset.days)model.weeklySchedule[Number(t.dataset.days)-1].days=Number(t.value);if(t.dataset.birds){const weekIndex=Number(t.dataset.birds)-1;if(!Number.isInteger(weekIndex)||weekIndex<0||weekIndex>6)throw new RangeError("Choose a valid week for the manual bird count.");const birds=Number(t.value);if(!Number.isInteger(birds)||birds<0)throw new RangeError("Starting live birds must be a whole number of zero or more.");model.birdCountByWeek[weekIndex]=birds;}if(t.dataset.laying)model.layingPercentages[Number(t.dataset.laying)-1]=Number(t.value)/100;if(t.dataset.eggdays)model.layingDaysPerWeek[Number(t.dataset.eggdays)-1]=Number(t.value);render();$("#bwiMsg").textContent="Recalculated. Save changes to keep the new values.";}
-function renderManualBirdCounts(){const body=$("#bwiManualBirdRows"),source=$("#bwiFlockSource");if(!body||!source)return;if(!Array.isArray(model.birdCountByWeek))model.birdCountByWeek=Array(7).fill(0);while(model.birdCountByWeek.length<7)model.birdCountByWeek.push(0);const manual=source.value==="manual";body.innerHTML=model.birdCountByWeek.slice(0,7).map((birds,index)=>"<tr><td>Week "+(index+1)+"</td><td>Day "+(index*7+1)+"–"+((index+1)*7)+"</td><td><input type=number min=0 step=1 inputmode=numeric data-birds='"+(index+1)+"' value='"+Number(birds||0)+"' "+(manual?"":"disabled")+" aria-label='Starting live birds for week "+(index+1)+"'></td></tr>").join("");body.closest(".bwi-manual-birds")?.classList.toggle("is-manual",manual);}function syncFlock(){let b=activeBatch();if(b){$("#bwiFlock").textContent=(b.name||"Active batch")+" - "+flock(b)+" birds";if(!Number($("#bwiChick").value)&&Number(b.chickCost)>0)$("#bwiChick").value=b.chickCost;}}
+const $=selector=>document.querySelector(selector);
+const money=value=>value==null||!Number.isFinite(Number(value))?"Not available":"UGX "+Number(value).toLocaleString("en-UG",{maximumFractionDigits:2});
+const fmt=value=>value==null||!Number.isFinite(Number(value))?"—":Number(value).toLocaleString("en-UG",{maximumFractionDigits:2});
+const esc=value=>String(value??"").replace(/[&<>"]/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[char]));
+const blankWeek=week=>({week,dailyKgPerBird:null,dailyIntakesKgPerBird:Array(7).fill(null),days:7,farmFormulaId:null,formulaStageId:null});
+let model=E.createDefaultModel(),calculationModel=model,result=E.calculate(model),busy=false,modelReady=false,expandedWeek=1;
 
-
+function activeBatch(){
+ const batches=window.FratelAgriPredictDashboard?.getBatches?.()||[],selector=$("#batchSelect"),id=selector?.value;
+ return selector&&id?batches.find(batch=>String(batch.id)===String(id))||null:batches[0]||null;
+}
+function liveBirdCount(batch){
+ if(!batch)return null;
+ let birds=Number(batch.initialBirds||0),today=new Date().toISOString().slice(0,10);
+ (batch.records||[]).filter(record=>String(record.date||"")<=today).forEach(record=>{
+  const q=Math.max(0,Number(record.quantity||0));
+  if(record.type==="addition")birds+=q;
+  if(record.type==="sale"||record.type==="mortality")birds-=q;
+ });
+ return Math.max(0,birds);
+}
+function farmFormulas(){
+ return (window.AgriPredictFeed?.state?.formulas||[]).filter(f=>f.status==="active"&&Array.isArray(f.items)&&Number(f.totalWeight)>0&&Number.isFinite(Number(f.costPerKg))&&Number(f.costPerKg)>=0);
+}
+function ensureWeeks(count){
+ while(model.weeklySchedule.length<count)model.weeklySchedule.push(blankWeek(model.weeklySchedule.length+1));
+ while(model.birdCountByWeek.length<count)model.birdCountByWeek.push(null);
+}
+function migrateSavedModel(saved){
+ const defaults=E.createDefaultModel(),merged={...defaults,...(saved||{})};
+ const oldIntake=[0.01,0.01,0.02,0.03,0.04,0.04,0.045],oldWeeks=Array.isArray(saved?.weeklySchedule)?saved.weeklySchedule:[];
+ const count=Math.max(7,oldWeeks.length);
+ merged.weeklySchedule=Array.from({length:count},(_,index)=>{
+  const prior=oldWeeks[index]||{},seed=oldIntake[index]??null,values=Array.isArray(prior.dailyIntakesKgPerBird)?prior.dailyIntakesKgPerBird:[];
+  const uneditedSeed=seed!=null&&values.length===7&&values.every(v=>Number.isFinite(Number(v))&&Math.abs(Number(v)-seed)<1e-10);
+  return {...blankWeek(index+1),...prior,week:index+1,dailyKgPerBird:null,dailyIntakesKgPerBird:uneditedSeed||!values.length?Array(7).fill(null):Array.from({length:7},(_,d)=>values[d]??null),formulaStageId:null,farmFormulaId:prior.farmFormulaId||null,days:7};
+ });
+ const oldBirds=Array.isArray(saved?.birdCountByWeek)?saved.birdCountByWeek:[],allDefault=oldBirds.length>0&&oldBirds.every(v=>Number(v)===5000);
+ merged.birdCountByWeek=Array.from({length:count},(_,i)=>allDefault?null:(oldBirds[i]??null));
+ merged.ingredients=[];merged.stages=[];merged.modelVersion=E.MODEL_VERSION;merged.planStartAgeDays=1;
+ if(!Number.isFinite(Number(merged.planEndAgeDays))||Number(merged.planEndAgeDays)<=0)merged.planEndAgeDays=null;
+ return merged;
+}
+function mount(){
+ if($("#feedPlannerPage"))return;
+ const host=$("#mainContent");if(!$("#feedView")||!host)return;
+ const page=document.createElement("section");page.id="feedPlannerPage";page.dataset.page="feed-planner";page.className="app-page bwi-page";
+ page.innerHTML=[
+  "<h1>Daily Feed Planner</h1>",
+  "<p>Build a feeding plan from your flock records, daily intake figures and farm-created feed formulas. No feeding quantities or ingredient lists are prefilled.</p>",
+  '<div id="bwiPlannerSummary" class="bwi-planner-summary" aria-live="polite"></div>',
+  '<p id="bwiMsg" role="status">Load or enter your farm feeding information to begin.</p>',
+  '<button id="bwiSave" class="btn btn-primary" type="button">Save feeding plan</button>',
+  '<div class="bwi-card"><h2>Flock and planning period</h2><b>Selected flock: </b><span id="bwiFlock">No batch selected</span>',
+  '<label>Bird-count source <select id="bwiFlockSource"><option value="batch">Use selected batch records</option><option value="manual">Enter live bird counts manually</option></select></label>',
+  '<p id="bwiFlockSourceStatus" role="status">Select a batch to use its current flock records.</p>',
+  '<label>Manual target harvest age (days)<input id="bwiManualTargetAge" type="number" min="1" step="1" placeholder="Enter the farmer target age"></label>',
+  '<div id="bwiManualBirds" class="bwi-manual-birds"><h3>Starting live birds by flock week</h3><p>Enter actual starting live birds for each week in manual mode. Blank entries are not treated as zero.</p>',
+  '<div class="bwi-scroll"><table class="bwi-table"><thead><tr><th>Flock week</th><th>Flock age</th><th>Starting live birds</th></tr></thead><tbody id="bwiManualBirdRows"></tbody></table></div></div></div>',
+  '<div class="bwi-card bwi-week-formula-card"><h2>Farmer-created feed formulas</h2><p>Assign an active formula from Feed Management to each feeding week. Formulas use ingredients registered in your own catalogue.</p>',
+  '<div id="bwiWeekFormulaSelectors" class="bwi-week-formula-grid" aria-live="polite"></div><button id="bwiManageFormulas" class="btn btn-outline" type="button">Create or manage formulas</button></div>',
+  '<div class="bwi-card"><h2>Daily feeding plan</h2><p>Enter the planned grams of feed per bird for each day. The planner uses the flock current age and target harvest age to include only relevant days.</p>',
+  '<div id="bwiWeekTabs" class="bwi-week-tabs" role="group" aria-label="Select feeding week"></div><div id="bwiSelectedWeekSummary" class="bwi-selected-week-summary" aria-live="polite"></div>',
+  '<div class="bwi-scroll"><table class="bwi-table"><thead><tr><th>Plan day</th><th>Flock age</th><th>Feed g/bird/day</th><th>Live birds</th><th>Flock feed kg</th><th>Assigned formula</th><th>Feed cost</th></tr></thead><tbody id="bwiDailyRows"></tbody></table></div>',
+  '<div id="bwiTotals"></div><details class="bwi-details bwi-report-details"><summary>Ingredient demand and weekly cost reports</summary>',
+  '<h3>Ingredient quantities by week (kg)</h3><div class="bwi-scroll"><table class="bwi-table"><thead id="bwiFeedKgHead"><tr><th>Ingredient</th></tr></thead><tbody id="bwiFeedKgRows"></tbody></table></div>',
+  '<h3>Ingredient cost by week (UGX)</h3><div class="bwi-scroll"><table class="bwi-table"><thead id="bwiFeedCostHead"><tr><th>Ingredient</th></tr></thead><tbody id="bwiFeedCostRows"></tbody></table></div>',
+  '<h3>Cost by assigned formula</h3><div class="bwi-scroll"><table class="bwi-table"><thead><tr><th>Formula</th><th>Cost/kg</th><th>Feed kg</th><th>Feed cost</th><th>Cost/bird</th><th>Weeks assigned</th></tr></thead><tbody id="bwiStageCosts"></tbody></table></div></details></div>',
+  '<details class="bwi-details bwi-tool-details"><summary>Cost per bird and selling price</summary><div class="bwi-card"><h2>Cost per bird and selling price</h2>',
+  '<p>Use recorded costs and a complete feeding plan. Missing feed, chick or other costs are not treated as zero.</p>',
+  '<label>Sell at end of flock week <select id="bwiSellWeek"></select></label><label>Birds to sell <input id="bwiSellBirds" type="number" min="1" step="1" value="1"></label>',
+  '<label>Chick cost per bird UGX <input id="bwiChick" type="number" min="0" step="any"></label>',
+  '<label>Additional feed cost per bird beyond this plan (UGX) <input id="bwiExtraFeedCost" type="number" min="0" step="any"></label>',
+  '<label>Other costs per bird UGX <input id="bwiOther" type="number" min="0" step="any"></label><label>Mortality/loss allocation per bird UGX <input id="bwiMortality" type="number" min="0" step="any"></label>',
+  '<label>Sale costs per bird UGX <input id="bwiSaleCost" type="number" min="0" step="any"></label><label>Profit markup % <input id="bwiMargin" type="number" min="0" max="99.99" step="any" value="0"></label><div id="bwiSale"></div></div></details>',
+  '<div class="bwi-card"><h2>Calculation notes</h2><div id="bwiWarnings"></div></div>'
+ ].join("");
+ host.append(page);fill();
+}
+function fill(){
+ const select=$("#bwiSellWeek");
+ if(select)select.innerHTML=Array.from({length:20},(_,i)=>i+1).map(week=>'<option value="'+week+'">Week '+week+'</option>').join("");
+}
+function render(){
+ renderManualBirdCounts();
+ const source=$("#bwiFlockSource")?.value||"batch",batch=activeBatch();
+ let options={};
+ try{
+  if(source==="batch"){
+   if(!batch)throw new Error("Create or select a Broiler batch first, or use manual mode with actual bird counts.");
+   const targetAge=Number(batch.targetAgeDays);
+   if(!Number.isInteger(targetAge)||targetAge<=0)throw new Error("Enter the farmer target harvest age in the batch details before planning feed.");
+   ensureWeeks(Math.ceil(targetAge/7));
+   const schedule=E.buildFlockScheduleFromBatch(model,batch,{startAtCurrentAge:true});
+   calculationModel=schedule.model;options={flockEvents:schedule.flockEvents};
+   $("#bwiManualTargetAge").value="";$("#bwiManualTargetAge").disabled=true;
+   $("#bwiFlock").textContent=(batch.name||"Selected batch")+" · "+fmt(liveBirdCount(batch))+" live birds";
+   $("#bwiFlockSourceStatus").textContent="Using actual batch records. Current age: Day "+schedule.currentAgeDays+"; target harvest age: Day "+schedule.targetAgeDays+". Planning begins at the current flock age.";
+   window.__fratelBwiPlanMeta={...schedule,batchId:batch.id};
+  }else{
+   const raw=$("#bwiManualTargetAge").value,targetAge=raw===""?null:Number(raw);
+   if(!Number.isInteger(targetAge)||targetAge<=0)throw new Error("Enter the actual target harvest age in days for this manual plan.");
+   ensureWeeks(Math.ceil(targetAge/7));
+   model.planStartAgeDays=1;model.planEndAgeDays=targetAge;calculationModel=model;
+   $("#bwiManualTargetAge").disabled=false;$("#bwiFlock").textContent="Manual flock counts";
+   $("#bwiFlockSourceStatus").textContent="Manual mode: only the weekly starting bird counts entered below are used.";
+   window.__fratelBwiPlanMeta={currentAgeDays:1,targetAgeDays:targetAge,planStartAgeDays:1,planDays:targetAge,ageBasis:"manual"};
+  }
+  result=E.calculate(calculationModel,{...options,farmFormulas:farmFormulas()});
+  renderWeekFormulaSelectors();renderWeekTabs();renderPlannerSummary();renderDailyRows();renderIngredientWeekTables();renderStageCosts();renderSaleWeekOptions();
+  $("#bwiTotals").textContent="Feed required: "+(result.totals.feedKg==null?"Awaiting complete daily intake and bird-count entries":fmt(result.totals.feedKg)+" kg")+" · Known feed cost: "+money(result.totals.knownFeedCost)+" · Complete cost: "+(result.totals.feedCostComplete?"Yes":"No");
+  $("#bwiWarnings").innerHTML=result.warnings.length?result.warnings.map(message=>"<p>"+esc(message)+"</p>").join(""):"<p>All required entries for the displayed plan are complete.</p>";
+  $("#bwiMsg").textContent="Review the daily intake and formula assignments. Save to retain your entries.";sale();
+ }catch(error){
+  result=E.calculate(model);$("#bwiWeekTabs").innerHTML="";$("#bwiSelectedWeekSummary").textContent="";
+  $("#bwiDailyRows").innerHTML='<tr><td colspan="7" class="empty-state">'+esc(error.message)+"</td></tr>";
+  $("#bwiTotals").textContent="Feed requirement and cost are not available.";$("#bwiPlannerSummary").innerHTML="";
+  $("#bwiWarnings").innerHTML="<p>"+esc(error.message)+"</p>";$("#bwiMsg").textContent=error.message;
+ }
+}
+function renderManualBirdCounts(){
+ const body=$("#bwiManualBirdRows"),source=$("#bwiFlockSource");if(!body||!source)return;
+ const manual=source.value==="manual";
+ body.innerHTML=model.weeklySchedule.map((week,index)=>{
+  const value=model.birdCountByWeek[index];
+  return "<tr><td>Week "+(index+1)+"</td><td>Day "+(index*7+1)+"–"+((index+1)*7)+"</td><td><input type=\"number\" min=\"0\" step=\"1\" inputmode=\"numeric\" data-birds=\""+(index+1)+"\" value=\""+(value==null?"":esc(value))+"\" "+(manual?"":"disabled")+" placeholder=\"Enter live birds\"></td></tr>";
+ }).join("");
+ body.closest(".bwi-manual-birds")?.classList.toggle("is-manual",manual);
+}
+function renderWeekFormulaSelectors(){
+ const host=$("#bwiWeekFormulaSelectors");if(!host)return;
+ const formulas=farmFormulas(),activeWeeks=result.weeks.filter(week=>week.days>0);
+ host.innerHTML=activeWeeks.map(week=>{
+  const index=week.week-1,selected=model.weeklySchedule[index]?.farmFormulaId||"";
+  const unavailable=selected&&!formulas.some(formula=>String(formula.id)===String(selected))?'<option value="'+esc(selected)+'" selected>Previously selected formula unavailable</option>':"";
+  const choices=formulas.map(formula=>'<option value="'+esc(formula.id)+'" '+(String(selected)===String(formula.id)?"selected":"")+'>'+esc(formula.name)+' · '+esc(formula.stage||"Custom")+' · '+money(formula.costPerKg)+'/kg</option>').join("");
+  return '<label>Flock week '+week.week+'<select data-week-formula="'+index+'"><option value="">Select a farmer-created formula</option>'+unavailable+choices+'</select></label>';
+ }).join("");
+ if(!formulas.length)host.insertAdjacentHTML("beforeend",'<p class="bwi-formula-help">No active farm formulas are available. Create a formula in Feed Management → Formulation using ingredients from your catalogue.</p>');
+}
+function renderWeekTabs(){
+ const host=$("#bwiWeekTabs"),summary=$("#bwiSelectedWeekSummary");if(!host||!summary)return;
+ const active=result.weeks.filter(week=>week.days>0);
+ if(!active.length){host.innerHTML="";summary.textContent="No feeding days remain within this flock target harvest age.";$("#bwiDailyRows").innerHTML='<tr><td colspan="7" class="empty-state">No remaining feeding days.</td></tr>';return;}
+ if(!active.some(week=>week.week===expandedWeek))expandedWeek=active[0].week;
+ host.innerHTML=active.map(week=>{
+  const selected=week.week===expandedWeek,feed=week.totalFeedKg==null?"Intake needed":fmt(week.totalFeedKg)+" kg";
+  const cost=week.totalFeedCost==null?(week.formulaValid?"Cost pending":"Formula needed"):money(week.totalFeedCost);
+  return '<button type="button" class="bwi-week-tab'+(selected?" is-active":"")+'" data-week-nav="'+week.week+'" aria-pressed="'+selected+'"><span>Week '+week.week+'</span><strong>'+feed+'</strong><small>'+cost+'</small></button>';
+ }).join("");
+ const current=active.find(week=>week.week===expandedWeek),average=current.weeklyIntakePerBirdKg==null?"Awaiting intake":fmt(current.weeklyIntakePerBirdKg/current.days*1000)+" g";
+ const formulaStatus=current.formulaValid?"Formula: "+current.formulaName:"No farmer-created formula assigned";
+ const status=current.inputComplete&&current.formulaValid?"Ready":"Information needed";
+ summary.innerHTML='<div class="bwi-selected-week-heading"><div><small>NOW EDITING</small><strong>Week '+current.week+' · Flock days '+current.ageStart+'–'+current.ageEnd+'</strong><span>'+esc(formulaStatus)+'</span></div><span class="bwi-week-status'+(status==="Ready"?" is-ready":" is-pending")+'">'+status+'</span></div><div class="bwi-week-metrics"><span><small>Average feed/bird/day</small><b>'+average+'</b></span><span><small>Flock feed this week</small><b>'+(current.totalFeedKg==null?"Awaiting input":fmt(current.totalFeedKg)+" kg")+'</b></span><span><small>Live bird-days</small><b>'+fmt(current.birdsFedDays)+'</b></span><span><small>Feed cost this week</small><b>'+money(current.totalFeedCost)+'</b></span></div><p>'+(current.inputComplete?"Daily intake and bird counts entered":"Daily intake or bird counts missing")+'</p>';
+}
+function renderDailyRows(){
+ const host=$("#bwiDailyRows");if(!host)return;
+ const current=result.weeks.find(week=>week.week===expandedWeek&&week.days>0);
+ if(!current){host.innerHTML='<tr><td colspan="7" class="empty-state">Select a feeding week.</td></tr>';return;}
+ const startAge=Number(calculationModel.planStartAgeDays||1);
+ host.innerHTML=current.dailyRows.map(day=>{
+  const planDay=day.ageDay-startAge+1,feed=day.feedKg==null?"—":fmt(day.feedKg);
+  const cost=day.feedKg==null||current.costPerKg==null?money(null):money(day.feedKg*current.costPerKg);
+  return "<tr><td>Plan day "+planDay+"</td><td>Day "+day.ageDay+"</td><td><input type=\"number\" min=\"0\" step=\"0.1\" data-intake-day=\""+current.week+":"+day.day+"\" value=\""+(day.feedGramsPerBird==null?"":esc(day.feedGramsPerBird))+"\" placeholder=\"Enter grams\" aria-label=\"Feed grams per bird on flock day "+day.ageDay+"\"></td><td>"+fmt(day.birds)+"</td><td>"+feed+"</td><td>"+esc(current.formulaName||"No formula assigned")+"</td><td>"+cost+"</td></tr>";
+ }).join("");
+}
+function renderPlannerSummary(){
+ const host=$("#bwiPlannerSummary");if(!host)return;
+ const active=result.weeks.filter(week=>week.days>0),batch=$("#bwiFlockSource")?.value==="batch"?activeBatch():null;
+ const live=batch?liveBirdCount(batch):(model.birdCountByWeek[0]??null);
+ const coverage=active.filter(week=>week.formulaValid).length,period=active.reduce((total,week)=>total+week.days,0);
+ const feed=result.totals.feedKg==null?"Awaiting daily data":fmt(result.totals.feedKg)+" kg";
+ const cost=result.totals.knownFeedCost==null?"Not available":money(result.totals.knownFeedCost);
+ host.innerHTML='<div class="bwi-kpi"><small>Current live birds</small><strong>'+fmt(live)+'</strong><span>'+(batch?"From selected batch records":"From manual weekly counts")+'</span></div><div class="bwi-kpi"><small>Feed required · remaining plan</small><strong>'+feed+'</strong><span>'+period+' planned feeding days</span></div><div class="bwi-kpi"><small>Known feed cost</small><strong>'+cost+'</strong><span>'+coverage+' of '+active.length+' weeks have a farmer-created formula</span></div><div class="bwi-kpi"><small>Formula coverage</small><strong>'+coverage+'/'+active.length+'</strong><span>'+(coverage===active.length&&active.length?"All active weeks assigned":"Assign saved formulas where needed")+'</span></div>';
+}
+function renderIngredientWeekTables(){
+ const kgHead=$("#bwiFeedKgHead"),costHead=$("#bwiFeedCostHead"),kgHost=$("#bwiFeedKgRows"),costHost=$("#bwiFeedCostRows");
+ if(!kgHead||!costHead||!kgHost||!costHost)return;
+ const weeks=result.weeks.filter(week=>week.days>0),items=new Map();
+ weeks.forEach(week=>week.ingredientRows.forEach(item=>items.set(item.ingredientId||item.name,item)));
+ const headers="<tr><th>Ingredient</th>"+weeks.map(week=>"<th>Week "+week.week+"</th>").join("")+"</tr>";
+ kgHead.innerHTML=headers;costHead.innerHTML=headers;
+ if(!items.size){
+  const empty='<tr><td colspan="'+(weeks.length+1)+'" class="empty-state">Ingredient requirements appear after daily intake, live bird counts and farmer-created formulas are entered.</td></tr>';
+  kgHost.innerHTML=empty;costHost.innerHTML=empty;return;
+ }
+ kgHost.innerHTML=[...items.entries()].map(([id,item])=>"<tr><td>"+esc(item.name)+"</td>"+weeks.map(week=>{const row=week.ingredientRows.find(candidate=>(candidate.ingredientId||candidate.name)===id);return "<td>"+(row?fmt(row.quantityKg):"—")+"</td>";}).join("")+"</tr>").join("");
+ costHost.innerHTML=[...items.entries()].map(([id,item])=>"<tr><td>"+esc(item.name)+"</td>"+weeks.map(week=>{const row=week.ingredientRows.find(candidate=>(candidate.ingredientId||candidate.name)===id);return "<td>"+(row?money(row.totalCost):"—")+"</td>";}).join("")+"</tr>").join("");
+}
+function renderStageCosts(){
+ const host=$("#bwiStageCosts");if(!host)return;
+ host.innerHTML=result.stageSummaries.length?result.stageSummaries.map(row=>"<tr><td>"+esc(row.label)+"</td><td>"+money(row.formulaCostPerKg)+"</td><td>"+fmt(row.feedKg)+"</td><td>"+money(row.feedCost)+"</td><td>"+money(row.perBirdFeedCost)+"</td><td>Week "+row.weeks.join(", ")+"</td></tr>").join(""):'<tr><td colspan="6" class="empty-state">No formula cost totals are available yet.</td></tr>';
+}
+function renderSaleWeekOptions(){
+ const select=$("#bwiSellWeek");if(!select)return;
+ const active=result.weeks.filter(week=>week.days>0),previous=Number(select.value||1);
+ select.innerHTML=active.map(week=>'<option value="'+week.week+'">Week '+week.week+' · days '+week.ageStart+'–'+week.ageEnd+'</option>').join("")||'<option value="1">No planned weeks</option>';
+ select.value=String(active.some(week=>week.week===previous)?previous:(active[0]?.week||1));
+}
+function update(target){
+ if(target.dataset.intakeDay!==undefined){
+  const [weekNumber,dayNumber]=target.dataset.intakeDay.split(":").map(Number),week=model.weeklySchedule[weekNumber-1];
+  if(!week)throw new Error("The selected feeding week could not be found.");
+  week.dailyIntakesKgPerBird=Array.isArray(week.dailyIntakesKgPerBird)?week.dailyIntakesKgPerBird:Array(7).fill(null);
+  const value=target.value===""?null:Number(target.value);
+  if(value!=null&&(!Number.isFinite(value)||value<0))throw new Error("Enter a non-negative intake value in grams, or leave the day blank.");
+  week.dailyIntakesKgPerBird[dayNumber-1]=value==null?null:value/1000;
+  week.dailyKgPerBird=week.dailyIntakesKgPerBird.every(item=>item!=null)?week.dailyIntakesKgPerBird.reduce((total,item)=>total+Number(item),0)/7:null;
+ }
+ if(target.dataset.birds!==undefined){
+  const index=Number(target.dataset.birds)-1;
+  if(!Number.isInteger(index)||index<0)throw new Error("Choose a valid flock week.");
+  ensureWeeks(index+1);
+  const value=target.value===""?null:Number(target.value);
+  if(value!=null&&(!Number.isInteger(value)||value<0))throw new Error("Starting live birds must be a whole number of zero or more.");
+  model.birdCountByWeek[index]=value;
+ }
+ render();$("#bwiMsg").textContent="Recalculated from entered farm data. Save to retain the changes.";
+}
+function sale(){
+ const output=$("#bwiSale");if(!output)return;
+ const weekNumber=Number($("#bwiSellWeek")?.value||1),birds=Number($("#bwiSellBirds")?.value||0);
+ const rows=result.weeks.filter(week=>week.days>0&&week.week<=weekNumber);
+ if(!rows.length||rows.some(week=>!week.inputComplete||!week.formulaValid)){
+  output.textContent="Complete daily intake, live-bird counts and a farmer-created formula for every included week before calculating feed cost per bird.";return;
+ }
+ const baseFeed=rows.reduce((total,week)=>total+Number(week.feedCostPerBird||0),0);
+ const extraRaw=$("#bwiExtraFeedCost").value,chickRaw=$("#bwiChick").value,otherRaw=$("#bwiOther").value,mortalityRaw=$("#bwiMortality").value,saleRaw=$("#bwiSaleCost").value;
+ const margin=Number($("#bwiMargin").value||0),extra=extraRaw===""?null:Number(extraRaw),entered=[chickRaw,otherRaw,mortalityRaw,saleRaw];
+ if(birds<1||!Number.isInteger(birds)||entered.some(value=>value==="")||entered.some(value=>!Number.isFinite(Number(value))||Number(value)<0)||margin<0||margin>=100||(extra!=null&&(!Number.isFinite(extra)||extra<0))){
+  output.textContent="Enter actual chick, other, mortality and sale costs. Enter 0 only when a cost category truly has no cost.";return;
+ }
+ const accumulated=baseFeed+(extra||0)+Number(chickRaw)+Number(otherRaw)+Number(mortalityRaw);
+ const calculation=E.calculateBreakEvenSalePrice({birdsToSell:birds,accumulatedCostPerBird:accumulated,saleCostsTotal:birds*Number(saleRaw),profitMarginPercent:margin});
+ output.textContent="Planned feed cost per bird through Week "+weekNumber+": "+money(baseFeed)+"; additional feed cost per bird: "+money(extra||0)+"; total entered cost per bird: "+money(accumulated+Number(saleRaw))+"; break-even price per bird: "+money(calculation.breakEvenPerBird)+"; suggested price with "+margin+"% markup: "+money(calculation.suggestedPricePerBird)+".";
+}
+async function load(){
+ if(busy)return;busy=true;
+ try{
+  await window.FratelCloud.ready();
+  const row=await window.FratelCloud.loadBroilerWorkbookModel();
+  model=migrateSavedModel(row?.modelData||null);fill();render();modelReady=true;
+  $("#bwiMsg").textContent=row?.modelData?"Saved farm plan loaded. Legacy built-in ingredients and unedited intake defaults are no longer used.":"No saved feeding plan yet. Enter the farm's actual data to begin.";
+ }catch(error){modelReady=false;$("#bwiMsg").textContent="Cloud model could not load: "+error.message;}
+ finally{busy=false;document.dispatchEvent(new Event("fratel:workbook-model-ready"));}
+}
+async function save(){
+ const validation=E.validateModel(model);
+ if(!validation.valid){$("#bwiMsg").textContent=validation.errors.join(" ");return;}
+ const button=$("#bwiSave");button.disabled=true;
+ try{await window.FratelCloud.saveBroilerWorkbookModel(model,E.MODEL_VERSION);modelReady=true;$("#bwiMsg").textContent="Farmer-entered feeding plan saved to your farm account.";}
+ catch(error){$("#bwiMsg").textContent="Save failed: "+error.message;}
+ finally{button.disabled=false;}
+}
+function syncFlock(){
+ const batch=activeBatch();if(batch)$("#bwiFlock").textContent=(batch.name||"Active batch")+" · "+fmt(liveBirdCount(batch))+" live birds";
+}
 function attachSaleAssistant(){
-const fields=$("#recordFields");if(!fields||$("#modalTitle")?.textContent!=="Record bird sale"||$("#bwiSaleAssist"))return;
-fields.insertAdjacentHTML("beforeend",'<div id="bwiSaleAssist" class="form-field form-field-full"><strong>Batch break-even price guide</strong><p id="bwiSaleAssistText">Calculating from saved farm costs and the current feeding plan.</p><label>Feed cost source <select id="bwiModalFeedSource" name="feedCostSource"><option value="workbook">Saved feeding plan (Weeks 1–7)</option><option value="actual">Recorded feed intake costs</option></select></label><label><input id="bwiModalFeedConfirmed" name="feedRecordsConfirmed" type="checkbox"> I have entered all feed consumed up to this sale date</label><label><input id="bwiModalCostsConfirmed" name="otherCostsConfirmed" type="checkbox"> All chick purchases, health costs and other farm expenses up to this sale date are recorded once (do not enter the same cost twice)</label><label>Sale, handling and transport cost per bird (UGX)<input id="bwiModalSale" name="saleCostPerBird" type="number" min="0" step="any" value=""></label><label>Profit markup (%)<input id="bwiModalMargin" name="profitMarkupPercent" type="number" min="0" max="99.99" step="any" value="0"></label><input type="hidden" id="bwiSaleAgeDays" name="saleAgeDays"><input type="hidden" id="bwiFeedCostPerBird" name="allocatedFeedCostPerBird"><input type="hidden" id="bwiBreakEvenPrice" name="breakEvenPricePerBird"><input type="hidden" id="bwiRecommendedPrice" name="recommendedPricePerBird"><input type="hidden" id="bwiSaleableBirds" name="saleableBirdsAtCalculation"><input type="hidden" id="bwiAllocatedChickCost" name="allocatedChickCostPerBird"><input type="hidden" id="bwiAllocatedOtherCost" name="allocatedOtherCostPerBird"><input type="hidden" id="bwiFeedCostTotal" name="feedCostTotalAtCalculation"><button type="button" class="btn btn-outline" id="bwiApplySalePrice" disabled>Use recommended price</button></div>');
-calculateModalSale();
+ const fields=$("#recordFields");
+ if(!fields||$("#modalTitle")?.textContent!=="Record bird sale"||$("#bwiSaleAssist"))return;
+ fields.insertAdjacentHTML("beforeend",'<div id="bwiSaleAssist" class="form-field form-field-full"><strong>Batch break-even price guide</strong><p id="bwiSaleAssistText">Calculating from saved farm costs and the current feeding plan.</p><label>Feed cost source <select id="bwiModalFeedSource" name="feedCostSource"><option value="workbook">Saved feeding plan</option><option value="actual">Recorded feed intake costs</option></select></label><label><input id="bwiModalFeedConfirmed" name="feedRecordsConfirmed" type="checkbox"> I have entered all feed consumed up to this sale date</label><label><input id="bwiModalCostsConfirmed" name="otherCostsConfirmed" type="checkbox"> All chick purchases, health costs and other farm expenses through this date are recorded</label><label>Sale, handling and transport cost per bird (UGX)<input id="bwiModalSale" name="saleCostPerBird" type="number" min="0" step="any" value=""></label><label>Profit markup (%)<input id="bwiModalMargin" name="profitMarkupPercent" type="number" min="0" max="99.99" step="any" value="0"></label><input type="hidden" id="bwiSaleAgeDays" name="saleAgeDays"><input type="hidden" id="bwiFeedCostPerBird" name="allocatedFeedCostPerBird"><input type="hidden" id="bwiBreakEvenPrice" name="breakEvenPricePerBird"><input type="hidden" id="bwiRecommendedPrice" name="recommendedPricePerBird"><input type="hidden" id="bwiSaleableBirds" name="saleableBirdsAtCalculation"><input type="hidden" id="bwiAllocatedChickCost" name="allocatedChickCostPerBird"><input type="hidden" id="bwiAllocatedOtherCost" name="allocatedOtherCostPerBird"><input type="hidden" id="bwiFeedCostTotal" name="feedCostTotalAtCalculation"><button type="button" class="btn btn-outline" id="bwiApplySalePrice" disabled>Use recommended price</button></div>');
+ calculateModalSale();
 }
 function calculateModalSale(){
-const box=$("#bwiSaleAssist");if(!box)return;
-const text=$("#bwiSaleAssistText"),apply=$("#bwiApplySalePrice");
-const all=window.FratelAgriPredictDashboard?.getBatches?.()||[],batch=all.find(x=>String(x.id)===String($("#batchSelect")?.value))||all[0],model=window.FratelBroilerWorkbookUI?.getModel?.();
-const fail=message=>{text.textContent=message;apply.disabled=true;delete apply.dataset.price;["#bwiSaleAgeDays","#bwiFeedCostPerBird","#bwiBreakEvenPrice","#bwiRecommendedPrice","#bwiSaleableBirds","#bwiAllocatedChickCost","#bwiAllocatedOtherCost","#bwiFeedCostTotal"].forEach(id=>{const el=$(id);if(el)el.value="";});};
-if(!window.FratelBroilerWorkbookUI?.isReady?.()){fail("Loading the saved feed plan. Please wait.");return;}
-if(!batch||!model){fail("Batch or feed plan is not available.");return;}
-const saleDate=String($("#record-date")?.value||""),start=String(batch.placementDate||"");
-const parse=d=>{const p=d.split("-").map(Number);if(p.length!==3)return NaN;const dt=new Date(p[0],p[1]-1,p[2]);return dt.getFullYear()===p[0]&&dt.getMonth()===p[1]-1&&dt.getDate()===p[2]?dt.getTime():NaN;};
-const age=Math.floor((parse(saleDate)-parse(start))/86400000);
-if(!Number.isFinite(age)||age<0){fail("Check the batch placement date and sale date.");return;}
-const quantity=Number($("#record-quantity")?.value||0);
-if(!Number.isInteger(quantity)||quantity<1){fail("Enter a whole number of birds to sell.");return;}
-const source=$("#bwiModalFeedSource").value,feedConfirmed=$("#bwiModalFeedConfirmed").checked,costsConfirmed=$("#bwiModalCostsConfirmed").checked;
-if(!costsConfirmed){fail("Confirm that all chick purchases, health costs and other farm expenses through the sale date are recorded. The calculator will not treat missing costs as zero.");return;}
-let feedCostTotal=0,feedSourceLabel="";
-if(source==="actual"){
-if(!feedConfirmed){fail("Confirm that every feed intake record up to the sale date has been entered.");return;}
-const feedRows=(batch.records||[]).filter(r=>r.type==="feed"&&String(r.date||"")<=saleDate);
-if(!feedRows.length){fail("No feed intake costs are recorded for this batch. Add the actual feed records or use the saved feeding plan where it applies.");return;}
-for(const r of feedRows){const q=Number(r.quantity),p=r.unitPrice==null||r.unitPrice===""?NaN:Number(r.unitPrice),cost=r.totalCost==null||r.totalCost===""?q*p:Number(r.totalCost);if(!Number.isFinite(q)||q<=0||!Number.isFinite(p)||p<=0||!Number.isFinite(cost)||cost<=0){fail("A feed record is missing a positive quantity, actual unit price or total cost. A zero or missing price is not treated as free feed; correct the record first.");return;}feedCostTotal+=cost;}
-feedSourceLabel="recorded feed intake costs";
-}else{
-if(age>48){fail("The saved daily feeding plan has intake values for Weeks 1–7 only. For this older flock, choose recorded feed intake costs and confirm that all feed consumed to date is entered.");return;}
-const eventRecords=(batch.records||[]).filter(r=>["addition","sale","mortality"].includes(String(r.type||"").toLowerCase())&&String(r.date||"")<saleDate);
-const saleBatch={...batch,records:eventRecords};
-let schedule,calc;
-try{schedule=E.buildFlockScheduleFromBatch(model,saleBatch);calc=E.calculate(schedule.model,{flockEvents:schedule.flockEvents});}
-catch(error){fail(error.message);return;}
-let dayIndex=0;
-for(const week of calc.weeks){for(const day of week.dailyRows){if(dayIndex<=age){if(week.costPerKg==null){fail("A required feed formulation is incomplete for this sale age. Complete the formula before calculating a break-even price.");return;}feedCostTotal+=day.feedKg*week.costPerKg;}dayIndex++;}}
-feedSourceLabel="saved seven-week feeding plan";
+ const box=$("#bwiSaleAssist");if(!box)return;
+ const text=$("#bwiSaleAssistText"),apply=$("#bwiApplySalePrice"),batches=window.FratelAgriPredictDashboard?.getBatches?.()||[];
+ const batch=batches.find(item=>String(item.id)===String($("#batchSelect")?.value))||batches[0],savedModel=window.FratelBroilerWorkbookUI?.getModel?.();
+ const fail=message=>{
+  text.textContent=message;apply.disabled=true;delete apply.dataset.price;
+  ["#bwiSaleAgeDays","#bwiFeedCostPerBird","#bwiBreakEvenPrice","#bwiRecommendedPrice","#bwiSaleableBirds","#bwiAllocatedChickCost","#bwiAllocatedOtherCost","#bwiFeedCostTotal"].forEach(id=>{const el=$(id);if(el)el.value="";});
+ };
+ if(!window.FratelBroilerWorkbookUI?.isReady?.()){fail("Loading the saved feeding plan.");return;}
+ if(!batch||!savedModel){fail("Batch or saved feeding plan is not available.");return;}
+ const saleDate=String($("#record-date")?.value||""),baseDate=String(batch.hatchDate||batch.placementDate||"");
+ const parse=value=>{
+  const match=String(value).match(/^(\d{4})-(\d{2})-(\d{2})$/);if(!match)return NaN;
+  const stamp=Date.UTC(Number(match[1]),Number(match[2])-1,Number(match[3])),date=new Date(stamp);
+  return date.getUTCFullYear()===Number(match[1])&&date.getUTCMonth()===Number(match[2])-1&&date.getUTCDate()===Number(match[3])?Math.floor(stamp/86400000):NaN;
+ };
+ const saleAge=Math.floor(parse(saleDate)-parse(baseDate));
+ if(!Number.isFinite(saleAge)||saleAge<0){fail("Check the hatch/placement date and sale date.");return;}
+ const targetAge=Number(batch.targetAgeDays);
+ if(!Number.isInteger(targetAge)||targetAge<=0){fail("Enter the farmer's target harvest age before using this guide.");return;}
+ const quantity=Number($("#record-quantity")?.value||0);
+ if(!Number.isInteger(quantity)||quantity<1){fail("Enter a whole number of birds to sell.");return;}
+ const source=$("#bwiModalFeedSource").value,feedConfirmed=$("#bwiModalFeedConfirmed").checked,costsConfirmed=$("#bwiModalCostsConfirmed").checked;
+ if(!costsConfirmed){fail("Confirm that chick purchases, health costs and other farm expenses through the sale date are recorded. Missing costs are not treated as zero.");return;}
+ let feedCostTotal=0,feedSourceLabel="";
+ if(source==="actual"){
+  if(!feedConfirmed){fail("Confirm that every feed intake record up to the sale date has been entered.");return;}
+  const feedRows=(batch.records||[]).filter(record=>record.type==="feed"&&String(record.date||"")<=saleDate);
+  if(!feedRows.length){fail("No feed intake costs are recorded for this batch. Add actual feed records first.");return;}
+  for(const record of feedRows){
+   const q=Number(record.quantity),unit=record.unitPrice==null||record.unitPrice===""?NaN:Number(record.unitPrice);
+   const cost=record.totalCost==null||record.totalCost===""?q*unit:Number(record.totalCost);
+   if(!Number.isFinite(q)||q<=0||!Number.isFinite(unit)||unit<=0||!Number.isFinite(cost)||cost<=0){fail("A feed record is missing a positive quantity, actual unit price or total cost. Correct it first.");return;}
+   feedCostTotal+=cost;
+  }
+  feedSourceLabel="recorded feed intake costs";
+ }else{
+  if(saleAge+1>targetAge){fail("The sale date is beyond the target harvest age. Enter actual additional feed costs or use recorded feed costs.");return;}
+  const saleBatch={...batch,records:(batch.records||[]).filter(record=>["addition","sale","mortality"].includes(String(record.type||"").toLowerCase())&&String(record.date||"")<saleDate)};
+  let schedule,calculation;
+  try{
+   schedule=E.buildFlockScheduleFromBatch(savedModel,saleBatch,{asOfDate:saleDate});
+   calculation=E.calculate(schedule.model,{flockEvents:schedule.flockEvents,farmFormulas:window.AgriPredictFeed?.state?.formulas||[]});
+  }catch(error){fail(error.message);return;}
+  for(const week of calculation.weeks)for(const day of week.dailyRows){
+   if(day.ageDay<=saleAge+1){
+    if(day.feedKg==null||week.costPerKg==null){fail("The saved plan is missing intake, live-bird or formula information for flock day "+day.ageDay+". Complete the entries first.");return;}
+    feedCostTotal+=day.feedKg*week.costPerKg;
+   }
+  }
+  feedSourceLabel="saved farmer-entered feeding plan";
+ }
+ const saleCostRaw=$("#bwiModalSale").value,marginRaw=$("#bwiModalMargin").value;
+ if(saleCostRaw===""||!Number.isFinite(Number(saleCostRaw))||Number(saleCostRaw)<0||!Number.isFinite(Number(marginRaw))||Number(marginRaw)<0||Number(marginRaw)>=100){fail("Enter actual sale/handling cost and a markup from 0% to below 100%.");return;}
+ let allocation;
+ try{allocation=E.calculateBatchCostAllocation({batch,saleDate,feedCostTotal,saleCostPerBird:Number(saleCostRaw),allCostsConfirmed:true});}
+ catch(error){fail(error.message);return;}
+ if(quantity>allocation.liveBirds){fail("The requested sale quantity exceeds live birds ("+allocation.liveBirds+"). Check earlier sales, mortality and additions.");return;}
+ const margin=Number(marginRaw),recommended=Math.ceil(allocation.breakEvenPerBird*(1+margin/100)),entered=Number($("#record-unitPrice")?.value||0);
+ $("#bwiSaleAgeDays").value=String(saleAge);$("#bwiFeedCostPerBird").value=String(allocation.allocatedFeedCostPerBird);$("#bwiBreakEvenPrice").value=String(allocation.breakEvenPerBird);$("#bwiRecommendedPrice").value=String(recommended);$("#bwiSaleableBirds").value=String(allocation.saleableBirds);$("#bwiAllocatedChickCost").value=String(allocation.allocatedChickCostPerBird);$("#bwiAllocatedOtherCost").value=String(allocation.allocatedOtherCostPerBird);$("#bwiFeedCostTotal").value=String(feedCostTotal);
+ text.textContent="Sale age: "+saleAge+" days. Feed source: "+feedSourceLabel+". Feed cost allocated: "+money(allocation.allocatedFeedCostPerBird)+"/saleable bird. Chick allocation: "+money(allocation.allocatedChickCostPerBird)+". Other recorded costs: "+money(allocation.allocatedOtherCostPerBird)+". Break-even: "+money(allocation.breakEvenPerBird)+"/bird. Suggested price with "+margin+"% markup: "+money(recommended)+"/bird."+(entered>0&&entered<allocation.breakEvenPerBird?" WARNING: entered price is below break-even.":"");
+ apply.disabled=false;apply.dataset.price=String(recommended);
 }
-const saleCostRaw=$("#bwiModalSale").value,marginRaw=$("#bwiModalMargin").value;
-if(saleCostRaw===""||!Number.isFinite(Number(saleCostRaw))||Number(saleCostRaw)<0||!Number.isFinite(Number(marginRaw))||Number(marginRaw)<0||Number(marginRaw)>=100){fail("Enter a valid sale/handling cost per bird and a markup from 0% to below 100%. Enter 0 only when there is genuinely no sale cost.");return;}
-let allocation;
-try{allocation=E.calculateBatchCostAllocation({batch,saleDate,feedCostTotal,saleCostPerBird:Number(saleCostRaw),allCostsConfirmed:true});}
-catch(error){fail(error.message);return;}
-if(quantity>allocation.liveBirds){fail("The requested sale quantity exceeds the live flock count ("+allocation.liveBirds+"). Check earlier sales, mortality and additions.");return;}
-const margin=Number(marginRaw),recommended=Math.ceil(allocation.breakEvenPerBird*(1+margin/100)),entered=Number($("#record-unitPrice")?.value||0);
-$("#bwiSaleAgeDays").value=String(age);$("#bwiFeedCostPerBird").value=String(allocation.allocatedFeedCostPerBird);$("#bwiBreakEvenPrice").value=String(allocation.breakEvenPerBird);$("#bwiRecommendedPrice").value=String(recommended);$("#bwiSaleableBirds").value=String(allocation.saleableBirds);$("#bwiAllocatedChickCost").value=String(allocation.allocatedChickCostPerBird);$("#bwiAllocatedOtherCost").value=String(allocation.allocatedOtherCostPerBird);$("#bwiFeedCostTotal").value=String(feedCostTotal);
-text.textContent="Average batch cost per saleable bird. Age: "+age+" days. Feed source: "+feedSourceLabel+". Feed cost allocated: "+money(allocation.allocatedFeedCostPerBird)+"/saleable bird. Chick purchase allocation: "+money(allocation.allocatedChickCostPerBird)+". Health and other recorded costs: "+money(allocation.allocatedOtherCostPerBird)+". Mortality is reflected by allocating batch costs across "+allocation.saleableBirds+" saleable birds. Break-even: "+money(allocation.breakEvenPerBird)+"/bird. Suggested price with "+margin+"% markup: "+money(recommended)+"/bird. For "+quantity+" birds, break-even total: "+money(allocation.breakEvenPerBird*quantity)+"."+(entered>0&&entered<allocation.breakEvenPerBird?" WARNING: entered price is below break-even.":"");
-apply.disabled=false;apply.dataset.price=String(recommended);
+function installSaleAssistant(){
+ const fields=$("#recordFields");if(!fields||typeof MutationObserver==="undefined")return;
+ new MutationObserver(()=>attachSaleAssistant()).observe(fields,{childList:true});
+ document.addEventListener("fratel:workbook-model-ready",calculateModalSale);
+ document.addEventListener("input",event=>{if(event.target.closest("#bwiSaleAssist")||["record-date","record-quantity","record-unitPrice"].includes(event.target.id))calculateModalSale();});
+ document.addEventListener("change",event=>{if(event.target.closest("#bwiSaleAssist")||["record-date","record-quantity","record-unitPrice"].includes(event.target.id))calculateModalSale();});
+ document.addEventListener("click",event=>{
+  if(event.target.closest("#bwiApplySalePrice")){
+   const price=Number($("#bwiApplySalePrice").dataset.price||0);
+   if(price>0){$("#record-unitPrice").value=String(price);const q=Number($("#record-quantity").value||0);if($("#record-amount")&&!Number($("#record-amount").value))$("#record-amount").value=String(price*q);calculateModalSale();}
+  }
+ });
 }
-function installSaleAssistant(){const fields=$("#recordFields");if(!fields||typeof MutationObserver==="undefined")return;new MutationObserver(()=>attachSaleAssistant()).observe(fields,{childList:true});document.addEventListener("fratel:workbook-model-ready",calculateModalSale);document.addEventListener("input",e=>{if(e.target.closest("#bwiSaleAssist")||["record-date","record-quantity","record-unitPrice"].includes(e.target.id))calculateModalSale();});document.addEventListener("change",e=>{if(e.target.closest("#bwiSaleAssist")||["record-date","record-quantity","record-unitPrice"].includes(e.target.id))calculateModalSale();});document.addEventListener("click",e=>{if(e.target.closest("#bwiApplySalePrice")){const price=Number($("#bwiApplySalePrice").dataset.price||0);if(price>0){$("#record-unitPrice").value=String(price);const q=Number($("#record-quantity").value||0);if($("#record-amount")&&!Number($("#record-amount").value))$("#record-amount").value=String(price*q);calculateModalSale();}}});}
-function init(){const setup=()=>{fill();render();syncFlock();installSaleAssistant();document.addEventListener("agripredict:broiler-data-updated",()=>{syncFlock();if($("#bwiFlockSource")?.value==="batch")render();calculateModalSale();});document.addEventListener("agripredict:feed-data-updated",()=>{render();});const planner=$("#feedPlannerPage");if(planner&&!planner.dataset.bwiInteractionsBound){planner.dataset.bwiInteractionsBound="true";planner.addEventListener("change",event=>{const t=event.target;try{if(t.dataset.weekFormula!==undefined){const index=Number(t.dataset.weekFormula);if(!Number.isInteger(index)||index<0||index>6)throw new Error("Choose a valid week for the feed formula.");model.weeklySchedule[index].farmFormulaId=t.value||null;render();$("#bwiMsg").textContent=t.value?"Saved farm formula applied to Week "+(index+1)+". Save changes to keep this weekly selection.":"Starting stage formula restored for Week "+(index+1)+".";return;}if(t.id==="bwiFlockSource"){renderManualBirdCounts();render();$("#bwiMsg").textContent=t.value==="manual"?"Manual mode: enter the starting live bird count for each week.":"Bird counts follow the selected batch records.";return;}if(t.id==="bwiStage"){stage=t.value;render();return;}if(t.id==="bwiWeek7Stage"){model.weeklySchedule[6].formulaStageId=t.value||null;model.week7PulletUseConfirmed=t.value==="pullet_8_17";render();$("#bwiMsg").textContent=t.value==="pullet_8_17"?"Pullet-stage cost calculated for comparison. This does not validate the ration for broilers; obtain nutritional review before feeding.":t.value?"Stage formulation selected. Confirm that the ration fits the flock age and production target before use.":"Week 7 remains uncosted until a formula is assigned.";return;}if(t.id==="bwiIngredient"){sim();return;}if(t.matches("[data-kg],[data-price],[data-intake-day],[data-days],[data-birds],[data-laying],[data-eggdays]")){update(t);return;}if(["bwiSellWeek","bwiSellBirds","bwiChick","bwiExtraKg","bwiPrelayKg","bwiPrelayCost","bwiOther","bwiMortality","bwiSaleCost","bwiMargin"].includes(t.id)){sale();return;}}catch(error){$("#bwiMsg").textContent="Could not apply that planner selection: "+error.message;}} ,true);planner.addEventListener("input",event=>{const t=event.target;try{if(t.id==="bwiPrice"){sim();return;}if(t.id==="bwiSlider"){$("#bwiPrice").value=t.value;sim();return;}if(["bwiSellBirds","bwiChick","bwiExtraKg","bwiPrelayKg","bwiPrelayCost","bwiOther","bwiMortality","bwiSaleCost","bwiMargin"].includes(t.id))sale();}catch(error){$("#bwiMsg").textContent="Could not update the planner: "+error.message;}},true);planner.addEventListener("click",event=>{const target=event.target;if(target.closest("#bwiSave")){save();return;}if(target.closest("#bwiUseFlock")){useFlock();return;}if(target.closest("#bwiManageFormulas")){document.querySelector("[data-feed-tab='formulation']")?.click();return;}const weekButton=target.closest("[data-week-nav]");if(weekButton){const nextWeek=Number(weekButton.dataset.weekNav);if(Number.isInteger(nextWeek)&&nextWeek>=1&&nextWeek<=7){expandedWeek=nextWeek;render();$("#bwiMsg").textContent="Showing Week "+nextWeek+". Edit the daily grams per bird below.";}return;}},true);}document.addEventListener("click",event=>{if(event.target.closest('[data-view="feed-planner"]'))setTimeout(()=>{render();syncFlock();},0);});document.addEventListener("change",event=>{if(event.target.id==="batchSelect"){syncFlock();render();calculateModalSale();}});load();};mount();if(!$("#feedPlannerPage")){if(typeof MutationObserver==="undefined")return;const observer=new MutationObserver(()=>{mount();if($("#feedPlannerPage")){observer.disconnect();setup();}});observer.observe(document.documentElement,{childList:true,subtree:true});return;}setup();}
+function init(){
+ const setup=()=>{
+  fill();render();syncFlock();installSaleAssistant();
+  document.addEventListener("agripredict:broiler-data-updated",()=>{syncFlock();render();calculateModalSale();});
+  document.addEventListener("agripredict:feed-data-updated",()=>render());
+  const planner=$("#feedPlannerPage");
+  if(planner&&!planner.dataset.bwiInteractionsBound){
+   planner.dataset.bwiInteractionsBound="true";
+   planner.addEventListener("change",event=>{
+    const target=event.target;
+    try{
+     if(target.dataset.weekFormula!==undefined){
+      const index=Number(target.dataset.weekFormula);
+      if(!Number.isInteger(index)||index<0||index>=model.weeklySchedule.length)throw new Error("Choose a valid feeding week.");
+      model.weeklySchedule[index].farmFormulaId=target.value||null;render();
+      $("#bwiMsg").textContent=target.value?"Farmer-created formula assigned. Save to retain the assignment.":"Formula assignment removed. Feed cost will remain unavailable.";return;
+     }
+     if(target.id==="bwiFlockSource"){renderManualBirdCounts();render();$("#bwiMsg").textContent=target.value==="manual"?"Manual mode: enter target age and actual weekly starting birds.":"Using selected batch records.";return;}
+     if(target.id==="bwiManualTargetAge"){
+      const value=target.value===""?null:Number(target.value);
+      if(value!=null&&(!Number.isInteger(value)||value<=0))throw new Error("Enter a positive whole-number target age.");
+      model.planEndAgeDays=value;render();return;
+     }
+     if(target.dataset.intakeDay!==undefined||target.dataset.birds!==undefined){update(target);return;}
+     if(["bwiSellWeek","bwiSellBirds","bwiChick","bwiExtraFeedCost","bwiOther","bwiMortality","bwiSaleCost","bwiMargin"].includes(target.id))sale();
+    }catch(error){$("#bwiMsg").textContent="Could not apply that planner entry: "+error.message;}
+   },true);
+   planner.addEventListener("input",event=>{
+    const target=event.target;
+    if(["bwiSellBirds","bwiChick","bwiExtraFeedCost","bwiOther","bwiMortality","bwiSaleCost","bwiMargin"].includes(target.id))sale();
+   },true);
+   planner.addEventListener("click",event=>{
+    const target=event.target;
+    if(target.closest("#bwiSave")){save();return;}
+    if(target.closest("#bwiManageFormulas")){document.querySelector("[data-feed-tab='formulation']")?.click();return;}
+    const tab=target.closest("[data-week-nav]");
+    if(tab){const next=Number(tab.dataset.weekNav);if(Number.isInteger(next)&&next>=1&&next<=model.weeklySchedule.length){expandedWeek=next;render();}}
+   },true);
+  }
+  document.addEventListener("click",event=>{if(event.target.closest('[data-view="feed-planner"]'))setTimeout(()=>{render();syncFlock();},0);});
+  document.addEventListener("change",event=>{if(event.target.id==="batchSelect"){syncFlock();render();calculateModalSale();}});
+  load();
+ };
+ mount();
+ if(!$("#feedPlannerPage")){
+  if(typeof MutationObserver==="undefined")return;
+  const observer=new MutationObserver(()=>{mount();if($("#feedPlannerPage")){observer.disconnect();setup();}});
+  observer.observe(document.documentElement,{childList:true,subtree:true});return;
+ }
+ setup();
+}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});else init();
 window.FratelBroilerWorkbookUI=Object.freeze({getModel:()=>JSON.parse(JSON.stringify(model)),calculate:()=>result,refresh:render,isReady:()=>modelReady});
 })();
