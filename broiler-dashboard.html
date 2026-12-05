@@ -16,7 +16,7 @@
   <script src="cloud-data.js?v=20261206-1" defer></script>
   <script src="broiler-feed.js?v=20261206-3" defer></script>
   <script src="broiler-feed-ui.js?v=20261206-2" defer></script>
-  <script src="broiler-dashboard.js?v=20261206-5" defer></script>
+  <script src="broiler-dashboard.js?v=20261206-6" defer></script>
   <script src="broiler-overview-analytics.js?v=20261203-2" defer></script>
   <script src="broiler-capex.js?v=20261203-1" defer></script>
   <script src="agri-forecast-intelligence.js" defer></script>
@@ -1268,6 +1268,12 @@
               <span class="prediction-label">Expected harvest date</span>
               <strong id="predictedHarvestDate">Not available</strong>
               <small id="predictedHarvestNote">Calculated from the batch hatch date and saved target harvest age.</small>
+              <div id="predictionHatchDateRecovery" class="prediction-date-recovery" hidden>
+                <label for="predictionHatchDateInput">Actual chick hatch date</label>
+                <input type="date" id="predictionHatchDateInput" required>
+                <button type="button" class="btn btn-primary" id="savePredictionHatchDateBtn">Save hatch date</button>
+                <small>Enter the actual date the chicks hatched. The placement date will not be substituted.</small>
+              </div>
             </article>
 
             <article class="prediction-card">
