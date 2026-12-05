@@ -46,7 +46,7 @@ function migrateSavedModel(saved){
  merged.ingredients=[];merged.stages=[];
  const savedVersion=Number(saved?.modelVersion||0);
  merged.modelVersion=E.MODEL_VERSION;
- merged.planStartAgeDays=savedVersion>=E.MODEL_VERSION&&Number.isInteger(Number(saved?.planStartAgeDays))&&Number(saved.planStartAgeDays)>0?Number(saved.planStartAgeDays):1;
+ merged.planStartAgeDays=1;
  if(!Number.isFinite(Number(merged.planEndAgeDays))||Number(merged.planEndAgeDays)<=0)merged.planEndAgeDays=null;
  return merged;
 }
@@ -63,13 +63,12 @@ function mount(){
   '<div class="bwi-card"><h2>Flock and planning period</h2><b>Selected flock: </b><span id="bwiFlock">No batch selected</span>',
   '<label>Bird-count source <select id="bwiFlockSource"><option value="batch">Use selected batch records</option><option value="manual">Enter live bird counts manually</option></select></label>',
   '<p id="bwiFlockSourceStatus" role="status">Select a batch to use its current flock records.</p>',
-  '<label>Current flock age (days)<input id="bwiManualCurrentAge" type="number" min="1" step="1" placeholder="Enter the flock\'s actual age today"></label>',
   '<label>Target harvest age (days)<input id="bwiManualTargetAge" type="number" min="1" step="1" placeholder="Enter the farmer target age"></label>',
   '<div id="bwiManualBirds" class="bwi-manual-birds"><h3>Starting live birds by flock week</h3><p>Enter actual starting live birds for each week in manual mode. Blank entries are not treated as zero.</p>',
   '<div class="bwi-scroll"><table class="bwi-table"><thead><tr><th>Flock week</th><th>Flock age</th><th>Starting live birds</th></tr></thead><tbody id="bwiManualBirdRows"></tbody></table></div></div></div>',
   '<div class="bwi-card bwi-week-formula-card"><h2>Farmer-created feed formulas</h2><p>Assign an active formula from Feed Management to each feeding week. Formulas use ingredients registered in your own catalogue.</p>',
   '<div id="bwiWeekFormulaSelectors" class="bwi-week-formula-grid" aria-live="polite"></div><button id="bwiManageFormulas" class="btn btn-outline" type="button">Create or manage formulas</button></div>',
-  '<div class="bwi-card"><h2>Daily feeding plan</h2><p>Enter the planned grams of feed per bird for each day. The planner uses the flock current age and target harvest age to include only relevant days.</p>',
+  '<div class="bwi-card"><h2>Daily feeding plan</h2><p>Enter the planned grams of feed per bird for each day. The plan covers the flock from Day 1 through the target harvest age.</p>',
   '<div id="bwiWeekTabs" class="bwi-week-tabs" role="group" aria-label="Select feeding week"></div><div id="bwiSelectedWeekSummary" class="bwi-selected-week-summary" aria-live="polite"></div>',
   '<div class="bwi-scroll"><table class="bwi-table"><thead><tr><th>Plan day</th><th>Flock age</th><th>Feed g/bird/day</th><th>Live birds</th><th>Flock feed kg</th><th>Assigned formula</th><th>Feed cost</th></tr></thead><tbody id="bwiDailyRows"></tbody></table></div>',
   '<div id="bwiTotals"></div><details class="bwi-details bwi-report-details"><summary>Ingredient demand and weekly cost reports</summary>',
@@ -99,28 +98,24 @@ function render(){
   if(source==="batch"){
    if(!batch)throw new Error("Create or select a Broiler batch first, or use manual mode with actual bird counts.");
    const targetAge=Number(batch.targetAgeDays);
-   if(batch.targetAgeConfirmed!==true||!Number.isInteger(targetAge)||targetAge<=0)throw new Error("Confirm the farmer's actual target harvest age in the batch details before planning feed.");
+   if(!Number.isInteger(targetAge)||targetAge<=0)throw new Error("Enter the farmer's target harvest age in the batch details before planning feed.");
    ensureWeeks(Math.ceil(targetAge/7));
    const schedule=E.buildFlockScheduleFromBatch(model,batch,{startAtCurrentAge:true});
    calculationModel=schedule.model;options={flockEvents:schedule.flockEvents};
-   $("#bwiManualCurrentAge").disabled=true;
    $("#bwiManualTargetAge").disabled=true;
    $("#bwiFlock").textContent=(batch.name||"Selected batch")+" · "+fmt(liveBirdCount(batch))+" live birds";
    $("#bwiFlockSourceStatus").textContent="Using actual batch records. Current age: Day "+schedule.currentAgeDays+"; target harvest age: Day "+schedule.targetAgeDays+". Planning begins at the current flock age.";
    window.__fratelBwiPlanMeta={...schedule,batchId:batch.id};
   }else{
-   const currentRaw=$("#bwiManualCurrentAge").value,targetRaw=$("#bwiManualTargetAge").value;
-   const currentAge=currentRaw===""?null:Number(currentRaw),targetAge=targetRaw===""?null:Number(targetRaw);
-   if(!Number.isInteger(currentAge)||currentAge<=0)throw new Error("Enter the flock's actual current age in whole days for this manual plan.");
+   const raw=$("#bwiManualTargetAge").value,targetAge=raw===""?null:Number(raw);
    if(!Number.isInteger(targetAge)||targetAge<=0)throw new Error("Enter the actual target harvest age in days for this manual plan.");
-   if(currentAge>targetAge)throw new Error("Current flock age cannot be greater than the target harvest age.");
    ensureWeeks(Math.ceil(targetAge/7));
    renderManualBirdCounts();
-   model.planStartAgeDays=currentAge;model.planEndAgeDays=targetAge;calculationModel=model;
-   $("#bwiManualCurrentAge").disabled=false;$("#bwiManualTargetAge").disabled=false;
+   model.planStartAgeDays=1;model.planEndAgeDays=targetAge;calculationModel=model;
+   $("#bwiManualTargetAge").disabled=false;
    $("#bwiFlock").textContent="Manual flock counts";
-   $("#bwiFlockSourceStatus").textContent="Manual mode: planning starts at Day "+currentAge+" and ends at the farmer's Day "+targetAge+" target. Enter actual starting live birds for each flock week.";
-   window.__fratelBwiPlanMeta={currentAgeDays:currentAge,targetAgeDays:targetAge,planStartAgeDays:currentAge,planDays:targetAge-currentAge+1,ageBasis:"manual"};
+   $("#bwiFlockSourceStatus").textContent="Manual mode: planning starts at Day 1 and ends at the farmer's Day "+targetAge+" target. Enter actual starting live birds for each flock week.";
+   window.__fratelBwiPlanMeta={currentAgeDays:1,targetAgeDays:targetAge,planStartAgeDays:1,planDays:targetAge,ageBasis:"manual"};
   }
   result=E.calculate(calculationModel,{...options,farmFormulas:farmFormulas()});
   renderWeekFormulaSelectors();renderWeekTabs();renderPlannerSummary();renderDailyRows();renderIngredientWeekTables();renderStageCosts();renderSaleWeekOptions();
@@ -258,7 +253,6 @@ async function load(){
   const row=await window.FratelCloud.loadBroilerWorkbookModel();
   model=migrateSavedModel(row?.modelData||null);fill();
   if(row?.modelData&&model.planEndAgeDays!=null){
-   $("#bwiManualCurrentAge").value=String(model.planStartAgeDays);
    $("#bwiManualTargetAge").value=String(model.planEndAgeDays);
   }
   render();modelReady=true;
@@ -377,12 +371,7 @@ function init(){
       model.weeklySchedule[index].farmFormulaId=target.value||null;render();
       $("#bwiMsg").textContent=target.value?"Farmer-created formula assigned. Save to retain the assignment.":"Formula assignment removed. Feed cost will remain unavailable.";return;
      }
-     if(target.id==="bwiFlockSource"){renderManualBirdCounts();render();$("#bwiMsg").textContent=target.value==="manual"?"Manual mode: enter current flock age, target harvest age and actual weekly starting birds.":"Using selected batch records.";return;}
-     if(target.id==="bwiManualCurrentAge"){
-      const value=target.value===""?null:Number(target.value);
-      if(value!=null&&(!Number.isInteger(value)||value<=0))throw new Error("Enter the current flock age as a positive whole number of days.");
-      render();return;
-     }
+     if(target.id==="bwiFlockSource"){renderManualBirdCounts();render();$("#bwiMsg").textContent=target.value==="manual"?"Manual mode: enter the target harvest age and actual weekly starting birds.":"Using selected batch records.";return;}
      if(target.id==="bwiManualTargetAge"){
       const value=target.value===""?null:Number(target.value);
       if(value!=null&&(!Number.isInteger(value)||value<=0))throw new Error("Enter the target harvest age as a positive whole number of days.");
