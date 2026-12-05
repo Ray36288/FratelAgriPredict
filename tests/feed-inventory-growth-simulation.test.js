@@ -61,6 +61,16 @@ test("Predictions shows a planning baseline without inventing measured growth", 
 });
 
 
+test("Predictions lets farmers add a missing actual hatch date without substituting placement date", () => {
+  assert.match(html, /id="predictionHatchDateRecovery"/);
+  assert.match(html, /id="predictionHatchDateInput"/);
+  assert.match(html, /id="savePredictionHatchDateBtn"/);
+  assert.match(dashboard, /The actual chick hatch date is missing from this saved batch/);
+  assert.match(dashboard, /batch\.hatchDate = hatchDate/);
+  assert.match(dashboard, /await saveData\(\)/);
+  assert.doesNotMatch(dashboard, /batch\.hatchDate\s*=\s*batch\.placementDate/);
+});
+
 test("Predictions calculates harvest date from saved target age even for older batches", () => {
   assert.match(dashboard, /const targetAge = Number\.isInteger\(rawTargetAge\) && rawTargetAge > 0 \? rawTargetAge : null;/);
   assert.ok(dashboard.includes("<strong>Target harvest date</strong>"));
