@@ -305,7 +305,7 @@ function calculateModalSale(){
   }
   feedSourceLabel="recorded feed intake costs";
  }else{
-  if(saleAge+1>targetAge){fail("The sale date is beyond the target harvest age. Enter actual additional feed costs or use recorded feed costs.");return;}
+  if(saleAge>targetAge){fail("The sale date is beyond the target harvest age. Enter actual additional feed costs or use recorded feed costs.");return;}
   const saleBatch={...batch,records:(batch.records||[]).filter(record=>["addition","sale","mortality"].includes(String(record.type||"").toLowerCase())&&String(record.date||"")<saleDate)};
   let schedule,calculation;
   try{
@@ -313,7 +313,7 @@ function calculateModalSale(){
    calculation=E.calculate(schedule.model,{flockEvents:schedule.flockEvents,farmFormulas:window.AgriPredictFeed?.state?.formulas||[]});
   }catch(error){fail(error.message);return;}
   for(const week of calculation.weeks)for(const day of week.dailyRows){
-   if(day.ageDay<=saleAge+1){
+   if(day.ageDay<=saleAge){
     if(day.feedKg==null||week.costPerKg==null){fail("The saved plan is missing intake, live-bird or formula information for flock day "+day.ageDay+". Complete the entries first.");return;}
     feedCostTotal+=day.feedKg*week.costPerKg;
    }
