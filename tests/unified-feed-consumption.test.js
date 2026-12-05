@@ -89,3 +89,14 @@ test("Price Management shows where selected-batch costs are spent", () => {
   assert.match(dashboard, /priceExpenseAllocation/);
   assert.match(dashboard, /aria-valuenow/);
 });
+
+
+test("stock movement persistence skips zero tombstones and enforces database precision", async () => {
+  const cloud = await readFile(new URL("../cloud-data.js", import.meta.url), "utf8");
+  const feed = await readFile(new URL("../broiler-feed.js", import.meta.url), "utf8");
+  assert.match(cloud, /if \(quantity === 0\) return \[\]/);
+  assert.match(cloud, /Number\(quantity\.toFixed\(3\)\)/);
+  assert.match(feed, /Stock movement quantity must be at least 0\.001/);
+  assert.match(feed, /Stock reversal for voided purchase/);
+  assert.doesNotMatch(feed, /movement\.quantity = 0/);
+});
