@@ -128,14 +128,25 @@
             </div>
 
             <div class="form-field">
-              <label for="placementDate">Actual flock start date</label>
+              <label for="hatchDate">Chick hatch date</label>
+              <input
+                type="date"
+                id="hatchDate"
+                name="hatchDate"
+                required
+              >
+              <small class="field-help">Enter the actual date the chicks hatched. Flock age is calculated from this date, not from the date they arrived at your farm.</small>
+            </div>
+
+            <div class="form-field">
+              <label for="placementDate">Placement date at this farm</label>
               <input
                 type="date"
                 id="placementDate"
                 name="placementDate"
                 required
               >
-              <small class="field-help">For a farm already operating, enter the real date this flock began and its original opening number. You can then add earlier mortality, sales, feed, treatment, weight and expense records using their actual dates.</small>
+              <small class="field-help">Enter when this flock arrived or was placed at this farm. This date is kept separately from the hatch date.</small>
             </div>
 
             <div class="form-field">
@@ -183,7 +194,9 @@
                 id="targetAgeDays"
                 name="targetAgeDays"
                 min="1"
-                placeholder="e.g. 28"
+                step="1"
+                placeholder="Enter your target harvest age"
+                required
               >
             </div>
 
@@ -712,7 +725,7 @@
             <div class="lifecycle-heading">
               <div>
                 <h2>Lifecycle progress</h2>
-                <p id="stageHint">Your flock's current development stage.</p>
+                <p id="stageHint">Age progress is based on hatch date. Feeding stage follows your farm's feeding programme.</p>
               </div>
 
               <span class="lifecycle-stage" id="currentStage">--</span>
@@ -723,12 +736,11 @@
             </div>
 
             <div class="lifecycle-stages">
-              <span>Brooding</span>
-              <span>Starter</span>
-              <span>Grower</span>
-              <span>Finisher</span>
-              <span>Harvest</span>
+              <span>Flock age</span>
+              <span>Farm feeding programme</span>
+              <span>Target harvest</span>
             </div>
+            <small class="field-help">The progress bar shows age against the farmer-set harvest age only. It does not measure bird growth or confirm harvest readiness.</small>
 
             <div class="lifecycle-footer">
               <span>Target harvest: <strong id="targetDate">--</strong></span>
