@@ -2246,6 +2246,14 @@ function renderPriceSimulation() {
     renderCurrentPage();
   });
 
+  document.addEventListener("fratel:workbook-model-ready", () => {
+    if (!$("#workspaceView")?.hidden) renderDashboard();
+  });
+
+  window.addEventListener("agripredict:feed-data-updated", () => {
+    if (!$("#workspaceView")?.hidden) renderDashboard();
+  });
+
   /* =======================================================
      INITIALISE
   ======================================================= */
