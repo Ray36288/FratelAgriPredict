@@ -96,7 +96,7 @@ function render(){
   if(source==="batch"){
    if(!batch)throw new Error("Create or select a Broiler batch first, or use manual mode with actual bird counts.");
    const targetAge=Number(batch.targetAgeDays);
-   if(!Number.isInteger(targetAge)||targetAge<=0)throw new Error("Enter the farmer target harvest age in the batch details before planning feed.");
+   if(batch.targetAgeConfirmed!==true||!Number.isInteger(targetAge)||targetAge<=0)throw new Error("Confirm the farmer's actual target harvest age in the batch details before planning feed.");
    ensureWeeks(Math.ceil(targetAge/7));
    const schedule=E.buildFlockScheduleFromBatch(model,batch,{startAtCurrentAge:true});
    calculationModel=schedule.model;options={flockEvents:schedule.flockEvents};
