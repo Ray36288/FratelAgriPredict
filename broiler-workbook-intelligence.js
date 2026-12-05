@@ -107,6 +107,7 @@ function render(){
    const raw=$("#bwiManualTargetAge").value,targetAge=raw===""?null:Number(raw);
    if(!Number.isInteger(targetAge)||targetAge<=0)throw new Error("Enter the actual target harvest age in days for this manual plan.");
    ensureWeeks(Math.ceil(targetAge/7));
+   renderManualBirdCounts();
    model.planStartAgeDays=1;model.planEndAgeDays=targetAge;calculationModel=model;
    $("#bwiManualTargetAge").disabled=false;$("#bwiFlock").textContent="Manual flock counts";
    $("#bwiFlockSourceStatus").textContent="Manual mode: only the weekly starting bird counts entered below are used.";
