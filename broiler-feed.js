@@ -429,7 +429,11 @@
       throw new Error("Select a valid ingredient.");
     }
 
-    const qty = positive(data.quantity, "Quantity");
+    const enteredQuantity = positive(data.quantity, "Quantity");
+    const qty = Number(enteredQuantity.toFixed(3));
+    if (qty <= 0) {
+      throw new Error("Stock movement quantity must be at least 0.001 of the selected unit.");
+    }
 
     const movement = {
       id: uid(),
@@ -610,24 +614,69 @@
   function deletePurchase(purchaseId) {
     const purchase = state.purchases.find(item => item.id === purchaseId && !item.voidedAt);
     if (!purchase) throw new Error("Purchase record not found.");
+
+    const movement = state.rawMovements.find(item =>
+      item.reference === purchase.id && item.type === "purchase"
+    );
+    if (!movement) throw new Error("The original purchase stock entry is missing. The purchase was not voided.");
+
+    const quantityToReverse = Math.abs(number(movement.quantity));
+    if (!Number.isFinite(quantityToReverse) || quantityToReverse <= 0) {
+      throw new Error("The original purchase stock entry has no valid quantity. The purchase was not voided.");
+    }
+
+    const ingredient = getIngredient(movement.ingredientId || purchase.ingredientId);
+    if (!ingredient) throw new Error("The purchased ingredient could not be found. The purchase was not voided.");
+
+    const availableStock = rawStock(ingredient.id);
+    if (availableStock + 0.000001 < quantityToReverse) {
+      throw new Error(
+        "This purchase cannot be voided because only " + quantity(availableStock) +
+        " " + (ingredient.unit || "units") + " remain, but " +
+        quantity(quantityToReverse) + " must be reversed. Reconcile the stock first."
+      );
+    }
+
+    const reversal = addRawMovement({
+      ingredientId: ingredient.id,
+      type: "adjustment_out",
+      quantity: quantityToReverse,
+      unitCost: number(movement.unitCost),
+      reference: purchase.id,
+      date: today(),
+      notes: "Stock reversal for voided purchase " + (purchase.invoiceNumber || purchase.id)
+    });
+
     purchase.voidedAt = new Date().toISOString();
     purchase.paymentStatus = "Voided";
-    const movement = state.rawMovements.find(item => item.reference === purchase.id && item.type === "purchase");
-    if (movement) { movement.voidedAt = purchase.voidedAt; movement.quantity = 0; }
-    state.priceHistory = state.priceHistory.filter(item => item.purchaseId !== purchase.id);
-    const ingredient = getIngredient(purchase.ingredientId);
-    if (ingredient) {
-      const latest = state.purchases.filter(p => p.ingredientId === ingredient.id && !p.voidedAt).sort((x,y) => String(y.date).localeCompare(String(x.date)) || String(y.createdAt).localeCompare(String(x.createdAt)))[0];
-      if (latest) ingredient.currentPrice = Number(latest.landedUnitCost ?? latest.unitPrice);
-      else { const prior = state.priceHistory.filter(entry => entry.ingredientId === ingredient.id).sort((x,y) => String(y.date).localeCompare(String(x.date)))[0]; if (prior) ingredient.currentPrice = Number(prior.unitPrice); }
-      refreshActiveFormulaCosts(ingredient.id);
+    state.priceHistory = state.priceHistory.filter(item =>
+      item.purchaseId !== purchase.id && item.id !== purchase.id
+    );
+
+    const latest = state.purchases
+      .filter(item => item.ingredientId === ingredient.id && !item.voidedAt)
+      .sort((a, b) =>
+        String(b.date).localeCompare(String(a.date)) ||
+        String(b.createdAt).localeCompare(String(a.createdAt))
+      )[0];
+
+    if (latest) {
+      ingredient.currentPrice = Number(latest.landedUnitCost ?? latest.unitPrice);
+    } else {
+      const prior = state.priceHistory
+        .filter(item => item.ingredientId === ingredient.id)
+        .sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
+      if (prior) ingredient.currentPrice = Number(prior.unitPrice);
     }
-    return { deleted: true, archived: true, purchase };
+
+    refreshActiveFormulaCosts(ingredient.id);
+    return { deleted: true, archived: true, purchase, reversal };
   }
 
   function recordPurchasePayment(purchaseId, data) {
     const purchase=state.purchases.find(item=>item.id===purchaseId);
     if(!purchase) throw new Error("Purchase record not found.");
+    if(purchase.voidedAt) throw new Error("A voided purchase cannot receive another payment.");
     const amount=positive(data.amount,"Payment amount");
     const paid=number(purchase.paidAmount);
     const balance=Math.max(0,number(purchase.totalCost)-paid);
