@@ -59,3 +59,17 @@ test("Predictions shows a planning baseline without inventing measured growth", 
   assert.match(html, /id="predictedHarvestNote"/);
   assert.match(html, /id="predictedFeedNote"/);
 });
+
+
+test("Predictions uses existing batch setup values before daily records exist", () => {
+  assert.match(dashboard, /batch\.initialBirds/);
+  assert.match(dashboard, /batch\.hatchDate/);
+  assert.match(dashboard, /batch\.placementDate/);
+  assert.match(dashboard, /batch\.targetAgeDays|stats\.targetAge/);
+  assert.match(dashboard, /batch\.initialWeight/);
+  assert.match(dashboard, /batch\.targetWeight/);
+  assert.match(dashboard, /batch\.expectedPrice/);
+  assert.match(dashboard, /batch\.priceBasis/);
+  assert.match(html, /id="predictedGrossSales"/);
+  assert.match(dashboard, /Setup-based gross sales scenario/);
+});
