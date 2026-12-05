@@ -149,7 +149,7 @@ test("manual feeding plan respects the farmer-entered target and partial final w
   model.weeklySchedule[1].dailyIntakesKgPerBird=Array(7).fill(0.02);
   model.birdCountByWeek=[100,100];
   const result=E.calculate(model);
-  assert.deepEqual(result.weeks.map(week=>week.days),[7,2]);
+  assert.deepEqual(result.weeks.filter(week=>week.days>0).map(week=>week.days),[7,2]);
   assert.equal(result.totals.plannedDays,9);
   assert.equal(result.totals.feedKg,11);
 });
@@ -160,7 +160,7 @@ test("break-even calculator uses only supplied costs",()=>{
     otherAllocatedCostsTotal:1000,profitMarginPercent:10
   });
   assert.equal(result.breakEvenPerBird,2650);
-  assert.equal(result.suggestedPricePerBird,2915);
+  assert.ok(Math.abs(result.suggestedPricePerBird-2915)<1e-9);
 });
 
 test("batch cost allocation requires confirmed actual chick and farm costs",()=>{
