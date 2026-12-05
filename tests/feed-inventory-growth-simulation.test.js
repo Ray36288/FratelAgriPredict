@@ -52,7 +52,10 @@ test("Predictions preloads the latest feed price per kg and keeps the field edit
 
 
 test("Predictions shows a planning baseline without inventing measured growth", () => {
-  assert.match(dashboard, /Day-old chicks · brooding \(age guide\)/);
+  assert.match(dashboard, /Day-old chicks · Brooding \(age guide\)/);
+  assert.match(dashboard, /if \(age <= 7\) return "Brooding \(age guide\)"/);
+  assert.match(dashboard, /if \(age <= 14\) return "Starter \(age guide\)"/);
+  assert.match(dashboard, /if \(age <= 21\) return "Grower \(age guide\)"/);
   assert.match(dashboard, /const feedEstimate = estimateBatchFeed\(batch/);
   assert.match(dashboard, /editable Starter, Grower and Finisher planning standards/);
   assert.match(dashboard, /Farmer's target average weight/);
@@ -69,6 +72,17 @@ test("Predictions lets farmers add a missing actual hatch date without substitut
   assert.match(dashboard, /batch\.hatchDate = hatchDate/);
   assert.match(dashboard, /await saveData\(\)/);
   assert.doesNotMatch(dashboard, /batch\.hatchDate\s*=\s*batch\.placementDate/);
+});
+
+test("Overview lifecycle bar displays the original brooding, starter, grower and finisher age bands", () => {
+  assert.match(html, /id="lifecycleStages"/);
+  assert.match(html, /Brooding[\s\S]*Days 1–7/);
+  assert.match(html, /Starter[\s\S]*Days 8–14/);
+  assert.match(html, /Grower[\s\S]*Days 15–21/);
+  assert.match(html, /Finisher[\s\S]*Day 22 onward/);
+  assert.match(html, /Harvest[\s\S]*At target age/);
+  assert.match(dashboard, /activeLifecycleBand/);
+  assert.match(dashboard, /classList\.toggle\("is-current", isCurrent\)/);
 });
 
 test("Predictions calculates harvest date from saved target age even for older batches", () => {
