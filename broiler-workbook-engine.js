@@ -196,9 +196,10 @@ function buildFlockScheduleFromBatch(modelInput,batch,options={}){
   if(!Number.isInteger(initial)||initial<=0)throw new RangeError("The selected batch must have a valid positive whole-number starting bird count.");
   const targetAge=Number(batch.targetAgeDays);
   if(!Number.isInteger(targetAge)||targetAge<=0)throw new RangeError("Enter the farmer's target harvest age for this batch before planning feed.");
-  const baseDate=String(batch.hatchDate||batch.placementDate||"");
+  const baseDate=String(batch.hatchDate||"");
   const placementDate=String(batch.placementDate||"");
-  const baseSerial=dateSerial(baseDate,"Hatch date or placement date");
+  if(!baseDate)throw new Error("Enter the actual chick hatch date in the batch details. Placement date is not a substitute for hatch date.");
+  const baseSerial=dateSerial(baseDate,"Hatch date");
   const placementSerial=dateSerial(placementDate,"Placement date");
   if(placementSerial<baseSerial)throw new RangeError("Placement date cannot be earlier than the hatch date.");
   const placementAge=placementSerial-baseSerial+1;
