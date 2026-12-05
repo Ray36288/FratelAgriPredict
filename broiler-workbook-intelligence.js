@@ -294,7 +294,7 @@ function calculateModalSale(){
  const saleAge=Math.floor(parse(saleDate)-parse(baseDate))+1;
  if(!Number.isFinite(saleAge)||saleAge<1){fail("Check the hatch date and sale date.");return;}
  const targetAge=Number(batch.targetAgeDays);
- if(!Number.isInteger(targetAge)||targetAge<=0){fail("Enter the farmer's target harvest age before using this guide.");return;}
+ if(batch.targetAgeConfirmed!==true||!Number.isInteger(targetAge)||targetAge<=0){fail("Confirm the farmer's actual target harvest age in batch details before using this guide.");return;}
  const quantity=Number($("#record-quantity")?.value||0);
  if(!Number.isInteger(quantity)||quantity<1){fail("Enter a whole number of birds to sell.");return;}
  const source=$("#bwiModalFeedSource").value,feedConfirmed=$("#bwiModalFeedConfirmed").checked,costsConfirmed=$("#bwiModalCostsConfirmed").checked;
