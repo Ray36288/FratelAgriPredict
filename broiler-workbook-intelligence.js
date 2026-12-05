@@ -369,9 +369,14 @@ function init(){
       $("#bwiMsg").textContent=target.value?"Farmer-created formula assigned. Save to retain the assignment.":"Formula assignment removed. Feed cost will remain unavailable.";return;
      }
      if(target.id==="bwiFlockSource"){renderManualBirdCounts();render();$("#bwiMsg").textContent=target.value==="manual"?"Manual mode: enter current flock age, target harvest age and actual weekly starting birds.":"Using selected batch records.";return;}
-     if(target.id==="bwiManualCurrentAge"||target.id==="bwiManualTargetAge"){
+     if(target.id==="bwiManualCurrentAge"){
       const value=target.value===""?null:Number(target.value);
-      if(value!=null&&(!Number.isInteger(value)||value<=0))throw new Error("Enter a positive whole-number target age.");
+      if(value!=null&&(!Number.isInteger(value)||value<=0))throw new Error("Enter the current flock age as a positive whole number of days.");
+      render();return;
+     }
+     if(target.id==="bwiManualTargetAge"){
+      const value=target.value===""?null:Number(target.value);
+      if(value!=null&&(!Number.isInteger(value)||value<=0))throw new Error("Enter the target harvest age as a positive whole number of days.");
       model.planEndAgeDays=value;render();return;
      }
      if(target.dataset.intakeDay!==undefined||target.dataset.birds!==undefined){update(target);return;}
