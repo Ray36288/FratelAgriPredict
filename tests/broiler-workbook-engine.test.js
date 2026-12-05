@@ -124,7 +124,7 @@ test("batch feeding plan starts from current age, uses hatch date and stops at t
 test("feed planner refuses to treat placement date as hatch date",()=>{
   const model=E.createDefaultModel();
   assert.throws(
-    ()=>E.buildFlockScheduleFromBatch(model,{initialBirds:100,placementDate:"2026-12-01",targetAgeDays:35,records:[]}),
+    ()=>E.buildFlockScheduleFromBatch(model,{initialBirds:100,placementDate:"2026-12-01",targetAgeDays:35,targetAgeConfirmed:true,records:[]}),
     /actual chick hatch date/
   );
 });
