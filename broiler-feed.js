@@ -958,6 +958,7 @@
       placementDate: data.placementDate,
       initialBirds: positive(data.initialBirds, "Initial birds"),
       targetAgeDays,
+      targetAgeConfirmed: true,
       targetWeight: number(data.targetWeight),
       active: true,
       createdAt: new Date().toISOString()
@@ -1383,7 +1384,7 @@
     const birds = liveBirds(batchId);
     const feed = batchFeedSummary(batchId);
     const targetAge = Number(batch.targetAgeDays);
-    const hasTarget = Number.isInteger(targetAge) && targetAge > 0 && age != null;
+    const hasTarget = batch.targetAgeConfirmed === true && Number.isInteger(targetAge) && targetAge > 0 && age != null;
     const daysRemaining = hasTarget ? Math.max(0, targetAge - age) : null;
     const forecastDays = daysRemaining == null ? null : Math.min(Number(daysAhead), daysRemaining);
 
