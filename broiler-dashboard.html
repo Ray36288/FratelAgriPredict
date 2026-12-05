@@ -13,10 +13,10 @@
   <link rel="stylesheet" href="broiler-workbook-intelligence.css?v=20261129-9">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="supabase-config.js" defer></script>
-  <script src="cloud-data.js" defer></script>
-  <script src="broiler-feed.js?v=20261206-2" defer></script>
+  <script src="cloud-data.js?v=20261206-1" defer></script>
+  <script src="broiler-feed.js?v=20261206-3" defer></script>
   <script src="broiler-feed-ui.js?v=20261206-2" defer></script>
-  <script src="broiler-dashboard.js?v=20261206-3" defer></script>
+  <script src="broiler-dashboard.js?v=20261206-4" defer></script>
   <script src="broiler-overview-analytics.js?v=20261203-2" defer></script>
   <script src="broiler-capex.js?v=20261203-1" defer></script>
   <script src="agri-forecast-intelligence.js" defer></script>
@@ -971,7 +971,28 @@
               <p class="analytics-method-note">Purchase amounts include delivery and other extra costs when these are recorded with the purchase. Average cost per kg is total purchase cost divided by the quantity bought.</p>
             </article>
 
+                    </div>
+        </section>
+
+        <!-- =================================================
+             GROWTH & PROGRESS
+        ================================================== -->
+        <section class="app-page" id="growthPage" data-page="growth">
+          <div class="page-heading">
+            <div>
+              <span class="eyebrow">FLOCK DEVELOPMENT</span>
+              <h1>Growth &amp; Progress</h1>
+              <p>Track measured bird weights, growth rate, feed conversion and mortality for the selected batch.</p>
+            </div>
+          </div>
+
+          <div class="overview-metrics">
             <article class="metric-card">
+              <span class="metric-label">Latest recorded weight</span>
+              <strong class="metric-value" id="growthLatestWeight">--</strong>
+              <small>Most recent measured average</small>
+            </article>
+<article class="metric-card">
               <span class="metric-label">Target weight</span>
               <strong class="metric-value" id="growthTargetWeight">--</strong>
               <small>Batch production target</small>
@@ -980,10 +1001,12 @@
             <article class="metric-card">
               <span class="metric-label">Flock age</span>
               <strong class="metric-value" id="growthAge">--</strong>
-              <small>Days since placement</small>
+              <small>Days since hatch</small>
             </article>
 
+          
           </div>
+
 
 
           <article class="content-panel">
@@ -1031,7 +1054,10 @@
             </div>
           </article>
 
+        
         </section>
+
+
 
 
         <!-- =================================================
@@ -1241,25 +1267,25 @@
             <article class="prediction-card">
               <span class="prediction-label">Expected harvest date</span>
               <strong id="predictedHarvestDate">Not available</strong>
-              <small>Based on the current target age.</small>
+              <small id="predictedHarvestNote">Planned date from the recorded hatch date and confirmed target harvest age.</small>
             </article>
 
             <article class="prediction-card">
               <span class="prediction-label">Expected average weight</span>
               <strong id="predictedWeight">Not available</strong>
-              <small>Based on recorded growth measurements.</small>
+              <small id="predictedWeightNote">A harvest-weight projection needs measured weights.</small>
             </article>
 
             <article class="prediction-card">
               <span class="prediction-label">Expected birds at harvest</span>
               <strong id="predictedBirds">Not available</strong>
-              <small>Based on recorded survival information.</small>
+              <small id="predictedBirdsNote">Current live flock used as a planning baseline.</small>
             </article>
 
             <article class="prediction-card">
               <span class="prediction-label">Future feed requirement</span>
               <strong id="predictedFeed">Not available</strong>
-              <small>Based on available consumption data.</small>
+              <small id="predictedFeedNote">Uses recorded intake or the editable age-based planning standards.</small>
             </article>
 
           </div>
