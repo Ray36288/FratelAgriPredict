@@ -49,6 +49,27 @@
         });
   };
 
+  const dateSerial = value => {
+    const match = String(value || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) return null;
+    const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+    const stamp = Date.UTC(year, month - 1, day);
+    const check = new Date(stamp);
+    if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return null;
+    return Math.floor(stamp / 86400000);
+  };
+
+  const addDaysToISODate = (value, days) => {
+    const serial = dateSerial(value);
+    if (serial == null || !Number.isFinite(Number(days))) return null;
+    const date = new Date((serial + Number(days)) * 86400000);
+    return [
+      date.getUTCFullYear(),
+      String(date.getUTCMonth() + 1).padStart(2, "0"),
+      String(date.getUTCDate()).padStart(2, "0")
+    ].join("-");
+  };
+
   const escapeHTML = value =>
     String(value ?? "").replace(/[&<>"']/g, character => ({
       "&": "&amp;",
@@ -191,14 +212,11 @@
   }
 
   function ageOf(batch) {
-    if (!batch?.placementDate) return 0;
-
-    const start = new Date(`${batch.placementDate}T00:00:00`);
-    const now = new Date(`${today()}T00:00:00`);
-
-    const elapsedDays = Math.floor((now - start) / 86400000);
-    // Count the placement date as Day 1. A flock placed today is day-old,
-    // not Day 0; future-dated placements remain at age 0 until placement.
+    if (!batch?.hatchDate) return null;
+    const hatched = dateSerial(batch.hatchDate);
+    const current = dateSerial(today());
+    if (hatched == null || current == null) return null;
+    const elapsedDays = current - hatched;
     return elapsedDays < 0 ? 0 : elapsedDays + 1;
   }
 
@@ -265,7 +283,8 @@
       : null;
 
     const age = ageOf(batch);
-    const targetAge = number(batch.targetAgeDays) || 28;
+    const rawTargetAge = Number(batch.targetAgeDays);
+    const targetAge = Number.isInteger(rawTargetAge) && rawTargetAge > 0 ? rawTargetAge : null;
 
     return {
       records,
@@ -286,7 +305,7 @@
       profit: revenue - totalCosts,
       age,
       targetAge,
-      remainingDays: Math.max(0, targetAge - age)
+      remainingDays: age != null && targetAge != null ? Math.max(0, targetAge - age) : null
     };
   }
 
@@ -357,6 +376,7 @@
       "breed",
       "supplier",
       "initialBirds",
+      "hatchDate",
       "placementDate",
       "chickCost",
       "initialWeight",
@@ -433,8 +453,26 @@
       return;
     }
 
+    if (!values.hatchDate) {
+      $("#setupError").textContent = "Enter the actual chick hatch date.";
+      return;
+    }
+
     if (!values.placementDate) {
-      $("#setupError").textContent = "Select the placement date.";
+      $("#setupError").textContent = "Select the placement date at this farm.";
+      return;
+    }
+
+    const hatchSerial = dateSerial(values.hatchDate);
+    const placementSerial = dateSerial(values.placementDate);
+    if (hatchSerial == null || placementSerial == null || hatchSerial > placementSerial) {
+      $("#setupError").textContent = "The hatch date must be a valid date on or before the placement date.";
+      return;
+    }
+
+    const targetAgeDays = Number(values.targetAgeDays);
+    if (!Number.isInteger(targetAgeDays) || targetAgeDays < 1) {
+      $("#setupError").textContent = "Enter the farmer's target harvest age as a whole number of days.";
       return;
     }
 
@@ -463,8 +501,9 @@
 
     batch.initialBirds = initialBirds;
     batch.chickCost = number(values.chickCost);
+    batch.hatchDate = values.hatchDate;
     batch.initialWeight = number(values.initialWeight);
-    batch.targetAgeDays = number(values.targetAgeDays) || 28;
+    batch.targetAgeDays = targetAgeDays;
     batch.targetWeight = number(values.targetWeight);
     batch.expectedPrice = number(values.expectedPrice);
     batch.priceBasis = values.priceBasis || "bird";
@@ -1028,29 +1067,22 @@
     $("#batchMeta").textContent = meta;
 
     $("#batchStatus").textContent = "Active";
-    $("#ageNumber").textContent = stats.age;
+    $("#ageNumber").textContent = stats.age == null ? "—" : formatNumber(stats.age);
     $("#currentStage").textContent = lifecycleStage(stats.age);
 
-    $("#stageHint").textContent =
-      `Your flock is currently in the ${lifecycleStage(stats.age).toLowerCase()} stage.`;
+    $("#stageHint").textContent = stats.age == null
+      ? "Enter the actual chick hatch date to calculate flock age. Feeding stage must follow the farm's feeding programme."
+      : `Flock age is ${stats.age} days from hatch. Feeding stage follows the farm's defined feeding programme.`;
 
-    const targetDate = new Date(
-      `${batch.placementDate}T00:00:00`
-    );
+    const targetDate = stats.targetAge != null && batch.hatchDate
+      ? addDaysToISODate(batch.hatchDate, stats.targetAge - 1)
+      : null;
+    $("#targetDate").textContent = targetDate ? formatDate(targetDate) : "Not set";
+    $("#daysToTarget").textContent = stats.remainingDays == null ? "—" : stats.remainingDays;
 
-    targetDate.setDate(targetDate.getDate() + Math.max(0, stats.targetAge - 1));
-
-    $("#targetDate").textContent = formatDate(
-      targetDate.toISOString().slice(0, 10)
-    );
-
-    $("#daysToTarget").textContent = stats.remainingDays;
-
-    const progress = Math.min(
-      100,
-      (stats.age / stats.targetAge) * 100
-    );
-
+    const progress = stats.age != null && stats.targetAge != null
+      ? Math.min(100, (stats.age / stats.targetAge) * 100)
+      : 0;
     $("#timelineProgress").style.width = `${progress}%`;
 
     $("#birdsAlive").textContent = formatNumber(stats.alive);
@@ -1089,12 +1121,7 @@
   }
 
   function lifecycleStage(age) {
-    if (age <= 0) return "Pre-placement";
-    if (age === 1) return "Day-old chicks · Brooding";
-    if (age <= 7) return "Brooding";
-    if (age <= 14) return "Starter";
-    if (age <= 21) return "Grower";
-    return "Finisher";
+    return age == null ? "Hatch date needed" : "Feeding stage not configured";
   }
 
   /* =======================================================
@@ -1173,7 +1200,7 @@
         ? `${formatNumber(batch.targetWeight)} kg`
         : "--";
 
-    $("#growthAge").textContent = `${stats.age} day${stats.age === 1 ? "" : "s"}`;
+    $("#growthAge").textContent = stats.age == null ? "Hatch date needed" : `${stats.age} day${stats.age === 1 ? "" : "s"}`;
 
     const weights = stats.weights;
     const firstWeight = weights[0];
@@ -1411,15 +1438,10 @@
 
     const stats = calculate(batch);
 
-    const harvestDate = new Date(
-      `${batch.placementDate}T00:00:00`
-    );
-
-    harvestDate.setDate(harvestDate.getDate() + Math.max(0, stats.targetAge - 1));
-
-    $("#predictedHarvestDate").textContent = formatDate(
-      harvestDate.toISOString().slice(0, 10)
-    );
+    const harvestDate = stats.targetAge != null && batch.hatchDate
+      ? addDaysToISODate(batch.hatchDate, stats.targetAge - 1)
+      : null;
+    $("#predictedHarvestDate").textContent = harvestDate ? formatDate(harvestDate) : "Not set";
 
     $("#predictedBirds").textContent =
       `${formatNumber(stats.alive)} birds`;
@@ -1450,7 +1472,7 @@
       $("#predictedWeight").textContent = "Not available";
     }
 
-    if (stats.feedRecords.length && stats.age > 0) {
+    if (stats.feedRecords.length && stats.age != null && stats.age > 0 && stats.remainingDays != null) {
       const dailyFeed = stats.feedConsumed / stats.age;
       const remaining = dailyFeed * stats.remainingDays;
 
@@ -1466,15 +1488,15 @@
     $("#predictionTimeline").innerHTML = `
       <div class="prediction-timeline-item">
         <strong>Current age</strong>
-        <span>${stats.age} day${stats.age === 1 ? "" : "s"}</span>
+        <span>${stats.age == null ? "Not available — enter hatch date" : `${stats.age} day${stats.age === 1 ? "" : "s"}`}</span>
       </div>
       <div class="prediction-timeline-item">
         <strong>Target harvest age</strong>
-        <span>${stats.targetAge} days</span>
+        <span>${stats.targetAge == null ? "Not set" : `${stats.targetAge} days`}</span>
       </div>
       <div class="prediction-timeline-item">
         <strong>Days remaining</strong>
-        <span>${stats.remainingDays} day${stats.remainingDays === 1 ? "" : "s"}</span>
+        <span>${stats.remainingDays == null ? "Not available" : `${stats.remainingDays} day${stats.remainingDays === 1 ? "" : "s"}`}</span>
       </div>
       <div class="prediction-timeline-item">
         <strong>Lifecycle stage</strong>
@@ -1911,9 +1933,10 @@ function renderPriceSimulation() {
       ["Breed", batch.breed],
       ["Supplier", batch.supplier],
       ["Birds placed", formatNumber(batch.initialBirds)],
+      ["Hatch date", formatDate(batch.hatchDate)],
       ["Placement date", formatDate(batch.placementDate)],
       ["Cost per chick", money(batch.chickCost)],
-      ["Target age", `${batch.targetAgeDays || 28} days`],
+      ["Target age", batch.targetAgeDays ? `${batch.targetAgeDays} days` : "Not set"],
       ["Target weight", `${batch.targetWeight || "--"} kg`],
       ["Expected selling price", money(batch.expectedPrice)],
       ["Price basis", batch.priceBasis],
