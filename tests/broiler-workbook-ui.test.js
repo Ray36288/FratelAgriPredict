@@ -46,7 +46,7 @@ test("daily feed inputs are blank and recorded in grams per bird per day",()=>{
 
 test("manual bird counts and harvest targets require farmer input",()=>{
   assert.ok(source.includes('placeholder=\\\"Enter live birds\\\"'));
-  assert.ok(source.includes('placeholder="Enter the farmer target age"'));
+  assert.ok(source.includes('placeholder=\\\"Enter the farmer target age\\\"'));
   assert.ok(source.includes("Enter the actual target harvest age in days"));
   assert.ok(source.includes('value==null?"":esc(value)'));
   assert.ok(!source.includes("Array(7).fill(5000)"));
