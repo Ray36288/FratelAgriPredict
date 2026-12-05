@@ -91,7 +91,7 @@
       return {
         id:b.id,name:b.name,hatchDate:b.hatchDate||null,placementDate:b.placementDate,initialBirds:n(b.initialBirds),
         currentBirds:Math.max(0,n(b.initialBirds)-mortality-sold),
-        targetAgeDays:Number(b.targetAgeDays)>0?Number(b.targetAgeDays):null,targetWeight:n(b.targetWeight),active:true
+        targetAgeDays:b.targetAgeConfirmed===true&&Number(b.targetAgeDays)>0?Number(b.targetAgeDays):null,targetAgeConfirmed:b.targetAgeConfirmed===true,targetWeight:n(b.targetWeight),active:true
       };
     });
     const selectedId = mapped[0]?.id || "";
