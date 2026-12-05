@@ -284,7 +284,7 @@
 
     const age = ageOf(batch);
     const rawTargetAge = Number(batch.targetAgeDays);
-    const targetAge = batch.targetAgeConfirmed === true && Number.isInteger(rawTargetAge) && rawTargetAge > 0 ? rawTargetAge : null;
+    const targetAge = Number.isInteger(rawTargetAge) && rawTargetAge > 0 ? rawTargetAge : null;
 
     return {
       records,
@@ -388,9 +388,7 @@
     ].forEach(name => {
       const field = form.elements[name];
 
-      if (field) field.value = name === "targetAgeDays" && editBatch && editBatch.targetAgeConfirmed !== true
-        ? ""
-        : (values[name] ?? "");
+      if (field) field.value = values[name] ?? "";
     });
 
     const submit = form.querySelector('[type="submit"]');
@@ -1464,7 +1462,7 @@
     // initial prediction baseline even when no daily records exist.
     $("#predictedHarvestDate").textContent = harvestDate ? formatDate(harvestDate) : "Not set";
     $("#predictedHarvestNote").textContent = harvestDate
-      ? `Calculated from the actual hatch date and confirmed ${stats.targetAge}-day harvest target.`
+      ? `Calculated from the recorded hatch date and saved ${stats.targetAge}-day harvest target.`
       : "The actual hatch date and confirmed target harvest age are required.";
 
     $("#predictedBirds").textContent = `${formatNumber(stats.alive)} birds`;
@@ -1572,7 +1570,11 @@
       </div>
       <div class="prediction-timeline-item">
         <strong>Target harvest age</strong>
-        <span>${stats.targetAge == null ? "Not confirmed" : `${stats.targetAge} days`}</span>
+        <span>${stats.targetAge == null ? "Not entered" : `${stats.targetAge} days`}</span>
+      </div>
+      <div class="prediction-timeline-item">
+        <strong>Target harvest date</strong>
+        <span>${harvestDate ? formatDate(harvestDate) : "Enter the hatch date and target harvest age"}</span>
       </div>
       <div class="prediction-timeline-item">
         <strong>Days remaining</strong>
