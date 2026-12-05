@@ -1072,7 +1072,7 @@
 
     $("#batchStatus").textContent = "Active";
     $("#ageNumber").textContent = stats.age == null ? "—" : formatNumber(stats.age);
-    $("#currentStage").textContent = lifecycleStage(stats.age);
+    $("#currentStage").textContent = lifecycleStage(stats.age, batch);
 
     $("#stageHint").textContent = stats.age == null
       ? "Enter the actual chick hatch date to calculate flock age. Feeding stage must follow the farm's feeding programme."
@@ -1124,8 +1124,17 @@
     window.FratelBroilerOverviewAnalytics?.render?.();
   }
 
-  function lifecycleStage(age) {
-    return age == null ? "Hatch date needed" : "Feeding stage not configured";
+  function lifecycleStage(age, batch = null) {
+    if (age == null) return "Hatch date needed";
+    if (age < 1 || !batch) return "Feeding stage not configured";
+    const model = window.FratelBroilerWorkbookUI?.getModel?.();
+    const weekIndex = Math.floor((age - 1) / 7);
+    const assignedId = model?.weeklySchedule?.[weekIndex]?.farmFormulaId;
+    if (!assignedId) return "Feeding stage not configured";
+    const formula = (window.AgriPredictFeed?.state?.formulas || [])
+      .find(item => item.id === assignedId && item.status === "active");
+    if (!formula) return "Assigned feed formula unavailable";
+    return formula.stage || formula.name || "Farm feeding programme";
   }
 
   /* =======================================================
@@ -1513,7 +1522,7 @@
       </div>
       <div class="prediction-timeline-item">
         <strong>Lifecycle stage</strong>
-        <span>${lifecycleStage(stats.age)}</span>
+        <span>${lifecycleStage(stats.age, batch)}</span>
       </div>
     `;
 
