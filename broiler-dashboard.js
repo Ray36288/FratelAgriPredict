@@ -1115,6 +1115,24 @@
     $("#targetDate").textContent = targetDate ? formatDate(targetDate) : "Not set";
     $("#daysToTarget").textContent = stats.remainingDays == null ? "—" : stats.remainingDays;
 
+    const activeLifecycleBand = stats.age == null
+      ? ""
+      : stats.targetAge != null && stats.age >= stats.targetAge
+        ? "harvest"
+        : stats.age <= 7
+          ? "brooding"
+          : stats.age <= 14
+            ? "starter"
+            : stats.age <= 21
+              ? "grower"
+              : "finisher";
+    $("#lifecycleStages [data-lifecycle-stage]").forEach(stage => {
+      const isCurrent = stage.dataset.lifecycleStage === activeLifecycleBand;
+      stage.classList.toggle("is-current", isCurrent);
+      if (isCurrent) stage.setAttribute("aria-current", "step");
+      else stage.removeAttribute("aria-current");
+    });
+
     const progress = stats.age != null && stats.targetAge != null
       ? Math.min(100, (stats.age / stats.targetAge) * 100)
       : 0;
@@ -1166,10 +1184,11 @@
           .find(item => item.id === assignedId && item.status === "active")
       : null;
     if (formula) return formula.stage || formula.name || "Farm feeding programme";
-    if (age === 1) return "Day-old chicks · brooding (age guide)";
-    if (age <= 14) return "Brooding / starter period (age guide)";
-    if (age <= 28) return "Grower period (age guide)";
-    return "Finisher period (age guide)";
+    if (age === 1) return "Day-old chicks · Brooding (age guide)";
+    if (age <= 7) return "Brooding (age guide)";
+    if (age <= 14) return "Starter (age guide)";
+    if (age <= 21) return "Grower (age guide)";
+    return "Finisher (age guide)";
   }
 
   /* =======================================================
