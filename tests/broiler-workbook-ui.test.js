@@ -175,7 +175,7 @@ test("planner save persists the farmer-entered plan to the authenticated farm ac
 
 
 test("Growth is registered as its own navigable page", () => {
-  assert.match(html, /<section class="app-page" id="growthPage" data-page="growth">/);
+  assert.match(dashboard, /<section class="app-page" id="growthPage" data-page="growth">/);
   assert.match(dashboardJS, /if \(view === "growth"\) renderGrowth\(\)/);
-  assert.equal((html.match(/data-page="growth"/g) || []).length, 1);
+  assert.equal((dashboard.match(/data-page="growth"/g) || []).length, 1);
 });
