@@ -277,14 +277,15 @@ function calculateModalSale(){
  };
  if(!window.FratelBroilerWorkbookUI?.isReady?.()){fail("Loading the saved feeding plan.");return;}
  if(!batch||!savedModel){fail("Batch or saved feeding plan is not available.");return;}
- const saleDate=String($("#record-date")?.value||""),baseDate=String(batch.hatchDate||batch.placementDate||"");
+ const saleDate=String($("#record-date")?.value||""),baseDate=String(batch.hatchDate||"");
+ if(!baseDate){fail("Enter the actual chick hatch date before calculating sale age or feed cost.");return;}
  const parse=value=>{
   const match=String(value).match(/^(\d{4})-(\d{2})-(\d{2})$/);if(!match)return NaN;
   const stamp=Date.UTC(Number(match[1]),Number(match[2])-1,Number(match[3])),date=new Date(stamp);
   return date.getUTCFullYear()===Number(match[1])&&date.getUTCMonth()===Number(match[2])-1&&date.getUTCDate()===Number(match[3])?Math.floor(stamp/86400000):NaN;
  };
- const saleAge=Math.floor(parse(saleDate)-parse(baseDate));
- if(!Number.isFinite(saleAge)||saleAge<0){fail("Check the hatch/placement date and sale date.");return;}
+ const saleAge=Math.floor(parse(saleDate)-parse(baseDate))+1;
+ if(!Number.isFinite(saleAge)||saleAge<1){fail("Check the hatch date and sale date.");return;}
  const targetAge=Number(batch.targetAgeDays);
  if(!Number.isInteger(targetAge)||targetAge<=0){fail("Enter the farmer's target harvest age before using this guide.");return;}
  const quantity=Number($("#record-quantity")?.value||0);
