@@ -111,14 +111,21 @@ test("Feed Management no longer inserts a default 3 kg per bird or 28-day target
   assert.ok(feedEngine.includes("projectedFeedRequirement: null"));
 });
 
-test("Feed Budget no longer fills missing periods with default age standards",()=>{
-  assert.ok(!dashboard.includes('id="feedStandardStarter"'));
-  assert.ok(!dashboard.includes('id="feedStandardGrower"'));
-  assert.ok(!dashboard.includes('id="feedStandardFinisher"'));
-  assert.ok(!dashboardJS.includes("feedStandardDefaults"));
-  assert.ok(!dashboardJS.includes("dailyFeedStandard"));
-  assert.ok(dashboardJS.includes("observedDays >= 3"));
-  assert.ok(dashboardJS.includes("Missing entries are not treated as zero."));
+test("Predictions retains its editable age-based feed budget and current price per kg",()=>{
+  assert.ok(dashboard.includes('id="feedStandardStarter"'));
+  assert.ok(dashboard.includes('id="feedStandardGrower"'));
+  assert.ok(dashboard.includes('id="feedStandardFinisher"'));
+  assert.ok(dashboard.includes('id="feedPriceAssumption"'));
+  assert.match(dashboard,/<input[^>]*id="feedPriceAssumption"[^>]*type="number"/);
+  assert.doesNotMatch(dashboard,/<input[^>]*id="feedPriceAssumption"[^>]*(?:readonly|disabled)/i);
+  assert.ok(dashboardJS.includes("feedStandardDefaults"));
+  assert.ok(dashboardJS.includes("dailyFeedStandard"));
+  assert.ok(dashboardJS.includes("function currentFeedPriceForBatches(batches)"));
+  assert.ok(dashboardJS.includes("latestFeedPrice(batch)"));
+  assert.ok(dashboardJS.includes("resolveFeedBudgetPrice(batches)"));
+  assert.ok(dashboardJS.includes('field.dataset.userEdited!=="true"'));
+  assert.ok(dashboardJS.includes('feedPriceField.dataset.userEdited="true"'));
+  assert.ok(dashboardJS.includes("Simple estimate using average recorded daily consumption."));
 });
 
 test("Daily Feed Planner remains a standalone workspace linked to Feed Management formulas",()=>{
