@@ -158,8 +158,8 @@ test("break-even calculator uses only supplied costs",()=>{
     birdsToSell:10,accumulatedCostPerBird:2500,saleCostsTotal:500,
     otherAllocatedCostsTotal:1000,profitMarginPercent:10
   });
-  assert.equal(result.breakEvenPerBird,2750);
-  assert.equal(result.suggestedPricePerBird,3025);
+  assert.equal(result.breakEvenPerBird,2650);
+  assert.equal(result.suggestedPricePerBird,2915);
 });
 
 test("batch cost allocation requires confirmed actual chick and farm costs",()=>{
