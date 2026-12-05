@@ -46,7 +46,7 @@ test("daily feed inputs are blank and recorded in grams per bird per day",()=>{
 
 test("manual bird counts and harvest targets require farmer input",()=>{
   assert.ok(source.includes('placeholder=\\\"Enter live birds\\\"'));
-  assert.ok(source.includes('placeholder=\\\"Enter the farmer target age\\\"'));
+  assert.ok(source.includes('placeholder="Enter the farmer target age"'));
   assert.ok(source.includes("bwiManualCurrentAge"));
   assert.ok(source.includes("model.planStartAgeDays=currentAge"));
   assert.ok(source.includes("Enter the flock's actual current age in whole days"));
