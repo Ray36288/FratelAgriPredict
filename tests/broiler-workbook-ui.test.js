@@ -47,6 +47,9 @@ test("daily feed inputs are blank and recorded in grams per bird per day",()=>{
 test("manual bird counts and harvest targets require farmer input",()=>{
   assert.ok(source.includes('placeholder=\\\"Enter live birds\\\"'));
   assert.ok(source.includes('placeholder=\\\"Enter the farmer target age\\\"'));
+  assert.ok(source.includes("bwiManualCurrentAge"));
+  assert.ok(source.includes("model.planStartAgeDays=currentAge"));
+  assert.ok(source.includes("Enter the flock's actual current age in whole days"));
   assert.ok(source.includes("Enter the actual target harvest age in days"));
   assert.ok(source.includes('value==null?"":esc(value)'));
   assert.ok(!source.includes("Array(7).fill(5000)"));
@@ -56,12 +59,15 @@ test("automatic feed plan follows actual hatch date, current age, placement, eve
   assert.ok(source.includes("buildFlockScheduleFromBatch(model,batch,{startAtCurrentAge:true})"));
   assert.ok(engine.includes("const baseDate=String(batch.hatchDate||\"\")"));
   assert.ok(engine.includes("if(!baseDate)throw new Error"));
+  assert.ok(engine.includes("batch.targetAgeConfirmed!==true"));
   assert.ok(engine.includes("nextModel.planStartAgeDays=planStartAgeDays"));
   assert.ok(dashboard.includes('name="hatchDate"'));
   assert.ok(dashboard.includes('id="targetAgeDays"'));
   assert.match(dashboard,/name="targetAgeDays"[\s\S]{0,200}required/);
   assert.ok(dashboardJS.includes("if (!values.hatchDate)"));
   assert.ok(dashboardJS.includes("targetAgeDays = Number(values.targetAgeDays)"));
+  assert.ok(dashboardJS.includes("batch.targetAgeConfirmed = true"));
+  assert.ok(dashboardJS.includes("editBatch.targetAgeConfirmed !== true"));
 });
 
 test("planner only assigns active farmer-created formulas from the feed catalogue",()=>{
