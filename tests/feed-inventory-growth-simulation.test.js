@@ -63,7 +63,7 @@ test("Predictions shows a planning baseline without inventing measured growth", 
 
 test("Predictions calculates harvest date from saved target age even for older batches", () => {
   assert.match(dashboard, /const targetAge = Number\.isInteger\(rawTargetAge\) && rawTargetAge > 0 \? rawTargetAge : null;/);
-  assert.match(dashboard, /<strong>Target harvest date<\\/strong>/);
+  assert.ok(dashboard.includes("<strong>Target harvest date</strong>"));
   assert.match(dashboard, /const harvestDate = stats\.targetAge != null && batch\.hatchDate/);
 });
 
