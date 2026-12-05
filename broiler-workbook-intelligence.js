@@ -180,7 +180,8 @@ function renderDailyRows(){
 function renderPlannerSummary(){
  const host=$("#bwiPlannerSummary");if(!host)return;
  const active=result.weeks.filter(week=>week.days>0),batch=$("#bwiFlockSource")?.value==="batch"?activeBatch():null;
- const live=batch?liveBirdCount(batch):(model.birdCountByWeek[0]??null);
+ const firstPlannedWeek=active[0]||null;
+ const live=batch?liveBirdCount(batch):(firstPlannedWeek?.birdsAtWeekStart??null);
  const coverage=active.filter(week=>week.formulaValid).length,period=active.reduce((total,week)=>total+week.days,0);
  const feed=result.totals.feedKg==null?"Awaiting daily data":fmt(result.totals.feedKg)+" kg";
  const cost=result.totals.knownFeedCost==null?"Not available":money(result.totals.knownFeedCost);
