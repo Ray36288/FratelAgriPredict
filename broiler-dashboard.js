@@ -1493,12 +1493,12 @@
     $("#predictedHarvestDate").textContent = harvestDate ? formatDate(harvestDate) : "Not set";
     $("#predictedHarvestNote").textContent = harvestDate
       ? `Calculated from the recorded hatch date and saved ${stats.targetAge}-day harvest target.`
-      : !batch.hatchDate
+      : dateSerial(batch.hatchDate) == null
         ? "The actual chick hatch date is missing from this saved batch. Enter it below to calculate the harvest date."
-        : "Enter a valid chick hatch date and target harvest age to calculate the date.";
+        : "The hatch date is saved, but the target harvest age is missing or invalid. Check Batch Settings.";
     const hatchDateRecovery = $("#predictionHatchDateRecovery");
     const hatchDateInput = $("#predictionHatchDateInput");
-    if (hatchDateRecovery) hatchDateRecovery.hidden = Boolean(harvestDate);
+    if (hatchDateRecovery) hatchDateRecovery.hidden = dateSerial(batch.hatchDate) != null;
     if (hatchDateInput && document.activeElement !== hatchDateInput) {
       hatchDateInput.value = batch.hatchDate || "";
     }
