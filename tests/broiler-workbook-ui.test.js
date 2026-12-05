@@ -57,7 +57,7 @@ test("manual bird counts and harvest targets require farmer input",()=>{
 
 test("automatic feed plan supports original batch age, placement, events and farmer target",()=>{
   assert.ok(source.includes("buildFlockScheduleFromBatch(model,batch,{startAtCurrentAge:true})"));
-  assert.ok(engine.includes("const baseDate=String(batch.hatchDate||batch.placementDate||\\\"\\\")"));
+  assert.ok(engine.includes('const baseDate=String(batch.hatchDate||batch.placementDate||"")'));
   assert.ok(!engine.includes("if(!baseDate)throw new Error"));
   assert.ok(!engine.includes("batch.targetAgeConfirmed!==true"));
   assert.ok(engine.includes("nextModel.planStartAgeDays=planStartAgeDays"));
