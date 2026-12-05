@@ -43,7 +43,10 @@ function migrateSavedModel(saved){
  });
  const oldBirds=Array.isArray(saved?.birdCountByWeek)?saved.birdCountByWeek:[],allDefault=oldBirds.length>0&&oldBirds.every(v=>Number(v)===5000);
  merged.birdCountByWeek=Array.from({length:count},(_,i)=>allDefault?null:(oldBirds[i]??null));
- merged.ingredients=[];merged.stages=[];merged.modelVersion=E.MODEL_VERSION;merged.planStartAgeDays=1;
+ merged.ingredients=[];merged.stages=[];
+ const savedVersion=Number(saved?.modelVersion||0);
+ merged.modelVersion=E.MODEL_VERSION;
+ merged.planStartAgeDays=savedVersion>=E.MODEL_VERSION&&Number.isInteger(Number(saved?.planStartAgeDays))&&Number(saved.planStartAgeDays)>0?Number(saved.planStartAgeDays):1;
  if(!Number.isFinite(Number(merged.planEndAgeDays))||Number(merged.planEndAgeDays)<=0)merged.planEndAgeDays=null;
  return merged;
 }
@@ -100,8 +103,8 @@ function render(){
    ensureWeeks(Math.ceil(targetAge/7));
    const schedule=E.buildFlockScheduleFromBatch(model,batch,{startAtCurrentAge:true});
    calculationModel=schedule.model;options={flockEvents:schedule.flockEvents};
-   $("#bwiManualCurrentAge").value="";$("#bwiManualCurrentAge").disabled=true;
-   $("#bwiManualTargetAge").value="";$("#bwiManualTargetAge").disabled=true;
+   $("#bwiManualCurrentAge").disabled=true;
+   $("#bwiManualTargetAge").disabled=true;
    $("#bwiFlock").textContent=(batch.name||"Selected batch")+" · "+fmt(liveBirdCount(batch))+" live birds";
    $("#bwiFlockSourceStatus").textContent="Using actual batch records. Current age: Day "+schedule.currentAgeDays+"; target harvest age: Day "+schedule.targetAgeDays+". Planning begins at the current flock age.";
    window.__fratelBwiPlanMeta={...schedule,batchId:batch.id};
@@ -253,7 +256,12 @@ async function load(){
  try{
   await window.FratelCloud.ready();
   const row=await window.FratelCloud.loadBroilerWorkbookModel();
-  model=migrateSavedModel(row?.modelData||null);fill();render();modelReady=true;
+  model=migrateSavedModel(row?.modelData||null);fill();
+  if(row?.modelData&&model.planEndAgeDays!=null){
+   $("#bwiManualCurrentAge").value=String(model.planStartAgeDays);
+   $("#bwiManualTargetAge").value=String(model.planEndAgeDays);
+  }
+  render();modelReady=true;
   $("#bwiMsg").textContent=row?.modelData?"Saved farm plan loaded. Legacy built-in ingredients and unedited intake defaults are no longer used.":"No saved feeding plan yet. Enter the farm's actual data to begin.";
  }catch(error){modelReady=false;$("#bwiMsg").textContent="Cloud model could not load: "+error.message;}
  finally{busy=false;document.dispatchEvent(new Event("fratel:workbook-model-ready"));}
