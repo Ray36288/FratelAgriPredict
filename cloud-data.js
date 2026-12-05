@@ -529,11 +529,19 @@
         other_cost: Number(item.otherCost || 0),
         total_cost: Number(item.totalCost || 0),
         landed_unit_cost: Number(item.landedUnitCost || 0),
-        notes: item.notes || null, recorded_by: user.id
+        notes: item.notes || null, voided_at: item.voidedAt || null,
+        recorded_by: user.id
       }));
       await upsert("feed_purchases", rows, "id");
 
-      const priceRows = purchases.filter(item => Number(item.landedUnitCost) >= 0).map(item => {
+      const voidedPurchaseIds = purchases.filter(item => item.voidedAt).map(item => item.id);
+      if (voidedPurchaseIds.length) {
+        await remove("farm_price_history", query =>
+          query.eq("enterprise_id", enterprise.id).in("id", voidedPurchaseIds)
+        );
+      }
+
+      const priceRows = purchases.filter(item => !item.voidedAt && Number(item.landedUnitCost) >= 0).map(item => {
         const ingredient = ingredients.find(x => x.id === item.ingredientId);
         return {
           id: item.id, farm_id: farm.id, enterprise_id: enterprise.id,
@@ -563,12 +571,28 @@
     }
 
     if (rawMovements.length) {
-      await upsert("feed_stock_movements", rawMovements.map(item => ({
-        id: item.id, enterprise_id: enterprise.id, ingredient_id: item.ingredientId,
-        movement_type: item.type, quantity_change: Number(item.quantity || 0),
-        unit_cost: Number(item.unitCost || 0), reference: item.reference || null,
-        occurred_on: item.date, notes: item.notes || null, recorded_by: user.id
-      })), "id");
+      const rawMovementRows = rawMovements.flatMap(item => {
+        const quantity = Number(item.quantity);
+        if (!Number.isFinite(quantity)) {
+          throw new Error("A raw-material stock movement has an invalid quantity and was not saved.");
+        }
+        // Older browser state used zero as a soft-delete marker for voided purchases.
+        if (quantity === 0) return [];
+        const persistedQuantity = Number(quantity.toFixed(3));
+        if (persistedQuantity === 0) {
+          throw new Error(
+            "A stock movement is below the database minimum precision of 0.001. " +
+            "Increase the quantity to at least 0.001 before saving."
+          );
+        }
+        return [{
+          id: item.id, enterprise_id: enterprise.id, ingredient_id: item.ingredientId,
+          movement_type: item.type, quantity_change: persistedQuantity,
+          unit_cost: Number(item.unitCost || 0), reference: item.reference || null,
+          occurred_on: item.date, notes: item.notes || null, recorded_by: user.id
+        }];
+      });
+      if (rawMovementRows.length) await upsert("feed_stock_movements", rawMovementRows, "id");
     }
 
     if (production.length) {
@@ -714,7 +738,8 @@
         transportCost: Number(row.transport_cost), otherCost: Number(row.other_cost),
         totalCost: Number(row.total_cost), landedUnitCost: Number(row.landed_unit_cost),
         paidAmount, balanceDue,
-        paymentStatus: balanceDue <= 0.005 ? "Paid" : paidAmount > 0 ? "Part paid" : "Unpaid",
+        paymentStatus: row.voided_at ? "Voided" : balanceDue <= 0.005 ? "Paid" : paidAmount > 0 ? "Part paid" : "Unpaid",
+        voidedAt: row.voided_at || null,
         payments, notes: row.notes || "", createdAt: row.created_at
       };
     });
