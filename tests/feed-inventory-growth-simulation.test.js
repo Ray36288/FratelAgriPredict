@@ -49,3 +49,13 @@ test("Predictions preloads the latest feed price per kg and keeps the field edit
   assert.match(dashboard, /field\.dataset\.userEdited!== "true"|field\.dataset\.userEdited!==\"true\"/);
   assert.match(dashboard, /feedPriceField\.dataset\.userEdited=\"true\"/);
 });
+
+
+test("Predictions shows a planning baseline without inventing measured growth", () => {
+  assert.match(dashboard, /Day-old chicks · brooding \(age guide\)/);
+  assert.match(dashboard, /const feedEstimate = estimateBatchFeed\(batch/);
+  assert.match(dashboard, /editable Starter, Grower and Finisher planning standards/);
+  assert.match(dashboard, /Awaiting weight records/);
+  assert.match(html, /id="predictedHarvestNote"/);
+  assert.match(html, /id="predictedFeedNote"/);
+});
