@@ -55,7 +55,7 @@ test("Predictions shows a planning baseline without inventing measured growth", 
   assert.match(dashboard, /Day-old chicks · brooding \(age guide\)/);
   assert.match(dashboard, /const feedEstimate = estimateBatchFeed\(batch/);
   assert.match(dashboard, /editable Starter, Grower and Finisher planning standards/);
-  assert.match(dashboard, /Awaiting weight records/);
+  assert.match(dashboard, /Farmer's target average weight/);
   assert.match(html, /id="predictedHarvestNote"/);
   assert.match(html, /id="predictedFeedNote"/);
 });
