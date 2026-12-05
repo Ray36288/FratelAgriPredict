@@ -125,7 +125,7 @@ test("Predictions retains its editable age-based feed budget and current price p
   assert.ok(dashboardJS.includes("resolveFeedBudgetPrice(batches)"));
   assert.ok(dashboardJS.includes('field.dataset.userEdited!=="true"'));
   assert.ok(dashboardJS.includes('feedPriceField.dataset.userEdited="true"'));
-  assert.ok(dashboardJS.includes("Simple estimate using average recorded daily consumption."));
+  assert.ok(dashboardJS.includes("const feedEstimate = estimateBatchFeed(batch"));
 });
 
 test("Daily Feed Planner remains a standalone workspace linked to Feed Management formulas",()=>{
