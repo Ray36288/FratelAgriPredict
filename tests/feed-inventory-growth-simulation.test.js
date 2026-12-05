@@ -39,3 +39,13 @@ test("growth progress is based on the latest valid measured weight against targe
 test("initial-weight growth rate uses elapsed days to the actual measurement date", () => {
   assert.match(dashboard, /measurementDay - placementDay/);
 });
+
+test("Predictions preloads the latest feed price per kg and keeps the field editable", () => {
+  assert.match(html, /id="feedPriceAssumption"[^>]*type="number"/);
+  assert.doesNotMatch(html, /id="feedPriceAssumption"[^>]*(?:readonly|disabled)/i);
+  assert.match(dashboard, /function currentFeedPriceForBatches\(batches\)/);
+  assert.match(dashboard, /latestFeedPrice\(batch\)/);
+  assert.match(dashboard, /function resolveFeedBudgetPrice\(batches\)/);
+  assert.match(dashboard, /field\.dataset\.userEdited!== "true"|field\.dataset\.userEdited!==\"true\"/);
+  assert.match(dashboard, /feedPriceField\.dataset\.userEdited=\"true\"/);
+});
