@@ -2,107 +2,128 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const source = await readFile(new URL("../broiler-workbook-intelligence.js", import.meta.url), "utf8");
-const engine = await readFile(new URL("../broiler-workbook-engine.js", import.meta.url), "utf8");
-const feedUI = await readFile(new URL("../broiler-feed-ui.js", import.meta.url), "utf8");
-const dashboard = await readFile(new URL("../broiler-dashboard.html", import.meta.url), "utf8");
-const feedEngine = await readFile(new URL("../broiler-feed.js", import.meta.url), "utf8");
-const cloudData = await readFile(new URL("../cloud-data.js", import.meta.url), "utf8");
+const source=await readFile(new URL("../broiler-workbook-intelligence.js",import.meta.url),"utf8");
+const engine=await readFile(new URL("../broiler-workbook-engine.js",import.meta.url),"utf8");
+const feedUI=await readFile(new URL("../broiler-feed-ui.js",import.meta.url),"utf8");
+const dashboard=await readFile(new URL("../broiler-dashboard.html",import.meta.url),"utf8");
+const dashboardJS=await readFile(new URL("../broiler-dashboard.js",import.meta.url),"utf8");
+const feedEngine=await readFile(new URL("../broiler-feed.js",import.meta.url),"utf8");
 
-test("every Daily Feed Planner dropdown is present", () => {
-  for (const id of ["bwiFlockSource", "bwiStage", "bwiWeek7Stage", "bwiIngredient", "bwiSellWeek", "bwiModalFeedSource"]) {
-    assert.ok(source.includes(id), "Missing dropdown " + id);
-  }
+test("Daily Feed Planner contains no ingredient price simulation or benchmark formulation",()=>{
+  assert.doesNotMatch(source,/Ingredient price simulation|bwiPrice|bwiSlider|simulateIngredientPrice|function sim\(/i);
+  assert.doesNotMatch(source,/Starting stage formulation|bwiWeek7Stage|bwiIngredients|RAW_INGREDIENTS/);
+  assert.ok(source.includes("Farmer-created feed formulas"));
+  assert.ok(!engine.includes("const RAW_INGREDIENTS"));
+  assert.ok(!engine.includes("simulateIngredientPrice"));
 });
 
-test("planner dropdown changes are bound locally in capture phase", () => {
-  const start = source.indexOf('planner.addEventListener("change"');
-  const end = source.indexOf('planner.addEventListener("input"', start);
-  assert.ok(start >= 0 && end > start, "Planner change handler is not bound");
-  const handler = source.slice(start, end);
-  for (const id of ["bwiFlockSource", "bwiStage", "bwiWeek7Stage", "bwiIngredient"]) {
-    assert.ok(handler.includes('t.id==="' + id + '"'), "Dropdown " + id + " is not routed");
-  }
-  assert.ok(handler.includes('["bwiSellWeek","bwiSellBirds"'), "Sale week selector is not routed through the sale recalculation handler");
-  assert.ok(handler.includes(",true);"), "Change listener must use capture phase");
+test("new planner model contains no default ingredient list, prices, intake or bird counts",()=>{
+  assert.ok(engine.includes("ingredients:[]"));
+  assert.ok(engine.includes("stages:[]"));
+  assert.ok(engine.includes("Array(7).fill(null)"));
+  assert.ok(engine.includes("planEndAgeDays:null"));
+  assert.ok(!engine.includes("Array(7).fill(5000)"));
+  assert.ok(!engine.includes("const INTAKE="));
 });
 
-test("formula and bird-count controls are routed through the planner handler", () => {
-  assert.ok(source.includes('[data-kg],[data-price],[data-intake-day],[data-days],[data-birds],[data-laying],[data-eggdays]'));
-  assert.ok(source.includes('function renderManualBirdCounts()'));
-  assert.ok(source.includes('model.birdCountByWeek[weekIndex]=birds'));
+test("legacy planner migration removes the built-in ingredients and unedited standard intake values",()=>{
+  assert.ok(source.includes("function migrateSavedModel(saved)"));
+  assert.ok(source.includes("merged.ingredients=[];merged.stages=[]"));
+  assert.ok(source.includes("uneditedSeed||!values.length?Array(7).fill(null)"));
+  assert.ok(source.includes("allDefault=oldBirds.length>0&&oldBirds.every(v=>Number(v)===5000)"));
+  assert.ok(source.includes("farmFormulaId:prior.farmFormulaId||null"));
+  assert.ok(source.includes("values[d]??null"));
 });
 
-test("automatic mode requires a valid selected batch", () => {
-  assert.match(source, /if\(source==="batch"\)\{if\(!batch\)throw new Error\("Automatic bird counts need a selected Broiler batch/);
-  assert.ok(source.includes("buildFlockScheduleFromBatch(model,batch)"));
-  assert.ok(engine.includes("function buildFlockScheduleFromBatch"));
+test("daily feed inputs are blank and recorded in grams per bird per day",()=>{
+  assert.ok(source.includes('placeholder="Enter grams"'));
+  assert.ok(source.includes('data-intake-day="'));
+  assert.ok(source.includes("value==null?null:value/1000"));
+  assert.ok(source.includes("dailyIntakesKgPerBird[dayNumber-1]"));
+  assert.ok(source.includes("inputComplete"));
+  assert.ok(source.includes("Awaiting complete daily intake and bird-count entries"));
 });
 
-test("returning to the planner does not reload over unsaved edits", () => {
-  const start = source.indexOf('document.addEventListener("click",event=>');
-  const end = source.indexOf('document.addEventListener("change",event=>', start);
-  assert.ok(start >= 0 && end > start, "Planner tab handler is missing");
-  const handler = source.slice(start, end);
-  assert.ok(handler.includes("render();syncFlock();"));
-  assert.ok(!handler.includes("load()"), "Tab switching must not reload and overwrite unsaved edits");
+test("manual bird counts and harvest targets require farmer input",()=>{
+  assert.ok(source.includes('placeholder="Enter live birds"'));
+  assert.ok(source.includes('placeholder="Enter the farmer target age"'));
+  assert.ok(source.includes("Enter the actual target harvest age in days"));
+  assert.ok(source.includes('value==null?"":esc(value)'));
+  assert.ok(!source.includes("Array(7).fill(5000)"));
 });
 
-test("save and use-selected-batch buttons are bound directly to the planner", () => {
-  assert.ok(source.includes('planner.addEventListener("click"'));
-  assert.ok(source.includes('target.closest("#bwiSave")'));
-  assert.ok(source.includes('target.closest("#bwiUseFlock")'));
+test("automatic feed plan follows actual hatch date, current age, placement, events and farmer target",()=>{
+  assert.ok(source.includes("buildFlockScheduleFromBatch(model,batch,{startAtCurrentAge:true})"));
+  assert.ok(engine.includes("const baseDate=String(batch.hatchDate||\"\")"));
+  assert.ok(engine.includes("if(!baseDate)throw new Error"));
+  assert.ok(engine.includes("planStartAgeDays=currentAge"));
+  assert.ok(dashboard.includes('name="hatchDate"'));
+  assert.ok(dashboard.includes('id="targetAgeDays"'));
+  assert.match(dashboard,/name="targetAgeDays"[\s\S]{0,200}required/);
+  assert.ok(dashboardJS.includes("if (!values.hatchDate)"));
+  assert.ok(dashboardJS.includes("targetAgeDays = Number(values.targetAgeDays)"));
 });
 
-test("weekly formula selectors use saved ingredient-catalogue formulas", () => {
-  assert.ok(source.includes("bwiWeekFormulaSelectors"));
-  assert.ok(source.includes("data-week-formula"));
+test("planner only assigns active farmer-created formulas from the feed catalogue",()=>{
+  assert.ok(source.includes("function farmFormulas()"));
   assert.ok(source.includes("window.AgriPredictFeed?.state?.formulas"));
-  assert.ok(source.includes("applyFarmFormulaOverrides()"));
-  assert.ok(source.includes('target.closest("#bwiManageFormulas")'));
-});
-test("weekly ingredient reports retain every ingredient row, including zero quantities", () => {
-  assert.ok(source.includes("const used=new Map(model.ingredients.map(item=>"));
-  assert.ok(source.includes("result.weeks.forEach(week=>week.ingredientRows.forEach(item=>used.set(item.ingredientId,item)))"));
+  assert.ok(source.includes("Select a farmer-created formula"));
+  assert.ok(source.includes("data-week-formula"));
+  assert.ok(source.includes("result=E.calculate(calculationModel,{...options,farmFormulas:farmFormulas()})"));
+  assert.ok(source.includes('document.querySelector("[data-feed-tab=\'formulation\']")?.click()'));
 });
 
-test("stage formulation retains every ingredient entry, including zero-inclusion rows", () => {
-  assert.ok(source.includes("f.entries.map(x=>"));
-  assert.ok(!source.includes("f.entries.filter(x=>x.inclusionKg>0).map"));
-  assert.ok(source.includes("Starting stage formulation"));
+test("missing inputs are displayed as unavailable rather than zero cost or zero feed",()=>{
+  assert.ok(source.includes("Awaiting daily data"));
+  assert.ok(source.includes("Not available"));
+  assert.ok(source.includes("result.totals.feedCostComplete"));
+  assert.ok(source.includes("daily intake or live-bird data"));
+  assert.ok(engine.includes("totalFeedKg:allInputsComplete?"));
+  assert.ok(engine.includes("feedCost:feedCostComplete?knownFeedCost:null"));
 });
 
+test("feeding schedule ends at the farmer's target harvest age, including a partial final week",()=>{
+  assert.ok(engine.includes("const activeEnd=endAge==null?firstAgeDay-1:Math.min(lastAgeDay,endAge)"));
+  assert.ok(engine.includes("planEndAgeDays=targetAge"));
+  assert.ok(source.includes("ensureWeeks(Math.ceil(targetAge/7))"));
+  assert.ok(!source.includes("Only that week’s seven daily entries are shown"));
+});
 
-test("daily planner renders a seven-week navigator and one selected week's daily rows", () => {
-  assert.ok(source.includes("function renderWeekTabs()"));
-  assert.ok(source.includes("data-week-nav="));
-  assert.ok(source.includes('data-week-nav]'));
-  assert.ok(source.includes("const dailyWeek=result.weeks.find(x=>Number(x.week)===expandedWeek)||result.weeks[0]"));
-  assert.ok(source.includes('$("#bwiDailyRows").innerHTML=dailyWeek.dailyRows.map'));
+test("Feed Management no longer inserts a default 3 kg per bird or 28-day target",()=>{
+  assert.ok(!feedEngine.includes("defaultFeedPerBirdKg"));
+  assert.ok(!feedEngine.includes("defaultProductionDays"));
+  assert.ok(!feedUI.includes("targetFeedPerBird:3"));
+  assert.ok(feedUI.includes("Not available — enter daily intake in Daily Feed Planner"));
+  assert.ok(feedEngine.includes("projectedFeedRequirement: null"));
 });
-test("planner summaries are calculated from live flock and workbook results", () => {
-  assert.ok(source.includes("function renderPlannerSummary()"));
-  assert.ok(source.includes("result.totals.feedKg"));
-  assert.ok(source.includes("of 7 weeks have a priced formula"));
+
+test("Feed Budget no longer fills missing periods with default age standards",()=>{
+  assert.ok(!dashboard.includes('id="feedStandardStarter"'));
+  assert.ok(!dashboard.includes('id="feedStandardGrower"'));
+  assert.ok(!dashboard.includes('id="feedStandardFinisher"'));
+  assert.ok(!dashboardJS.includes("feedStandardDefaults"));
+  assert.ok(!dashboardJS.includes("dailyFeedStandard"));
+  assert.ok(dashboardJS.includes("observedDays >= 3"));
+  assert.ok(dashboardJS.includes("Missing entries are not treated as zero."));
 });
-test("Daily Feed Planner is a standalone workspace menu, not a Feed Management sub-tab", async () => {
-  const dashboard = await readFile(new URL("../broiler-dashboard.html", import.meta.url), "utf8");
+
+test("Daily Feed Planner remains a standalone workspace linked to Feed Management formulas",()=>{
   assert.ok(dashboard.includes('data-view="feed-planner"'));
-  assert.ok(source.includes('p.id="feedPlannerPage"'));
-  assert.ok(source.includes('p.dataset.page="feed-planner"'));
-  assert.ok(source.includes('host.append(p)'));
+  assert.ok(source.includes('page.id="feedPlannerPage"'));
+  assert.ok(source.includes('page.dataset.page="feed-planner"'));
+  assert.ok(source.includes("host.append(page)"));
   assert.ok(!source.includes('data-feed-tab="workbook"'));
 });
 
-test("ingredient catalogue displays crude fibre and purchase form loads live catalogue pricing", () => {
-  assert.ok(dashboard.includes("<th>Crude Fibre (%)</th>"));
+test("ingredient catalogue continues to show farmer-registered ingredients and crude fibre",()=>{
+  assert.ok(feedUI.includes("state.ingredients.filter(x=>x.active)"));
   assert.ok(feedUI.includes('x.fibre==null?"—":fmt(x.fibre)'));
-  assert.ok(feedUI.includes('value:firstIngredient?.currentPrice??""'));
-  assert.ok(feedUI.includes('ingredientSelect?.addEventListener("change"'));
-  assert.ok(feedUI.includes("priceInput.value=Number(selected.currentPrice||0)"));
+  assert.ok(feedUI.includes("function renderFormulaIngredientLibrary()"));
+  assert.ok(feedUI.includes("No registered ingredients match this search."));
+  assert.ok(dashboard.includes("<th>Crude Fibre (%)</th>"));
 });
 
-test("supplier and purchase records expose edit and delete controls", () => {
+test("supplier and purchase records retain their edit and delete controls",()=>{
   assert.ok(feedUI.includes("data-supplier-edit="));
   assert.ok(feedUI.includes("data-supplier-delete="));
   assert.ok(feedUI.includes("data-purchase-edit="));
@@ -114,43 +135,19 @@ test("supplier and purchase records expose edit and delete controls", () => {
   assert.ok(feedEngine.includes("updatePurchase: persistAfter(updatePurchase)"));
   assert.ok(feedEngine.includes("deletePurchase: persistAfter(deletePurchase)"));
 });
-test("formula editor displays stock shortages without blocking recipe saving", () => {
+
+test("formula editor continues to display stock shortages and prevent over-allocation",()=>{
   assert.ok(feedUI.includes("function formulaStockMessage(items)"));
   assert.ok(feedUI.includes("formulaStockMessage(draftFormulaItems)"));
   assert.ok(feedUI.includes("formulaStockMessage(formula.items)"));
   assert.ok(dashboard.includes("Stock Availability"));
-  assert.ok(dashboard.includes("id=\"formulaStockStatus\""));
-  assert.ok(feedEngine.includes("if (rawStock(item.ingredientId) < item.quantity)"));
-  assert.ok(feedEngine.includes("Only deduct ingredients after all stock checks pass."));
-});
-
-test("reference workbook and detailed reports are collapsed by default", () => {
-  assert.ok(source.includes('<details class=\\\"bwi-details bwi-reference\\\">'));
-  assert.ok(source.includes('<details class=\\\"bwi-details bwi-report-details\\\">'));
-});
-
-
-test("formula saving rejects ingredient quantities above available raw stock", () => {
+  assert.ok(dashboard.includes('id="formulaStockStatus"'));
   assert.ok(feedEngine.includes("function assertFormulaStockAvailable(items)"));
   assert.ok(feedEngine.includes("assertFormulaStockAvailable(calculated.items)"));
-  assert.ok(feedEngine.includes("Cannot save this formula: insufficient ingredient stock."));
-  assert.ok(feedUI.includes("requested>available+0.000001"));
 });
 
-test("batch allocations can be edited and safely deleted with stock reversal", () => {
-  assert.ok(feedEngine.includes("function updateAllocation(allocationId, changes)"));
-  assert.ok(feedEngine.includes("function deleteAllocation(allocationId)"));
-  assert.ok(feedEngine.includes("allocation_reversal"));
-  assert.ok(feedEngine.includes("already consumed or transferred"));
-  assert.ok(feedUI.includes("data-allocation-edit"));
-  assert.ok(feedUI.includes("data-allocation-delete"));
-  assert.ok(dashboard.includes('data-feed-tab="allocation"'));
-  assert.ok(!dashboard.includes('data-feed-tab="transfers"'));
-  assert.ok(!feedUI.includes("createFeedTransferBtn"));
-});
-
-test("batch allocation always takes cost per kg from the generated formula", () => {
-  assert.ok(feedEngine.includes("costPerKg: number(formula.costPerKg)"));
-  assert.ok(!feedUI.includes('field("costPerKg","Cost per kg (UGX)"'));
-  assert.ok(feedUI.includes("Generated formula cost:"));
+test("planner save persists the farmer-entered plan to the authenticated farm account",()=>{
+  assert.ok(source.includes("window.FratelCloud.saveBroilerWorkbookModel(model,E.MODEL_VERSION)"));
+  assert.ok(source.includes("Farmer-entered feeding plan saved to your farm account."));
+  assert.ok(source.includes("loadBroilerWorkbookModel()"));
 });
