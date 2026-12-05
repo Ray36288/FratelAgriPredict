@@ -1460,15 +1460,18 @@
       ? addDaysToISODate(batch.hatchDate, stats.targetAge - 1)
       : null;
 
+    // These fields are entered before the batch is opened, so they form the
+    // initial prediction baseline even when no daily records exist.
     $("#predictedHarvestDate").textContent = harvestDate ? formatDate(harvestDate) : "Not set";
     $("#predictedHarvestNote").textContent = harvestDate
-      ? `Planned date from the recorded hatch date and your confirmed ${stats.targetAge}-day harvest target; it is not a weight-based readiness prediction.`
-      : "Enter the actual hatch date and confirm the target harvest age.";
+      ? `Calculated from the actual hatch date and confirmed ${stats.targetAge}-day harvest target.`
+      : "The actual hatch date and confirmed target harvest age are required.";
 
     $("#predictedBirds").textContent = `${formatNumber(stats.alive)} birds`;
     $("#predictedBirdsNote").textContent =
-      "Current live-bird count used as the harvest planning baseline; this assumes no additional mortality or sales before harvest.";
+      `Opening flock: ${formatNumber(batch.initialBirds)} birds, less ${formatNumber(stats.mortality)} recorded deaths and ${formatNumber(stats.sold)} recorded sales. This is the current count; future losses are not assumed.`;
 
+    const weightLabel = $("#predictedWeightLabel");
     if (stats.latestWeight) {
       const weightRows = stats.weights;
       let dailyGainKg = null;
@@ -1483,20 +1486,54 @@
       }
       if (dailyGainKg !== null && stats.remainingDays > 0) {
         const harvestWeight = number(stats.latestWeight.averageWeight) + dailyGainKg * stats.remainingDays;
+        if (weightLabel) weightLabel.textContent = "Projected harvest weight";
         $("#predictedWeight").textContent = `${formatNumber(harvestWeight)} kg`;
         $("#predictedWeightNote").textContent =
-          `Illustrative harvest-weight estimate using measured ADG of ${formatNumber(dailyGainKg * 1000)} g/day.`;
+          `Uses measured average daily gain of ${formatNumber(dailyGainKg * 1000)} g/day and ${stats.remainingDays} days remaining.`;
       } else {
+        if (weightLabel) weightLabel.textContent = "Latest measured average";
         $("#predictedWeight").textContent = `${formatNumber(stats.latestWeight.averageWeight)} kg`;
         $("#predictedWeightNote").textContent =
-          "Latest measured average only; another dated weight or an initial-weight baseline is needed for a harvest-weight projection.";
+          "This is the latest recorded average, not a harvest-weight projection. More dated measurements are needed.";
       }
+    } else if (number(batch.targetWeight) > 0) {
+      if (weightLabel) weightLabel.textContent = "Farmer's target average weight";
+      $("#predictedWeight").textContent = `${formatNumber(batch.targetWeight)} kg`;
+      const initialText = number(batch.initialWeight) > 0
+        ? ` Initial average weight entered at batch setup: ${formatNumber(batch.initialWeight)} g.`
+        : "";
+      $("#predictedWeightNote").textContent =
+        "This is the farmer-entered target, not a measured or forecast harvest weight." + initialText;
+    } else if (number(batch.initialWeight) > 0) {
+      if (weightLabel) weightLabel.textContent = "Initial average weight";
+      $("#predictedWeight").textContent = `${formatNumber(batch.initialWeight)} g`;
+      $("#predictedWeightNote").textContent =
+        "Starting average weight entered during batch setup. Add a target weight and later measurements to estimate harvest performance.";
     } else {
-      $("#predictedWeight").textContent = "Awaiting weight records";
-      $("#predictedWeightNote").textContent = number(batch.targetWeight) > 0
-        ? `Your target is ${formatNumber(batch.targetWeight)} kg per bird. That is a target, not a predicted weight; record weights to estimate harvest weight.`
-        : "Record an average bird weight and set a target weight before estimating harvest weight.";
+      if (weightLabel) weightLabel.textContent = "Weight target / baseline";
+      $("#predictedWeight").textContent = "Not entered";
+      $("#predictedWeightNote").textContent =
+        "The batch setup allows an initial average weight and a target average weight. Enter these to establish the weight baseline.";
     }
+
+    // Gross sales scenario comes directly from the farmer's expected selling
+    // price and the selected price basis, using the current accounted-for birds.
+    const expectedPrice = number(batch.expectedPrice);
+    const priceBasis = batch.priceBasis === "kg" ? "kg" : "bird";
+    const targetWeightKg = number(batch.targetWeight);
+    let grossSales = null;
+    if (expectedPrice > 0 && priceBasis === "bird") {
+      grossSales = stats.alive * expectedPrice;
+    } else if (expectedPrice > 0 && priceBasis === "kg" && targetWeightKg > 0) {
+      grossSales = stats.alive * targetWeightKg * expectedPrice;
+    }
+    $("#predictedGrossSales").textContent =
+      grossSales == null ? "Not set" : money(grossSales);
+    $("#predictedGrossSalesNote").textContent = grossSales == null
+      ? priceBasis === "kg"
+        ? "Enter an expected selling price per kg and a target average weight in batch settings."
+        : "Enter the expected selling price per bird in batch settings."
+      : `Setup-based gross sales scenario: ${formatNumber(stats.alive)} birds × ${money(expectedPrice)} per ${priceBasis === "kg" ? "kg at " + formatNumber(targetWeightKg) + " kg target weight" : "bird"}. Assumes no further mortality or sales; excludes costs.`;
 
     const feedEstimate = estimateBatchFeed(batch, Math.max(0, stats.remainingDays ?? 0));
     const feedPrice = resolveFeedBudgetPrice([batch]);
@@ -1513,29 +1550,50 @@
     } else {
       $("#predictedFeed").textContent = "Needs flock dates";
       $("#predictedFeedNote").textContent =
-        "Enter the actual hatch date and confirm the target harvest age to estimate future feed.";
+        "The actual hatch date and confirmed target harvest age are required for the feed estimate.";
     }
 
     $("#predictionTimeline").innerHTML = `
       <div class="prediction-timeline-item">
-        <strong>Current age</strong>
-        <span>${stats.age == null ? "Not available — enter hatch date" : `${stats.age} day${stats.age === 1 ? "" : "s"}`}</span>
+        <strong>Breed</strong>
+        <span>${escapeHTML(batch.breed || "Not selected")}</span>
+      </div>
+      <div class="prediction-timeline-item">
+        <strong>Opening flock size</strong>
+        <span>${formatNumber(batch.initialBirds)} birds</span>
+      </div>
+      <div class="prediction-timeline-item">
+        <strong>Hatch date / current age</strong>
+        <span>${batch.hatchDate ? `${formatDate(batch.hatchDate)} · ${stats.age == null ? "Age unavailable" : `Day ${stats.age}`}` : "Not entered"}</span>
+      </div>
+      <div class="prediction-timeline-item">
+        <strong>Placement date</strong>
+        <span>${batch.placementDate ? formatDate(batch.placementDate) : "Not entered"}</span>
       </div>
       <div class="prediction-timeline-item">
         <strong>Target harvest age</strong>
-        <span>${stats.targetAge == null ? "Not set" : `${stats.targetAge} days`}</span>
+        <span>${stats.targetAge == null ? "Not confirmed" : `${stats.targetAge} days`}</span>
       </div>
       <div class="prediction-timeline-item">
         <strong>Days remaining</strong>
         <span>${stats.remainingDays == null ? "Not available" : `${stats.remainingDays} day${stats.remainingDays === 1 ? "" : "s"}`}</span>
       </div>
       <div class="prediction-timeline-item">
-        <strong>Age-based lifecycle stage</strong>
+        <strong>Target average weight</strong>
+        <span>${targetWeightKg > 0 ? `${formatNumber(targetWeightKg)} kg` : "Not entered"}</span>
+      </div>
+      <div class="prediction-timeline-item">
+        <strong>Expected selling price</strong>
+        <span>${expectedPrice > 0 ? `${money(expectedPrice)} per ${priceBasis}` : "Not entered"}</span>
+      </div>
+      <div class="prediction-timeline-item">
+        <strong>Lifecycle stage</strong>
         <span>${escapeHTML(lifecycleStage(stats.age, batch))}</span>
       </div>
     `;
 
     const confidenceItems = [
+      "Batch setup: " + (batch.name || "Unnamed batch"),
       `${stats.weights.length} weight measurements`,
       `${stats.feedRecords.length} feed records`,
       `${stats.records.filter(record => record.type === "mortality").length} mortality records`,
@@ -1545,11 +1603,11 @@
     renderFeedBudget();
 
     $("#predictionConfidence").innerHTML = `
-      <p>The page shows a planning baseline from batch setup even before daily records are entered:</p>
+      <p>Batch setup information is used immediately; daily records improve the estimates as the flock progresses.</p>
       <ul>
         ${confidenceItems.map(item => `<li>${escapeHTML(item)}</li>`).join("")}
       </ul>
-      <p>Future feed uses the editable age-based standards when feed-use history is missing. Harvest weight still needs measured weight records. Bird numbers assume no further mortality or sales, and the harvest date is the farmer's chosen target date.</p>
+      <p>Harvest date uses hatch date and the confirmed target age. Gross sales use the farmer's price basis and current accounted-for birds. Harvest-weight projections require measured weights. The current bird count is not a prediction of future survival.</p>
     `;
   }
 
