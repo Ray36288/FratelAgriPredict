@@ -70,6 +70,14 @@ test("automatic feed plan follows actual hatch date, current age, placement, eve
   assert.ok(dashboardJS.includes("editBatch.targetAgeConfirmed !== true"));
 });
 
+test("lifecycle stage uses the farmer's formula assigned to the current flock-age week",()=>{
+  assert.ok(dashboardJS.includes("function lifecycleStage(age, batch = null)"));
+  assert.ok(dashboardJS.includes("Math.floor((age - 1) / 7)"));
+  assert.ok(dashboardJS.includes("model?.weeklySchedule?.[weekIndex]?.farmFormulaId"));
+  assert.ok(dashboardJS.includes("formula.stage || formula.name"));
+  assert.ok(dashboardJS.includes("fratel:workbook-model-ready"));
+});
+
 test("planner only assigns active farmer-created formulas from the feed catalogue",()=>{
   assert.ok(source.includes("function farmFormulas()"));
   assert.ok(source.includes("window.AgriPredictFeed?.state?.formulas"));
