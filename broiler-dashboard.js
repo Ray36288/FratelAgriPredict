@@ -1056,6 +1056,7 @@
     const meta = [
       batch.house,
       batch.breed,
+      batch.hatchDate ? `Hatched ${formatDate(batch.hatchDate)}` : "Hatch date needed",
       `Placed ${formatDate(batch.placementDate)}`
     ].filter(Boolean).join(" · ");
 
@@ -1472,17 +1473,26 @@
       $("#predictedWeight").textContent = "Not available";
     }
 
-    if (stats.feedRecords.length && stats.age != null && stats.age > 0 && stats.remainingDays != null) {
-      const dailyFeed = stats.feedConsumed / stats.age;
-      const remaining = dailyFeed * stats.remainingDays;
-
-      $("#predictedFeed").textContent =
-        `${formatNumber(remaining)} kg`;
-
+    const todaySerial = dateSerial(today());
+    const recentFeedByDate = new Map();
+    stats.feedRecords.forEach(record => {
+      const recordSerial = dateSerial(record.date);
+      if (recordSerial != null && todaySerial != null && recordSerial <= todaySerial && recordSerial >= todaySerial - 13) {
+        recentFeedByDate.set(record.date, (recentFeedByDate.get(record.date) || 0) + number(record.quantity));
+      }
+    });
+    if (recentFeedByDate.size >= 3 && stats.remainingDays != null) {
+      const averageRecordedDay = [...recentFeedByDate.values()].reduce((total, quantity) => total + quantity, 0) / recentFeedByDate.size;
+      const remaining = averageRecordedDay * stats.remainingDays;
+      $("#predictedFeed").textContent = `${formatNumber(remaining)} kg`;
       $("#predictedFeed").nextElementSibling.textContent =
-        "Simple estimate using average recorded daily consumption.";
+        `Estimate uses average feed from ${recentFeedByDate.size} recorded consumption days in the last 14 days; it is not a guaranteed intake.`;
     } else {
       $("#predictedFeed").textContent = "Not available";
+      $("#predictedFeed").nextElementSibling.textContent =
+        stats.remainingDays == null
+          ? "Enter the hatch date and target harvest age first."
+          : "At least three different recent feed-consumption dates are needed to estimate future use.";
     }
 
     $("#predictionTimeline").innerHTML = `
