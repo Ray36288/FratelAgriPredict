@@ -104,7 +104,6 @@ test("batch feeding plan starts from current age, uses hatch date and stops at t
     hatchDate:"2026-12-01",
     placementDate:"2026-12-03",
     targetAgeDays:10,
-    targetAgeConfirmed:true,
     records:[{type:"sale",date:"2026-12-04",quantity:100}]
   };
   const schedule=E.buildFlockScheduleFromBatch(model,batch,{asOfDate:"2026-12-06",startAtCurrentAge:true});
@@ -121,12 +120,12 @@ test("batch feeding plan starts from current age, uses hatch date and stops at t
   assert.deepEqual(result.weeks[1].dailyRows.map(row=>row.birds),[900,900,900]);
 });
 
-test("feed planner refuses to treat placement date as hatch date",()=>{
+test("feed planner can use placement date for an older batch without a saved hatch date",()=>{
   const model=E.createDefaultModel();
-  assert.throws(
-    ()=>E.buildFlockScheduleFromBatch(model,{initialBirds:100,placementDate:"2026-12-01",targetAgeDays:35,targetAgeConfirmed:true,records:[]}),
-    /actual chick hatch date/
-  );
+  const schedule=E.buildFlockScheduleFromBatch(model,{initialBirds:100,placementDate:"2026-12-01",targetAgeDays:35,records:[]},{asOfDate:"2026-12-05",startAtCurrentAge:true});
+  assert.equal(schedule.ageBasis,"placement-date");
+  assert.equal(schedule.currentAgeDays,5);
+  assert.equal(schedule.targetAgeDays,35);
 });
 
 test("feed planner rejects an invalid hatch-to-placement date order and missing target age",()=>{
