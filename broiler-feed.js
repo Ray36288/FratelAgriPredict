@@ -16,8 +16,6 @@
   const CONFIG = {
     currency: "UGX",
     forecastDays: [7, 14, 21, 28],
-    defaultFeedPerBirdKg: 3,
-    defaultProductionDays: 28,
     lowStockDays: 7
   };
 
@@ -949,30 +947,28 @@
      ============================================================ */
 
   function addBatch(data) {
+    const targetAgeDays = Number(data.targetAgeDays);
+    if (!Number.isInteger(targetAgeDays) || targetAgeDays <= 0) {
+      throw new Error("Enter the farmer's target harvest age in whole days.");
+    }
     const batch = {
       id: uid(),
       name: assertText(data.name, "Batch name"),
+      hatchDate: data.hatchDate || null,
       placementDate: data.placementDate,
       initialBirds: positive(data.initialBirds, "Initial birds"),
-      targetAgeDays: number(
-        data.targetAgeDays || CONFIG.defaultProductionDays
-      ),
+      targetAgeDays,
       targetWeight: number(data.targetWeight),
-      targetFeedPerBird: number(
-        data.targetFeedPerBird || CONFIG.defaultFeedPerBirdKg
-      ),
       active: true,
       createdAt: new Date().toISOString()
     };
 
     assertDate(batch.placementDate, "Placement date");
-
-    if (batch.targetAgeDays <= 0) {
-      throw new Error("Target age must be positive.");
-    }
-
-    if (batch.targetFeedPerBird <= 0) {
-      throw new Error("Feed requirement must be positive.");
+    if (batch.hatchDate) {
+      assertDate(batch.hatchDate, "Hatch date");
+      if (batch.hatchDate > batch.placementDate) {
+        throw new Error("Hatch date cannot be later than placement date.");
+      }
     }
 
     state.batches.push(batch);
@@ -984,11 +980,10 @@
   }
 
   function batchAge(batch, date = today()) {
-    const start = new Date(`${batch.placementDate}T00:00:00`);
-    const end = new Date(`${date}T00:00:00`);
-
+    if (!batch?.hatchDate || !dateIsValid(batch.hatchDate) || !dateIsValid(date)) return null;
+    const start = new Date(`${batch.hatchDate}T00:00:00Z`);
+    const end = new Date(`${date}T00:00:00Z`);
     const elapsedDays = Math.floor((end - start) / 86400000);
-    // Inclusive flock age: placement date is Day 1, not Day 0.
     return elapsedDays < 0 ? 0 : elapsedDays + 1;
   }
 
@@ -1387,36 +1382,22 @@
     const age = batchAge(batch);
     const birds = liveBirds(batchId);
     const feed = batchFeedSummary(batchId);
-
-    const daysRemaining = Math.max(0, number(batch.targetAgeDays) - age);
-    const forecastDays = Math.min(Number(daysAhead), daysRemaining);
-    const dailyRequirement =
-      (birds * number(batch.targetFeedPerBird)) / Math.max(1, number(batch.targetAgeDays));
-
-    const projectedRequirement =
-      dailyRequirement * forecastDays;
-
-    const stock = sum(
-      state.finishedMovements,
-      item => item.quantity
-    );
+    const targetAge = Number(batch.targetAgeDays);
+    const hasTarget = Number.isInteger(targetAge) && targetAge > 0 && age != null;
+    const daysRemaining = hasTarget ? Math.max(0, targetAge - age) : null;
+    const forecastDays = daysRemaining == null ? null : Math.min(Number(daysAhead), daysRemaining);
 
     return {
       batch: batch.name,
       currentAge: age,
       forecastDays,
       projectedBirds: birds,
-      projectedFeedRequirement: projectedRequirement,
+      projectedFeedRequirement: null,
       currentAllocatedFeed: feed.remainingAllocated,
-      projectedAdditionalFeed:
-        Math.max(0, projectedRequirement - feed.remainingAllocated),
-      estimatedFeedCost:
-        projectedRequirement * averageFeedCostPerKg(),
-      estimatedTargetAge:
-        Math.max(0, batch.targetAgeDays - age),
-      note:
-        "Projection uses the batch feed target and current live-bird count. " +
-        "It is a planning estimate, not a biological guarantee."
+      projectedAdditionalFeed: null,
+      estimatedFeedCost: null,
+      estimatedTargetAge: daysRemaining,
+      note: "No feed-intake standard is assumed here. Enter daily feed intake per bird and assign a farmer-created formula in the Daily Feed Planner before projecting future feed quantities and costs."
     };
   }
 
