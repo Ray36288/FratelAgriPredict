@@ -1126,7 +1126,7 @@
             : stats.age <= 21
               ? "grower"
               : "finisher";
-    $("#lifecycleStages [data-lifecycle-stage]").forEach(stage => {
+    $$("#lifecycleStages [data-lifecycle-stage]").forEach(stage => {
       const isCurrent = stage.dataset.lifecycleStage === activeLifecycleBand;
       stage.classList.toggle("is-current", isCurrent);
       if (isCurrent) stage.setAttribute("aria-current", "step");
