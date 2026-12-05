@@ -89,9 +89,9 @@
       const mortality=records.filter(r=>r.type==="mortality").reduce((sum,r)=>sum+n(r.quantity),0);
       const sold=records.filter(r=>r.type==="sale").reduce((sum,r)=>sum+n(r.quantity),0);
       return {
-        id:b.id,name:b.name,placementDate:b.placementDate,initialBirds:n(b.initialBirds),
+        id:b.id,name:b.name,hatchDate:b.hatchDate||null,placementDate:b.placementDate,initialBirds:n(b.initialBirds),
         currentBirds:Math.max(0,n(b.initialBirds)-mortality-sold),
-        targetAgeDays:n(b.targetAgeDays)||28,targetWeight:n(b.targetWeight),targetFeedPerBird:3,active:true
+        targetAgeDays:Number(b.targetAgeDays)>0?Number(b.targetAgeDays):null,targetWeight:n(b.targetWeight),active:true
       };
     });
     const selectedId = mapped[0]?.id || "";
@@ -119,7 +119,7 @@
       const age = APP.batchAge(batch, record.date);
       if (record.legacy) {
         return [
-          date(record.date), esc(record.batchName || batch?.name || "—"), age + " days",
+          date(record.date), esc(record.batchName || batch?.name || "—"), age == null ? "Age unavailable" : age + " days",
           "Legacy / unallocated", "—", fmt(record.quantity) + " kg", "—", fmt(birds),
           fmt(birds > 0 ? n(record.quantity) / birds : 0) + " kg",
           '<span class="form-help">Historical · not linked to an allocation</span>'
@@ -136,7 +136,7 @@
       const actions = '<button type="button" class="text-button" data-feed-consumption-edit="' + esc(record.id) + '">Edit</button> ' +
         '<button type="button" class="text-button danger-text" data-feed-consumption-delete="' + esc(record.id) + '">Delete</button>';
       return [
-        date(record.date), esc(batch?.name || "—"), age + " days",
+        date(record.date), esc(batch?.name || "—"), age == null ? "Age unavailable" : age + " days",
         esc(state.formulas.find(formula => formula.id === allocation?.formulaId)?.name || "—"),
         fmt(opening) + " kg", fmt(record.quantity) + " kg", fmt(closing) + " kg", fmt(birds),
         fmt(birds > 0 ? n(record.quantity) / birds : 0) + " kg", actions
@@ -280,9 +280,8 @@
     const activeLegacyRecords = activeBatch ? legacyRecords.filter(record=>record.batchId===activeBatch.id) : [];
     const activeLegacyCost = activeLegacyRecords.reduce((sum,record)=>sum+(n(record.totalCost)||n(record.quantity)*n(record.unitPrice)),0);
     const activeFeedCost = n(activeSummary?.feedCost)+activeLegacyCost;
-    set("#feedTotalStock",`${fmt(finishedTotal)} kg`); set("#feedTotalConsumed",`${fmt(consumed)} kg`); set("#feedAverageCost",money(avg)); set("#rawMaterialStock",`${fmt(rawTotal)} kg`); set("#feedCostPerBird",money(activeSummary&&activeSummary.liveBirds>0?activeFeedCost/activeSummary.liveBirds:0));
-    const projectedNeed=state.batches.reduce((sum,b)=>{const remaining=Math.max(0,n(b.targetAgeDays)-APP.batchAge(b));return sum+APP.liveBirds(b.id)*n(b.targetFeedPerBird)*remaining/Math.max(1,n(b.targetAgeDays));},0);
-    set("#feedProjectedNeed", state.batches.length ? `${fmt(projectedNeed)} kg` : "—");
+    set("#feedTotalStock",`${fmt(finishedTotal)} kg`); set("#feedTotalConsumed",`${fmt(consumed)} kg`); set("#feedAverageCost",Number(avg)>0?money(avg):"Not available"); set("#rawMaterialStock",`${fmt(rawTotal)} kg`); set("#feedCostPerBird",activeSummary&&activeSummary.liveBirds>0&&activeFeedCost>0?money(activeFeedCost/activeSummary.liveBirds):"Not available");
+    set("#feedProjectedNeed", state.batches.length ? "Not available — enter daily intake in Daily Feed Planner" : "—");
     const alerts=ingredients.filter(x=>APP.rawStock(x.id)<=0).map(x=>`<p class="alert-item">${esc(x.name)}: no recorded stock</p>`);
     const alertBox=$("#feedStockAlerts"); if(alertBox)alertBox.innerHTML=alerts.join("")||'<p class="empty-state">No low-stock alerts.</p>';
     const cat=$("#feedCategorySummary"); if(cat)cat.innerHTML=ingredients.length?ingredients.reduce((acc,x)=>{acc[x.category]=(acc[x.category]||0)+Math.max(0,APP.rawStock(x.id));return acc;},{} ) && Object.entries(ingredients.reduce((a,x)=>(a[x.category]=(a[x.category]||0)+Math.max(0,APP.rawStock(x.id)),a),{})).map(([k,v])=>`<p>${esc(k)} <strong>${fmt(v)} kg</strong></p>`).join(""):'<p class="empty-state">No ingredients yet.</p>';
