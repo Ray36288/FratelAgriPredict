@@ -41,7 +41,7 @@ test("initial-weight growth rate uses elapsed days to the actual measurement dat
 });
 
 test("Predictions preloads the latest feed price per kg and keeps the field editable", () => {
-  assert.match(html, /id="feedPriceAssumption"[^>]*type="number"/);
+  assert.match(html, /<input[^>]*type="number"[^>]*id="feedPriceAssumption"/);
   assert.doesNotMatch(html, /id="feedPriceAssumption"[^>]*(?:readonly|disabled)/i);
   assert.match(dashboard, /function currentFeedPriceForBatches\(batches\)/);
   assert.match(dashboard, /latestFeedPrice\(batch\)/);
