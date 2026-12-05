@@ -131,7 +131,7 @@ test("feed planner can use placement date for an older batch without a saved hat
 test("feed planner rejects an invalid hatch-to-placement date order and missing target age",()=>{
   const model=E.createDefaultModel();
   assert.throws(
-    ()=>E.buildFlockScheduleFromBatch(model,{initialBirds:100,hatchDate:"2026-12-05",placementDate:"2026-12-04",targetAgeDays:35,targetAgeConfirmed:true,records:[]}),
+    ()=>E.buildFlockScheduleFromBatch(model,{initialBirds:100,hatchDate:"2026-12-05",placementDate:"2026-12-04",targetAgeDays:35,records:[]}),
     /earlier than the hatch date/
   );
   assert.throws(
