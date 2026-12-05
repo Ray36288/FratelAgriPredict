@@ -1255,6 +1255,33 @@ small {
   font-size: 10px;
 }
 
+.prediction-date-recovery {
+  display: grid;
+  gap: 8px;
+  max-width: 290px;
+  margin-top: 13px;
+}
+
+.prediction-date-recovery label {
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.prediction-date-recovery input {
+  width: 100%;
+  min-height: 40px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+  color: var(--ink);
+}
+
+.prediction-date-recovery small {
+  line-height: 1.5;
+}
+
 .prediction-timeline,
 .confidence-content {
   min-height: 100px;
