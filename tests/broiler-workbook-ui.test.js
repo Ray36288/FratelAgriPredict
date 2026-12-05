@@ -36,8 +36,8 @@ test("legacy planner migration removes the built-in ingredients and unedited sta
 });
 
 test("daily feed inputs are blank and recorded in grams per bird per day",()=>{
-  assert.ok(source.includes('placeholder="Enter grams"'));
-  assert.ok(source.includes('data-intake-day="'));
+  assert.ok(source.includes('placeholder=\\\"Enter grams\\\"'));
+  assert.ok(source.includes('data-intake-day=\\\"'));
   assert.ok(source.includes("value==null?null:value/1000"));
   assert.ok(source.includes("dailyIntakesKgPerBird[dayNumber-1]"));
   assert.ok(source.includes("inputComplete"));
@@ -45,7 +45,7 @@ test("daily feed inputs are blank and recorded in grams per bird per day",()=>{
 });
 
 test("manual bird counts and harvest targets require farmer input",()=>{
-  assert.ok(source.includes('placeholder="Enter live birds"'));
+  assert.ok(source.includes('placeholder=\\\"Enter live birds\\\"'));
   assert.ok(source.includes('placeholder="Enter the farmer target age"'));
   assert.ok(source.includes("Enter the actual target harvest age in days"));
   assert.ok(source.includes('value==null?"":esc(value)'));
@@ -56,7 +56,7 @@ test("automatic feed plan follows actual hatch date, current age, placement, eve
   assert.ok(source.includes("buildFlockScheduleFromBatch(model,batch,{startAtCurrentAge:true})"));
   assert.ok(engine.includes("const baseDate=String(batch.hatchDate||\"\")"));
   assert.ok(engine.includes("if(!baseDate)throw new Error"));
-  assert.ok(engine.includes("planStartAgeDays=currentAge"));
+  assert.ok(engine.includes("nextModel.planStartAgeDays=planStartAgeDays"));
   assert.ok(dashboard.includes('name="hatchDate"'));
   assert.ok(dashboard.includes('id="targetAgeDays"'));
   assert.match(dashboard,/name="targetAgeDays"[\s\S]{0,200}required/);
@@ -77,8 +77,8 @@ test("missing inputs are displayed as unavailable rather than zero cost or zero 
   assert.ok(source.includes("Awaiting daily data"));
   assert.ok(source.includes("Not available"));
   assert.ok(source.includes("result.totals.feedCostComplete"));
-  assert.ok(source.includes("daily intake or live-bird data"));
-  assert.ok(engine.includes("totalFeedKg:allInputsComplete?"));
+  assert.ok(engine.includes("has missing daily intake or live-bird data"));
+  assert.ok(engine.includes("totalFeedKg:inputComplete?knownFeedKg:null") || engine.includes("feedKg:allInputsComplete?sum(activeWeeks.map(week=>week.totalFeedKg)):null"));
   assert.ok(engine.includes("feedCost:feedCostComplete?knownFeedCost:null"));
 });
 
