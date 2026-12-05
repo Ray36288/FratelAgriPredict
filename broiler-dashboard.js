@@ -521,6 +521,36 @@
     }
   }
 
+  $("#savePredictionHatchDateBtn")?.addEventListener("click", async () => {
+    const batch = getBatch();
+    const input = $("#predictionHatchDateInput");
+    const hatchDate = input?.value || "";
+    if (!batch) {
+      notify("Select a batch before saving its hatch date.");
+      return;
+    }
+    if (dateSerial(hatchDate) == null) {
+      notify("Enter a valid actual chick hatch date.");
+      input?.focus();
+      return;
+    }
+
+    const previousHatchDate = batch.hatchDate;
+    const button = $("#savePredictionHatchDateBtn");
+    if (button) button.disabled = true;
+    batch.hatchDate = hatchDate;
+    try {
+      await saveData();
+      renderPredictions();
+      notify("Actual chick hatch date saved to this batch.");
+    } catch (error) {
+      batch.hatchDate = previousHatchDate;
+      notify("The hatch date could not be saved: " + (error.message || "Please try again."));
+    } finally {
+      if (button) button.disabled = false;
+    }
+  });
+
   $("#batchSetupForm").addEventListener("submit", createOrUpdateBatch);
 
   $("#addBatchBtn")?.addEventListener("click", () => showSetup());
@@ -1463,7 +1493,15 @@
     $("#predictedHarvestDate").textContent = harvestDate ? formatDate(harvestDate) : "Not set";
     $("#predictedHarvestNote").textContent = harvestDate
       ? `Calculated from the recorded hatch date and saved ${stats.targetAge}-day harvest target.`
-      : "The actual hatch date and confirmed target harvest age are required.";
+      : !batch.hatchDate
+        ? "The actual chick hatch date is missing from this saved batch. Enter it below to calculate the harvest date."
+        : "Enter a valid chick hatch date and target harvest age to calculate the date.";
+    const hatchDateRecovery = $("#predictionHatchDateRecovery");
+    const hatchDateInput = $("#predictionHatchDateInput");
+    if (hatchDateRecovery) hatchDateRecovery.hidden = Boolean(harvestDate);
+    if (hatchDateInput && document.activeElement !== hatchDateInput) {
+      hatchDateInput.value = batch.hatchDate || "";
+    }
 
     $("#predictedBirds").textContent = `${formatNumber(stats.alive)} birds`;
     $("#predictedBirdsNote").textContent =
