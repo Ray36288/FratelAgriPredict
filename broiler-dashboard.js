@@ -1656,13 +1656,6 @@
   });
 
   
-  const feedStandardDefaults = { starter: 35, grower: 75, finisher: 120 };
-  function dailyFeedStandard(age, controls) {
-    if (age <= 14) return number(controls.starter) / 1000;
-    if (age <= 28) return number(controls.grower) / 1000;
-    return number(controls.finisher) / 1000;
-  }
-
   function latestFeedPrice(batch) {
     return [...(batch.priceChanges || [])]
       .filter(p => String(p.category).toLowerCase() === "feed" && number(p.price) > 0)
@@ -1671,29 +1664,27 @@
 
   function estimateBatchFeed(batch, days) {
     const stats = calculate(batch);
-    const endAge = stats.age + days;
-    const feedRows = (batch.records || []).filter(r => r.type === "feed" && number(r.quantity) > 0);
-    const recent = feedRows.filter(r => {
-      const age = Math.floor((new Date(`${r.date}T00:00:00`) - new Date(`${batch.placementDate}T00:00:00`)) / 86400000);
-      return age >= Math.max(0, stats.age - 14) && age <= stats.age;
+    const todaySerial = dateSerial(today());
+    const recentRows = stats.feedRecords.filter(record => {
+      const serial = dateSerial(record.date);
+      return serial != null && todaySerial != null &&
+        serial <= todaySerial && serial >= todaySerial - 13 && number(record.quantity) > 0;
     });
-    const actualDailyKg = recent.length
-      ? recent.reduce((s,r) => s + number(r.quantity),0) / Math.max(1, Math.min(14, stats.age || 1))
-      : (feedRows.length && stats.age > 0 ? stats.feedConsumed / stats.age : null);
-    const birds = Math.max(0, stats.alive);
-    const standards = {
-      starter: $("#feedStandardStarter")?.value || feedStandardDefaults.starter,
-      grower: $("#feedStandardGrower")?.value || feedStandardDefaults.grower,
-      finisher: $("#feedStandardFinisher")?.value || feedStandardDefaults.finisher
-    };
-    let projected = 0;
-    for (let d = 1; d <= days; d++) {
-      const age = stats.age + d;
-      if (age > stats.targetAge) break;
-      const standardDaily = dailyFeedStandard(age, standards) * birds;
-      projected += actualDailyKg !== null ? actualDailyKg : standardDaily;
-    }
-    return {batch, birds, projected, actualDailyKg, stats};
+    const dailyTotals = new Map();
+    recentRows.forEach(record => {
+      dailyTotals.set(record.date, (dailyTotals.get(record.date) || 0) + number(record.quantity));
+    });
+    const observedDays = dailyTotals.size;
+    const actualDailyKg = observedDays >= 3
+      ? [...dailyTotals.values()].reduce((total, value) => total + value, 0) / observedDays
+      : null;
+    const forecastDays = stats.remainingDays == null
+      ? null
+      : Math.min(Number(days), stats.remainingDays);
+    const projected = actualDailyKg != null && forecastDays != null
+      ? actualDailyKg * forecastDays
+      : null;
+    return {batch, birds:Math.max(0,stats.alive),projected,actualDailyKg,forecastDays,observedDays,stats};
   }
 
   function renderFeedBudget() {
@@ -1703,25 +1694,29 @@
     const scope = $("#forecastScope")?.value || "active";
     const batches = scope === "farm" ? data.batches : [getBatch()].filter(Boolean);
     if (!batches.length) { output.innerHTML = '<p class="empty-message">No batches available.</p>'; return; }
-    const rows = batches.map(b => estimateBatchFeed(b, days));
-    const totalFeed = rows.reduce((s,r)=>s+r.projected,0);
-    const latest = rows.map(r=>latestFeedPrice(r.batch)).filter(v=>number(v)>0);
-    const price = number($("#feedPriceAssumption")?.value) || (latest.length ? latest.reduce((a,b)=>a+number(b),0)/latest.length : 0);
-    const totalCost = totalFeed * price;
+    const rows = batches.map(batch => estimateBatchFeed(batch, days));
+    const allFeedAvailable = rows.every(row => row.projected != null);
+    const totalFeed = allFeedAvailable ? rows.reduce((sum,row)=>sum+row.projected,0) : null;
+    const latest = rows.map(row=>latestFeedPrice(row.batch)).filter(value=>number(value)>0);
+    const enteredPrice = $("#feedPriceAssumption")?.value;
+    const price = enteredPrice !== "" && enteredPrice != null && Number.isFinite(Number(enteredPrice)) && Number(enteredPrice)>0
+      ? Number(enteredPrice)
+      : (latest.length ? latest.reduce((a,b)=>a+number(b),0)/latest.length : null);
+    const totalCost = totalFeed != null && price != null ? totalFeed * price : null;
     output.innerHTML = `
       <div class="simulation-results-grid">
-        <div class="simulation-result"><span>Estimated feed required</span><strong>${formatNumber(totalFeed)} kg</strong></div>
-        <div class="simulation-result"><span>Estimated feed budget</span><strong>${money(totalCost)}</strong></div>
+        <div class="simulation-result"><span>Estimated feed required</span><strong>${totalFeed == null ? "Not available" : formatNumber(totalFeed)+" kg"}</strong></div>
+        <div class="simulation-result"><span>Estimated feed budget</span><strong>${totalCost == null ? "Not available" : money(totalCost)}</strong></div>
         <div class="simulation-result"><span>Forecast period</span><strong>${days} days</strong></div>
       </div>
-      <div class="table-container"><table><thead><tr><th>Batch</th><th>Birds alive</th><th>Feed estimate</th><th>Basis</th><th>Estimated cost</th></tr></thead><tbody>
-      ${rows.map(r=>`<tr><td>${escapeHTML(r.batch.name || "Batch")}</td><td>${formatNumber(r.birds)}</td><td>${formatNumber(r.projected)} kg</td><td>${r.actualDailyKg !== null ? "Recorded daily use" : "Editable age standard"}</td><td>${money(r.projected*price)}</td></tr>`).join("")}
+      <div class="table-container"><table><thead><tr><th>Batch</th><th>Birds alive</th><th>Feed estimate</th><th>Basis / missing information</th><th>Estimated cost</th></tr></thead><tbody>
+      ${rows.map(row=>`<tr><td>${escapeHTML(row.batch.name || "Batch")}</td><td>${formatNumber(row.birds)}</td><td>${row.projected == null ? "Not available" : formatNumber(row.projected)+" kg"}</td><td>${row.projected != null ? "Average of "+row.observedDays+" recorded consumption days" : row.stats.remainingDays == null ? "Enter hatch date and target harvest age" : "Need at least 3 dated feed-consumption records in the last 14 days"}</td><td>${row.projected == null || price == null ? "Not available" : money(row.projected*price)}</td></tr>`).join("")}
       </tbody></table></div>
-      <p class="form-help">Only days up to each batch's target harvest age are counted. Where records exist, recent average daily feed is used; otherwise the age standard is used. Price uses the entered assumption or latest recorded feed price.</p>`;
+      <p class="form-help">Only actual recorded feed quantities are used. A projected budget also requires a recorded feed price. Missing entries are not treated as zero.</p>`;
   }
 
   $("#recalculateFeedBudgetBtn")?.addEventListener("click", renderFeedBudget);
-  ["forecastScope","farmFeedForecastPeriod","feedPriceAssumption","feedStandardStarter","feedStandardGrower","feedStandardFinisher"].forEach(id => {
+  ["forecastScope","farmFeedForecastPeriod","feedPriceAssumption"].forEach(id => {
     $(`#${id}`)?.addEventListener("input", renderFeedBudget);
     $(`#${id}`)?.addEventListener("change", renderFeedBudget);
   });
