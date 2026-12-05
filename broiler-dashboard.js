@@ -284,7 +284,7 @@
 
     const age = ageOf(batch);
     const rawTargetAge = Number(batch.targetAgeDays);
-    const targetAge = Number.isInteger(rawTargetAge) && rawTargetAge > 0 ? rawTargetAge : null;
+    const targetAge = batch.targetAgeConfirmed === true && Number.isInteger(rawTargetAge) && rawTargetAge > 0 ? rawTargetAge : null;
 
     return {
       records,
@@ -388,7 +388,9 @@
     ].forEach(name => {
       const field = form.elements[name];
 
-      if (field) field.value = values[name] ?? "";
+      if (field) field.value = name === "targetAgeDays" && editBatch && editBatch.targetAgeConfirmed !== true
+        ? ""
+        : (values[name] ?? "");
     });
 
     const submit = form.querySelector('[type="submit"]');
@@ -504,6 +506,7 @@
     batch.hatchDate = values.hatchDate;
     batch.initialWeight = number(values.initialWeight);
     batch.targetAgeDays = targetAgeDays;
+    batch.targetAgeConfirmed = true;
     batch.targetWeight = number(values.targetWeight);
     batch.expectedPrice = number(values.expectedPrice);
     batch.priceBasis = values.priceBasis || "bird";
@@ -1941,7 +1944,7 @@ function renderPriceSimulation() {
       ["Hatch date", formatDate(batch.hatchDate)],
       ["Placement date", formatDate(batch.placementDate)],
       ["Cost per chick", money(batch.chickCost)],
-      ["Target age", batch.targetAgeDays ? `${batch.targetAgeDays} days` : "Not set"],
+      ["Target age", batch.targetAgeConfirmed === true && batch.targetAgeDays ? `${batch.targetAgeDays} days` : "Confirm target age in batch settings"],
       ["Target weight", `${batch.targetWeight || "--"} kg`],
       ["Expected selling price", money(batch.expectedPrice)],
       ["Price basis", batch.priceBasis],
