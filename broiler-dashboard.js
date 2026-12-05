@@ -1074,9 +1074,12 @@
     $("#ageNumber").textContent = stats.age == null ? "—" : formatNumber(stats.age);
     $("#currentStage").textContent = lifecycleStage(stats.age, batch);
 
+    const displayedStage = lifecycleStage(stats.age, batch);
     $("#stageHint").textContent = stats.age == null
-      ? "Enter the actual chick hatch date to calculate flock age. Feeding stage must follow the farm's feeding programme."
-      : `Flock age is ${stats.age} days from hatch. Feeding stage follows the farm's defined feeding programme.`;
+      ? "Enter the actual chick hatch date to calculate flock age."
+      : displayedStage.includes("(age guide)")
+        ? `Flock age is ${stats.age} days from hatch. This is a general age-based stage guide; assign a weekly farm feed formula to show the actual feeding stage.`
+        : `Flock age is ${stats.age} days from hatch. The stage follows the farm's assigned weekly feed formula.`;
 
     const targetDate = stats.targetAge != null && batch.hatchDate
       ? addDaysToISODate(batch.hatchDate, stats.targetAge - 1)
@@ -1126,15 +1129,19 @@
 
   function lifecycleStage(age, batch = null) {
     if (age == null) return "Hatch date needed";
-    if (age < 1 || !batch) return "Feeding stage not configured";
+    if (age < 1) return "Age not available";
     const model = window.FratelBroilerWorkbookUI?.getModel?.();
     const weekIndex = Math.floor((age - 1) / 7);
     const assignedId = model?.weeklySchedule?.[weekIndex]?.farmFormulaId;
-    if (!assignedId) return "Feeding stage not configured";
-    const formula = (window.AgriPredictFeed?.state?.formulas || [])
-      .find(item => item.id === assignedId && item.status === "active");
-    if (!formula) return "Assigned feed formula unavailable";
-    return formula.stage || formula.name || "Farm feeding programme";
+    const formula = assignedId
+      ? (window.AgriPredictFeed?.state?.formulas || [])
+          .find(item => item.id === assignedId && item.status === "active")
+      : null;
+    if (formula) return formula.stage || formula.name || "Farm feeding programme";
+    if (age === 1) return "Day-old chicks · brooding (age guide)";
+    if (age <= 14) return "Brooding / starter period (age guide)";
+    if (age <= 28) return "Grower period (age guide)";
+    return "Finisher period (age guide)";
   }
 
   /* =======================================================
@@ -1446,18 +1453,21 @@
 
   function renderPredictions() {
     const batch = getBatch();
-
     if (!batch) return;
 
     const stats = calculate(batch);
-
     const harvestDate = stats.targetAge != null && batch.hatchDate
       ? addDaysToISODate(batch.hatchDate, stats.targetAge - 1)
       : null;
-    $("#predictedHarvestDate").textContent = harvestDate ? formatDate(harvestDate) : "Not set";
 
-    $("#predictedBirds").textContent =
-      `${formatNumber(stats.alive)} birds`;
+    $("#predictedHarvestDate").textContent = harvestDate ? formatDate(harvestDate) : "Not set";
+    $("#predictedHarvestNote").textContent = harvestDate
+      ? `Planned date from the recorded hatch date and your confirmed ${stats.targetAge}-day harvest target; it is not a weight-based readiness prediction.`
+      : "Enter the actual hatch date and confirm the target harvest age.";
+
+    $("#predictedBirds").textContent = `${formatNumber(stats.alive)} birds`;
+    $("#predictedBirdsNote").textContent =
+      "Current live-bird count used as the harvest planning baseline; this assumes no additional mortality or sales before harvest.";
 
     if (stats.latestWeight) {
       const weightRows = stats.weights;
@@ -1474,25 +1484,36 @@
       if (dailyGainKg !== null && stats.remainingDays > 0) {
         const harvestWeight = number(stats.latestWeight.averageWeight) + dailyGainKg * stats.remainingDays;
         $("#predictedWeight").textContent = `${formatNumber(harvestWeight)} kg`;
-        $("#predictedWeight").nextElementSibling.textContent =
-          `Illustrative harvest weight using measured ADG of ${formatNumber(dailyGainKg * 1000)} g/day.`;
+        $("#predictedWeightNote").textContent =
+          `Illustrative harvest-weight estimate using measured ADG of ${formatNumber(dailyGainKg * 1000)} g/day.`;
       } else {
         $("#predictedWeight").textContent = `${formatNumber(stats.latestWeight.averageWeight)} kg`;
-        $("#predictedWeight").nextElementSibling.textContent =
-          "Latest measured average; harvest weight forecast needs at least two dated weights or an initial weight baseline.";
+        $("#predictedWeightNote").textContent =
+          "Latest measured average only; another dated weight or an initial-weight baseline is needed for a harvest-weight projection.";
       }
     } else {
-      $("#predictedWeight").textContent = "Not available";
+      $("#predictedWeight").textContent = "Awaiting weight records";
+      $("#predictedWeightNote").textContent = number(batch.targetWeight) > 0
+        ? `Your target is ${formatNumber(batch.targetWeight)} kg per bird. That is a target, not a predicted weight; record weights to estimate harvest weight.`
+        : "Record an average bird weight and set a target weight before estimating harvest weight.";
     }
 
-    if (stats.feedRecords.length && stats.age > 0 && stats.remainingDays != null) {
-      const dailyFeed = stats.feedConsumed / stats.age;
-      const remaining = dailyFeed * stats.remainingDays;
-      $("#predictedFeed").textContent = formatNumber(remaining) + " kg";
-      $("#predictedFeed").nextElementSibling.textContent =
-        "Simple estimate using average recorded daily consumption.";
+    const feedEstimate = estimateBatchFeed(batch, Math.max(0, stats.remainingDays ?? 0));
+    const feedPrice = resolveFeedBudgetPrice([batch]);
+    if (feedEstimate.projected != null) {
+      $("#predictedFeed").textContent = `${formatNumber(feedEstimate.projected)} kg`;
+      const basis = feedEstimate.actualDailyKg != null
+        ? "recorded average daily feed use"
+        : "the editable Starter, Grower and Finisher planning standards";
+      const costText = feedPrice != null
+        ? ` At the current editable price of ${money(feedPrice)}/kg, the indicative budget is ${money(feedEstimate.projected * feedPrice)}.`
+        : " Enter a feed price per kg in the budget planner to estimate its cost.";
+      $("#predictedFeedNote").textContent =
+        `Estimated for the ${feedEstimate.forecastDays}-day period using ${basis}.${costText}`;
     } else {
-      $("#predictedFeed").textContent = "Not available";
+      $("#predictedFeed").textContent = "Needs flock dates";
+      $("#predictedFeedNote").textContent =
+        "Enter the actual hatch date and confirm the target harvest age to estimate future feed.";
     }
 
     $("#predictionTimeline").innerHTML = `
@@ -1509,8 +1530,8 @@
         <span>${stats.remainingDays == null ? "Not available" : `${stats.remainingDays} day${stats.remainingDays === 1 ? "" : "s"}`}</span>
       </div>
       <div class="prediction-timeline-item">
-        <strong>Lifecycle stage</strong>
-        <span>${lifecycleStage(stats.age, batch)}</span>
+        <strong>Age-based lifecycle stage</strong>
+        <span>${escapeHTML(lifecycleStage(stats.age, batch))}</span>
       </div>
     `;
 
@@ -1524,12 +1545,11 @@
     renderFeedBudget();
 
     $("#predictionConfidence").innerHTML = `
-      <p>Available information for this forecast:</p>
+      <p>The page shows a planning baseline from batch setup even before daily records are entered:</p>
       <ul>
         ${confidenceItems.map(item => `<li>${escapeHTML(item)}</li>`).join("")}
       </ul>
-      <p>These estimates are based on recorded information and simple assumptions.
-      They are not yet a validated poultry growth model.</p>
+      <p>Future feed uses the editable age-based standards when feed-use history is missing. Harvest weight still needs measured weight records. Bird numbers assume no further mortality or sales, and the harvest date is the farmer's chosen target date.</p>
     `;
   }
 
