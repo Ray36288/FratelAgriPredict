@@ -26,7 +26,8 @@ test("price simulation refreshes from slider, price assumption and feed-data cha
   assert.match(dashboard, /feedPriceAssumption/);
   assert.match(dashboard, /averageFeedCostPerKg/);
   assert.match(dashboard, /agripredict:feed-data-updated/);
-  assert.match(dashboard, /data-view="feed-planner"/);
+  assert.match(dashboard, /event\.target\.closest\('\[data-view="prices"\]'\)/);
+  assert.match(dashboard, /function estimateBatchFeed\(batch, days\)/);
 });
 
 test("growth progress is based on the latest valid measured weight against target weight", () => {
@@ -51,18 +52,64 @@ test("Predictions preloads the latest feed price per kg and keeps the field edit
 });
 
 
-test("Predictions shows a planning baseline without inventing measured growth", () => {
-  assert.match(dashboard, /Day-old chicks · Brooding \(age guide\)/);
-  assert.match(dashboard, /if \(age <= 7\) return "Brooding \(age guide\)"/);
-  assert.match(dashboard, /if \(age <= 14\) return "Starter \(age guide\)"/);
-  assert.match(dashboard, /if \(age <= 21\) return "Grower \(age guide\)"/);
-  assert.match(dashboard, /const feedEstimate = estimateBatchFeed\(batch/);
-  assert.match(dashboard, /editable Starter, Grower and Finisher planning standards/);
+test("Predictions uses the supplied daily intake curve instead of stage-average assumptions", () => {
+  assert.match(dashboard, /if \(age <= 3\) return "Pre-starter"/);
+  assert.match(dashboard, /if \(age <= 14\) return "Starter"/);
+  assert.match(dashboard, /if \(age <= 28\) return "Grower"/);
+  assert.match(dashboard, /const intake=profile\[age-1\]/);
+  assert.match(dashboard, /const feedKg=birds\*intake/);
+  assert.doesNotMatch(dashboard, /feedStandardDefaults|dailyFeedStandard|editable Starter, Grower and Finisher planning standards/);
   assert.match(dashboard, /Farmer's target average weight/);
   assert.match(html, /id="predictedHarvestNote"/);
   assert.match(html, /id="predictedFeedNote"/);
 });
 
+
+test("50-day intake profile matches the supplied values and the four growth stages", () => {
+  const match = dashboard.match(/const DEFAULT_DAILY_FEED_INTAKE_KG_PER_BIRD = \[([\s\S]*?)\];/);
+  assert.ok(match, "A default 50-day daily intake curve must be present");
+  const values = match[1].split(",").map(value => Number(value.trim())).filter(Number.isFinite);
+  assert.equal(values.length, 50);
+  assert.equal(values[0], 0.01);
+  assert.equal(values[1], 0.015);
+  assert.equal(values[2], 0.02);
+  assert.equal(values[49], 0.253);
+  assert.match(dashboard, /name:"Pre-starter",startDay:1,endDay:3/);
+  assert.match(dashboard, /name:"Starter",startDay:4,endDay:14/);
+  assert.match(dashboard, /name:"Grower",startDay:15,endDay:28/);
+  assert.match(dashboard, /name:"Finisher",startDay:29,endDay:50/);
+});
+
+test("daily intake edits are batch-specific, saved, and forecast for each future bird-day", () => {
+  assert.match(html, /id="feedIntakeStages"/);
+  assert.match(html, /id="saveFeedIntakeProfileBtn"/);
+  assert.match(html, /id="resetFeedIntakeProfileBtn"/);
+  assert.match(dashboard, /data-feed-intake-day=/);
+  assert.match(dashboard, /batch\.dailyFeedIntakeKgPerBird=profile/);
+  assert.match(dashboard, /await saveData\(\)/);
+  assert.match(dashboard, /function birdCountOnDate\(batch, date\)/);
+  assert.match(dashboard, /getFeedForecast: \(batchId, days\)/);
+  assert.match(dashboard, /function estimateBatchFeed\(batch, days\)/);
+  assert.match(dashboard, /missingDays.push\(age\)/);
+  assert.match(dashboard, /Math\.min\(Math\.max\(0,Math\.floor\(Number\(days\)\|\|0\)\),stats\.remainingDays\)/);
+});
+
+test("the 3-day 1,000-bird reference is derived from the daily intake, not treated as another input", () => {
+  assert.match(dashboard, /const threeDay=intake==null\?null:intake\*3000/);
+  assert.match(html, /3-day feed for 1,000 birds \(kg\)/);
+  assert.match(html, /Days represented/);
+  assert.match(html, /Days represented is 1/);
+});
+
+test("Feed Management reuses the same Predictions intake curve and no longer asks for a second daily rate", () => {
+  assert.match(dashboard, /getFeedForecast: \(batchId, days\)/);
+  assert.match(dashboard, /projectedFeedRequirement: estimate\.projected/);
+  assert.match(feedUI, /APP\.forecastBatch\(batchId,requestedDays\)/);
+  assert.match(feedUI, /baseline\.projectedFeedRequirement/);
+  assert.doesNotMatch(html, /id="forecastDailyConsumption"/);
+  assert.doesNotMatch(html, /id="forecastBirds"/);
+  assert.match(feedEngine, /getFeedForecast\?\.\(batchId, Number\(daysAhead\)\)/);
+});
 
 test("Predictions uses a saved placement date for older batches and only requests a date when none is saved", () => {
   assert.match(html, /id="predictionHatchDateRecovery"/);
