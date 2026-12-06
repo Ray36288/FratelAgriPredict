@@ -16,7 +16,7 @@
   <script src="cloud-data.js?v=20261206-2" defer></script>
   <script src="broiler-feed.js?v=20261206-5" defer></script>
   <script src="broiler-feed-ui.js?v=20261206-4" defer></script>
-  <script src="broiler-dashboard.js?v=20261206-15" defer></script>
+  <script src="broiler-dashboard.js?v=20261206-16" defer></script>
   <script src="broiler-overview-analytics.js?v=20261203-2" defer></script>
   <script src="broiler-capex.js?v=20261203-1" defer></script>
   <script src="agri-forecast-intelligence.js" defer></script>
@@ -1247,11 +1247,16 @@
             <div class="panel-heading">
               <div>
                 <h2>Daily feed intake variables</h2>
-                <p>Set the feed consumed by one bird on each day of its life. Predictions uses this curve through the saved target harvest date.</p>
+                <p>Set the feed consumed by one bird on each day of its life. Day 1 is counted from the start date already saved in Batch Information. You do not enter a separate start date here.</p>
               </div>
             </div>
             <div class="feed-intake-intro">
-              <p><strong>Unit:</strong> kg per bird per day. The supplied values are the starting curve and can be edited for this batch.</p>
+              <p><strong>Flock start date (from Batch Information):</strong> <span id="feedIntakeStartDate">Select a batch to view its saved date.</span></p>
+              <p id="feedIntakeStartDateSource">The saved hatch date is used first; the saved placement date is used only when no hatch date is recorded.</p>
+              <p><strong>Current flock age:</strong> <span id="feedIntakeCurrentAge">Not available</span></p>
+            </div>
+            <div class="feed-intake-intro">
+              <p><strong>Unit:</strong> kg per bird per day. Enter the actual daily intake values for this batch; no example values are preloaded.</p>
               <p><strong>Stage bands:</strong> Pre-starter Days 1–3 · Starter Days 4–14 · Grower Days 15–28 · Finisher Days 29–50.</p>
             </div>
             <div class="forecast-controls">
@@ -1307,12 +1312,6 @@
               <span class="prediction-label">Expected harvest date</span>
               <strong id="predictedHarvestDate">Not available</strong>
               <small id="predictedHarvestNote">Uses the saved target harvest date when available, or calculates it from the saved flock date and target age.</small>
-              <div id="predictionHatchDateRecovery" class="prediction-date-recovery" hidden>
-                <label for="predictionHatchDateInput">Actual chick hatch date</label>
-                <input type="date" id="predictionHatchDateInput" required>
-                <button type="button" class="btn btn-primary" id="savePredictionHatchDateBtn">Save hatch date</button>
-                <small>Use this only when neither a hatch date nor a placement date is saved for the batch.</small>
-              </div>
             </article>
 
             <article class="prediction-card">
