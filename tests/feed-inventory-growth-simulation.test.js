@@ -157,7 +157,7 @@ test("Predictions uses existing batch setup values before daily records exist", 
 
 
 test("the selected batch date and intake profile refresh when the active batch changes",()=>{
-  assert.match(dashboard,/variables: \\(\\) => renderFeedIntakeProfile\\(getBatch\\(\\)\\)/);
-  assert.match(dashboard,/const activePage = \\$("\\.app-page\\.active")\\?\\.dataset\\.page/);
-  assert.match(dashboard,/if \\(activePage !== "home" && activePage !== "overview"\\) renderCurrentPage\\(\\)/);
+  assert.ok(dashboard.includes("variables: () => renderFeedIntakeProfile(getBatch())"));
+  assert.ok(dashboard.includes('const activePage = $(".app-page.active")?.dataset.page;'));
+  assert.ok(dashboard.includes('if (activePage !== "home" && activePage !== "overview") renderCurrentPage();'));
 });
