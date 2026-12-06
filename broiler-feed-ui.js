@@ -281,7 +281,8 @@
     const activeLegacyCost = activeLegacyRecords.reduce((sum,record)=>sum+(n(record.totalCost)||n(record.quantity)*n(record.unitPrice)),0);
     const activeFeedCost = n(activeSummary?.feedCost)+activeLegacyCost;
     set("#feedTotalStock",`${fmt(finishedTotal)} kg`); set("#feedTotalConsumed",`${fmt(consumed)} kg`); set("#feedAverageCost",Number(avg)>0?money(avg):"Not available"); set("#rawMaterialStock",`${fmt(rawTotal)} kg`); set("#feedCostPerBird",activeSummary&&activeSummary.liveBirds>0&&activeFeedCost>0?money(activeFeedCost/activeSummary.liveBirds):"Not available");
-    set("#feedProjectedNeed", state.batches.length ? "Not available — enter daily intake in Daily Feed Planner" : "—");
+    const activeForecast=activeBatch?APP.forecastBatch(activeBatch.id,28):null;
+    set("#feedProjectedNeed",activeForecast?.projectedFeedRequirement==null?(state.batches.length?"Not available — complete intake profile in Predictions":"—"):`${fmt(activeForecast.projectedFeedRequirement)} kg`);
     const alerts=ingredients.filter(x=>APP.rawStock(x.id)<=0).map(x=>`<p class="alert-item">${esc(x.name)}: no recorded stock</p>`);
     const alertBox=$("#feedStockAlerts"); if(alertBox)alertBox.innerHTML=alerts.join("")||'<p class="empty-state">No low-stock alerts.</p>';
     const cat=$("#feedCategorySummary"); if(cat)cat.innerHTML=ingredients.length?ingredients.reduce((acc,x)=>{acc[x.category]=(acc[x.category]||0)+Math.max(0,APP.rawStock(x.id));return acc;},{} ) && Object.entries(ingredients.reduce((a,x)=>(a[x.category]=(a[x.category]||0)+Math.max(0,APP.rawStock(x.id)),a),{})).map(([k,v])=>`<p>${esc(k)} <strong>${fmt(v)} kg</strong></p>`).join(""):'<p class="empty-state">No ingredients yet.</p>';
