@@ -1860,14 +1860,6 @@
       .sort((a,b) => String(b.date || "").localeCompare(String(a.date || "")))[0]?.price || 0;
   }
 
-  const DEFAULT_DAILY_FEED_INTAKE_KG_PER_BIRD = [
-    0.01,0.015,0.02,0.03,0.032,0.035,0.038,0.04,0.044,0.05,
-    0.057,0.064,0.073,0.08,0.084,0.091,0.098,0.105,0.111,0.118,
-    0.125,0.131,0.137,0.143,0.149,0.154,0.16,0.165,0.169,0.174,
-    0.178,0.183,0.187,0.191,0.198,0.202,0.206,0.209,0.213,0.217,
-    0.22,0.224,0.228,0.232,0.236,0.239,0.243,0.247,0.25,0.253
-  ];
-
   const FEED_INTAKE_STAGES = [
     {name:"Pre-starter",startDay:1,endDay:3},
     {name:"Starter",startDay:4,endDay:14},
@@ -1878,7 +1870,7 @@
   function feedIntakeProfile(batch) {
     const saved = batch?.dailyFeedIntakeKgPerBird;
     if (!Array.isArray(saved) || saved.length === 0) {
-      return [...DEFAULT_DAILY_FEED_INTAKE_KG_PER_BIRD];
+      return Array(50).fill(null);
     }
     return Array.from({length:50},(_,index)=>{
       const value=saved[index];
@@ -2010,9 +2002,9 @@
         '<div class="table-container"><table><thead><tr><th>Flock age</th><th>Daily intake (kg/bird)</th><th>Equivalent (g/bird)</th><th>3-day feed for 1,000 birds (kg)</th><th>Days represented</th></tr></thead><tbody>'+rows.join("")+'</tbody></table></div>'+
       '</details>';
     }).join("");
-    $("#feedIntakeProfileStatus").textContent=Array.isArray(batch.dailyFeedIntakeKgPerBird)
-      ?"Saved batch intake curve loaded. Edits are not saved until you press Save intake curve."
-      :"Your supplied 50-day intake curve is loaded as the starting profile. Save it to attach it to this batch.";
+    $("#feedIntakeProfileStatus").textContent=Array.isArray(batch.dailyFeedIntakeKgPerBird) && batch.dailyFeedIntakeKgPerBird.length
+      ?"Saved batch intake values loaded. Edits are not saved until you press Save intake curve."
+      :"No intake values have been entered for this batch. Enter actual daily intake values; no sample figures are applied.";
     updateFeedIntakeForecast(batch);
   }
 
@@ -2039,9 +2031,9 @@
   $("#resetFeedIntakeProfileBtn")?.addEventListener("click",()=>{
     const batch=getBatch();
     if(!batch)return;
-    batch.dailyFeedIntakeKgPerBird=[...DEFAULT_DAILY_FEED_INTAKE_KG_PER_BIRD];
+    batch.dailyFeedIntakeKgPerBird=Array(50).fill(null);
     renderFeedIntakeProfile(batch);
-    $("#feedIntakeProfileStatus").textContent="The supplied 50-day curve has been restored in this batch. Press Save intake curve to keep it.";
+    $("#feedIntakeProfileStatus").textContent="All intake values cleared. Enter actual daily intake values and save the curve.";
   });
 
   document.addEventListener("input",event=>{
