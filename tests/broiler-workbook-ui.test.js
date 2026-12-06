@@ -10,7 +10,8 @@ const cloudData=await readFile(new URL("../cloud-data.js",import.meta.url),"utf8
 
 test("the standalone Feed Planner is removed from the Broiler dashboard",()=>{
   assert.doesNotMatch(dashboard,/data-view="feed-planner"|Feed Planner|feedPlannerPage/);
-  assert.doesNotMatch(dashboard,/broiler-workbook-engine\.js|broiler-workbook-intelligence\.js|broiler-workbook-intelligence\.css/);
+  assert.doesNotMatch(dashboard,/broiler-workbook-engine\.js|broiler-workbook-intelligence\.js/);
+  assert.match(dashboard,/broiler-workbook-intelligence\.css/);
   assert.doesNotMatch(dashboardJS,/feed-planner|FratelBroilerWorkbookUI/);
 });
 
