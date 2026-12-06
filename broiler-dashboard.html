@@ -10,18 +10,15 @@
 
   <link rel="stylesheet" href="broiler-dashboard.css?v=20261206-3">
   <link rel="stylesheet" href="broiler-fresh-green.css?v=20261129-2">
-  <link rel="stylesheet" href="broiler-workbook-intelligence.css?v=20261129-9">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="supabase-config.js" defer></script>
   <script src="cloud-data.js?v=20261206-2" defer></script>
   <script src="broiler-feed.js?v=20261206-3" defer></script>
   <script src="broiler-feed-ui.js?v=20261206-2" defer></script>
-  <script src="broiler-dashboard.js?v=20261206-11" defer></script>
+  <script src="broiler-dashboard.js?v=20261206-12" defer></script>
   <script src="broiler-overview-analytics.js?v=20261203-2" defer></script>
   <script src="broiler-capex.js?v=20261203-1" defer></script>
   <script src="agri-forecast-intelligence.js" defer></script>
-  <script src="broiler-workbook-engine.js?v=20261206-4" defer></script>
-  <script src="broiler-workbook-intelligence.js?v=20261206-3" defer></script>
 </head>
 
 <body>
@@ -402,11 +399,6 @@
             <span>Feed Management</span>
           </button>
 
-          <button type="button" class="sidebar-link" data-view="feed-planner">
-            <span class="nav-icon">▤</span>
-            <span>Feed Planner</span>
-          </button>
-
           <button
             type="button"
             class="sidebar-link"
@@ -501,7 +493,6 @@
                 <button type="button" data-view="predictions">Predictions</button>
                 <button type="button" data-view="health">Health</button>
                 <button type="button" data-view="feed">Feed Management</button>
-                <button type="button" data-view="feed-planner">Feed Planner</button>
                 <button type="button" data-view="prices">Price Management</button>
                 <span class="quick-nav-heading">BUSINESS</span>
                 <button type="button" data-view="financials">Financials</button>
@@ -652,13 +643,6 @@
                 <span class="menu-card-icon">♧</span>
                 <strong>Feed Management</strong>
                 <small>Consumption and feed tracking</small>
-                <span class="menu-card-arrow">→</span>
-              </button>
-
-              <button type="button" class="app-menu-card" data-view="feed-planner">
-                <span class="menu-card-icon">▤</span>
-                <strong>Feed Planner</strong>
-                <small>Plan feeding, ingredients and costs</small>
                 <span class="menu-card-arrow">→</span>
               </button>
 
@@ -1314,27 +1298,42 @@
             <article class="prediction-card">
               <span class="prediction-label">Future feed requirement</span>
               <strong id="predictedFeed">Not available</strong>
-              <small id="predictedFeedNote">Uses recorded intake or the editable age-based planning standards.</small>
+              <small id="predictedFeedNote">Calculated from daily intake per bird, projected live birds and the saved target harvest date.</small>
             </article>
 
           </div>
 
 
-          <article class="content-panel feed-budget-panel">
-            <div class="panel-heading"><div><h2>Feed budget planner</h2><p>Combines recorded consumption with editable age-based daily feed standards where records are missing.</p></div></div>
+          <article class="content-panel feed-intake-panel">
+            <div class="panel-heading">
+              <div>
+                <h2>Daily feed intake variables</h2>
+                <p>Set the feed consumed by one bird on each day of its life. Predictions uses this curve through the saved target harvest date.</p>
+              </div>
+            </div>
+            <div class="feed-intake-intro">
+              <p><strong>Unit:</strong> kg per bird per day. The supplied values are the starting curve and can be edited for this batch.</p>
+              <p><strong>Stage bands:</strong> Pre-starter Days 1–3 · Starter Days 4–14 · Grower Days 15–28 · Finisher Days 29–50.</p>
+            </div>
             <div class="forecast-controls">
-              <div class="form-field"><label for="forecastScope">Forecast scope</label><select id="forecastScope"><option value="active">Active batch</option><option value="farm">Whole farm (all batches)</option></select></div>
-              <div class="form-field"><label for="farmFeedForecastPeriod">Forecast period</label><select id="farmFeedForecastPeriod"><option value="14">2 weeks</option><option value="30">1 month</option><option value="60">2 months</option><option value="90">3 months</option><option value="180">6 months</option><option value="365">1 year</option></select></div>
-              <div class="form-field"><label for="feedPriceAssumption">Feed price (UGX/kg)</label><input type="number" id="feedPriceAssumption" min="0" step="1" placeholder="Uses latest recorded price"><small class="field-help">Prefilled from the latest recorded feed price per kg, or recorded production cost when no price is available. You can edit it before updating the estimate.</small></div>
+              <div class="form-field">
+                <label for="feedPriceAssumption">Feed price for budget (UGX/kg)</label>
+                <input type="number" id="feedPriceAssumption" min="0" step="1" placeholder="Uses latest recorded price">
+                <small class="field-help">Prefilled from the latest recorded feed price or production cost. You can change it.</small>
+              </div>
             </div>
-            <div class="form-grid feed-standard-grid">
-              <div class="form-field"><label for="feedStandardStarter">Starter standard g/bird/day (day 1–14)</label><input id="feedStandardStarter" type="number" min="0" step="1" value="35"></div>
-              <div class="form-field"><label for="feedStandardGrower">Grower standard g/bird/day (day 15–28)</label><input id="feedStandardGrower" type="number" min="0" step="1" value="75"></div>
-              <div class="form-field"><label for="feedStandardFinisher">Finisher standard g/bird/day (day 29+)</label><input id="feedStandardFinisher" type="number" min="0" step="1" value="120"></div>
+            <div id="feedIntakeForecastSummary" class="simulation-results">
+              <p class="empty-message">Future feed requirement will appear here.</p>
             </div>
-            <div class="form-actions"><button type="button" class="btn btn-outline" id="recalculateFeedBudgetBtn">Update estimate</button></div>
-            <div id="feedBudgetResults" class="simulation-results"><p class="empty-message">Feed budget estimate will appear here.</p></div>
-            <p class="form-help">Daily standards are editable planning assumptions, not breed-specific guarantees. Recorded feed history is used first; age-based standards fill periods without records. Future batches are included in whole-farm forecasts.</p>
+            <div class="form-actions feed-intake-actions">
+              <button type="button" class="btn btn-outline" id="resetFeedIntakeProfileBtn">Restore supplied 50-day curve</button>
+              <button type="button" class="btn btn-primary" id="saveFeedIntakeProfileBtn">Save intake curve</button>
+            </div>
+            <p id="feedIntakeProfileStatus" class="form-help" role="status">The supplied daily intake curve will load for the selected batch.</p>
+            <div id="feedIntakeStages" class="feed-intake-stages">
+              <p class="empty-message">Daily intake stages will appear here.</p>
+            </div>
+            <p class="form-help">The “3-day feed for 1,000 birds” column is a reference calculation only: daily intake × 1,000 birds × 3 days. “Days represented” is 1 because each intake value applies to one flock-age day. Future mortality is not assumed.</p>
           </article>
 
           <article class="content-panel">
