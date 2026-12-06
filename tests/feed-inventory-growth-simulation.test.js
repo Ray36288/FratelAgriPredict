@@ -101,8 +101,8 @@ test("Variables uses the live batch bird count and recalculates grams and flock 
   assert.match(dashboard, /data-feed-intake-flock-kg=/);
   assert.match(dashboard, /gramsCell\.textContent=Number\.isFinite\(intake\)/);
   assert.match(dashboard, /flockCell\.textContent=Number\.isFinite\(intake\)/);
-  assert.match(html, /Live birds \(automatic\)/);
-  assert.match(html, /Daily feed for live flock \(kg\)/);
+  assert.match(dashboard, /Live birds \(automatic\)/);
+  assert.match(dashboard, /Daily feed for live flock \(kg\)/);
   assert.doesNotMatch(html, /3-day feed for 1,000 birds/);
 });
 
