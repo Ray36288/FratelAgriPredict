@@ -403,6 +403,7 @@
     if (view === "daily-records") renderActivity();
     if (view === "growth") renderGrowth();
     if (view === "predictions") renderPredictions();
+    if (view === "variables") renderFeedIntakeProfile(getBatch());
     if (view === "financials") renderFinancials();
     if (view === "capex") window.FratelBroilerCapex?.refresh?.().catch(error => notify(error.message || "CAPEX assets could not be loaded."));
     if (view === "health") renderHealth();
@@ -1658,7 +1659,7 @@
         : "Enter the expected selling price per bird in batch settings."
       : `Setup-based gross sales scenario: ${formatNumber(stats.alive)} birds × ${money(expectedPrice)} per ${priceBasis === "kg" ? "kg at " + formatNumber(targetWeightKg) + " kg target weight" : "bird"}. Assumes no further mortality or sales; excludes costs.`;
 
-    renderFeedIntakeProfile(batch);
+    updateFeedIntakeForecast(batch);
 
     $("#predictionTimeline").innerHTML = `
       <div class="prediction-timeline-item">
@@ -2072,9 +2073,11 @@
     updateFeedIntakeForecast(getBatch());
     renderLivePriceSimulation();
   });
-  $("#batchSelect")?.addEventListener("change",()=>{const batch=getBatch();if(batch)renderFeedIntakeProfile(batch);});
+  $("#batchSelect")?.addEventListener("change",()=>{const batch=getBatch();if(!batch)return;if($('[data-page="variables"]')?.classList.contains("active"))renderFeedIntakeProfile(batch);else updateFeedIntakeForecast(batch);});
   document.addEventListener("agripredict:broiler-data-updated",()=>{
-    if($('[data-page="predictions"]')?.classList.contains("active"))renderFeedIntakeProfile(getBatch());
+    const batch=getBatch();
+    if($('[data-page="variables"]')?.classList.contains("active"))renderFeedIntakeProfile(batch);
+    else if($('[data-page="predictions"]')?.classList.contains("active"))updateFeedIntakeForecast(batch);
   });
 
   function renderLivePriceSimulation() {
