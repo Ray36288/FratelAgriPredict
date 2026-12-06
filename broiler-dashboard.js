@@ -151,19 +151,27 @@
           ? batch.feed_prices
           : [];
 
-    batch.hatchDate = isoDate(batch.hatchDate);
     batch.placementDate = isoDate(batch.placementDate);
     batch.targetMarketDate = isoDate(batch.targetMarketDate);
+    const initialAgeDays = Number(batch.initialAgeDays);
+    batch.initialAgeDays = Number.isInteger(initialAgeDays) && initialAgeDays >= 1 ? initialAgeDays : null;
+    batch.hatchDate = batch.initialAgeDays != null && batch.placementDate
+      ? addDaysToISODate(batch.placementDate, 1 - batch.initialAgeDays)
+      : isoDate(batch.hatchDate);
     batch.id ||= makeId();
 
     return batch;
   }
 
   function flockDateBasis(batch) {
-    const hatchDate = isoDate(batch?.hatchDate);
-    if (hatchDate) return { date: hatchDate, kind: "hatch" };
     const placementDate = isoDate(batch?.placementDate);
-    if (placementDate) return { date: placementDate, kind: "placement" };
+    const initialAgeDays = Number(batch?.initialAgeDays);
+    if (placementDate && Number.isInteger(initialAgeDays) && initialAgeDays >= 1) {
+      return { date: placementDate, kind: "placement", initialAgeDays, ageConfirmed: true };
+    }
+    const hatchDate = isoDate(batch?.hatchDate);
+    if (hatchDate) return { date: hatchDate, kind: "hatch", initialAgeDays: 1, ageConfirmed: false };
+    if (placementDate) return { date: placementDate, kind: "placement", initialAgeDays: 1, ageConfirmed: false };
     return null;
   }
 
@@ -180,7 +188,7 @@
     if (savedDate) return savedDate;
     const basis = flockDateBasis(batch);
     return basis && targetAge != null
-      ? addDaysToISODate(basis.date, targetAge - 1)
+      ? addDaysToISODate(basis.date, targetAge - basis.initialAgeDays)
       : null;
   }
 
@@ -268,7 +276,10 @@
     const current = dateSerial(today());
     if (started == null || current == null) return null;
     const elapsedDays = current - started;
-    return elapsedDays < 0 ? 0 : elapsedDays + 1;
+    const ageAtBasis = Number.isInteger(basis.initialAgeDays) && basis.initialAgeDays >= 1
+      ? basis.initialAgeDays
+      : 1;
+    return Math.max(0, ageAtBasis + elapsedDays);
   }
 
   function calculate(batch = getBatch()) {
@@ -338,7 +349,7 @@
     const savedDate = savedHarvestDate(batch);
     const dateBasis = flockDateBasis(batch);
     const targetAgeFromDate = savedDate && dateBasis
-      ? dateSerial(savedDate) - dateSerial(dateBasis.date) + 1
+      ? dateSerial(savedDate) - dateSerial(dateBasis.date) + dateBasis.initialAgeDays
       : null;
     const targetAge = Number.isInteger(targetAgeFromDate) && targetAgeFromDate > 0
       ? targetAgeFromDate
@@ -437,7 +448,7 @@
     const savedDateBasis = editBatch ? flockDateBasis(editBatch) : null;
     const savedMarketDate = editBatch ? savedHarvestDate(editBatch) : null;
     const targetAgeFromSavedDate = savedDateBasis && savedMarketDate
-      ? dateSerial(savedMarketDate) - dateSerial(savedDateBasis.date) + 1
+      ? dateSerial(savedMarketDate) - dateSerial(savedDateBasis.date) + savedDateBasis.initialAgeDays
       : null;
 
     [
@@ -446,7 +457,7 @@
       "breed",
       "supplier",
       "initialBirds",
-      "hatchDate",
+      "initialAgeDays",
       "placementDate",
       "chickCost",
       "initialWeight",
@@ -471,10 +482,31 @@
       ? 'Save changes <span aria-hidden="true">→</span>'
       : 'Create batch <span aria-hidden="true">→</span>';
 
+    updateCalculatedHatchDatePreview();
     $("#setupView").hidden = false;
     $("#workspaceView").hidden = true;
 
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function updateCalculatedHatchDatePreview() {
+    const placementDate = $("#placementDate")?.value || "";
+    const initialAgeDays = Number($("#initialAgeDays")?.value);
+    const preview = $("#calculatedHatchDate");
+    if (!preview) return;
+    const validAge = Number.isInteger(initialAgeDays) && initialAgeDays >= 1;
+    const hatchDate = placementDate && validAge ? addDaysToISODate(placementDate, 1 - initialAgeDays) : null;
+    preview.textContent = hatchDate ? formatDate(hatchDate) : "Enter a placement date and initial age to calculate the hatch date.";
+    if (editingBatchId && hatchDate) {
+      const editingBatch = data.batches.find(item => item.id === editingBatchId);
+      const savedMarketDate = isoDate(editingBatch?.targetMarketDate);
+      const targetAgeField = $("#targetAgeDays");
+      const placementSerial = dateSerial(placementDate);
+      const marketSerial = dateSerial(savedMarketDate);
+      const impliedTargetAge = Number.isFinite(placementSerial) && Number.isFinite(marketSerial)
+        ? initialAgeDays + marketSerial - placementSerial : null;
+      if (targetAgeField && Number.isInteger(impliedTargetAge) && impliedTargetAge > 0) targetAgeField.value = String(impliedTargetAge);
+    }
   }
 
   function openWorkspace() {
@@ -525,20 +557,14 @@
       return;
     }
 
-    if (!values.hatchDate && !editingBatchId) {
-      $("#setupError").textContent = "Enter the actual chick hatch date for a new batch.";
+    if (!values.placementDate || dateSerial(values.placementDate) == null) {
+      $("#setupError").textContent = "Select a valid placement date at this farm.";
       return;
     }
 
-    if (!values.placementDate) {
-      $("#setupError").textContent = "Select the placement date at this farm.";
-      return;
-    }
-
-    const hatchSerial = values.hatchDate ? dateSerial(values.hatchDate) : null;
-    const placementSerial = dateSerial(values.placementDate);
-    if (placementSerial == null || (values.hatchDate && (hatchSerial == null || hatchSerial > placementSerial))) {
-      $("#setupError").textContent = "The hatch date must be a valid date on or before the placement date.";
+    const initialAgeDays = Number(values.initialAgeDays);
+    if (!Number.isInteger(initialAgeDays) || initialAgeDays < 1) {
+      $("#setupError").textContent = "Enter the chicks' actual age in whole days when they arrived at this farm. Day-old chicks are 1 day old.";
       return;
     }
 
@@ -573,8 +599,9 @@
 
     batch.initialBirds = initialBirds;
     batch.chickCost = number(values.chickCost);
-    batch.hatchDate = values.hatchDate;
     batch.placementDate = values.placementDate;
+    batch.initialAgeDays = initialAgeDays;
+    batch.hatchDate = addDaysToISODate(values.placementDate, 1 - initialAgeDays);
     batch.initialWeight = number(values.initialWeight);
     batch.targetAgeDays = targetAgeDays;
     batch.targetAgeConfirmed = true;
@@ -594,6 +621,9 @@
     }
   }
 
+  $("#batchSetupForm").addEventListener("input", event => {
+    if (["placementDate", "initialAgeDays"].includes(event.target.name)) updateCalculatedHatchDatePreview();
+  });
   $("#batchSetupForm").addEventListener("submit", createOrUpdateBatch);
 
   $("#addBatchBtn")?.addEventListener("click", () => showSetup());
@@ -1133,7 +1163,7 @@
     const meta = [
       batch.house,
       batch.breed,
-      batch.hatchDate ? `Hatched ${formatDate(batch.hatchDate)}` : "Age counted from placement date",
+      batch.initialAgeDays ? `${batch.initialAgeDays} day(s) old at placement` : "Initial age at placement not recorded",
       `Placed ${formatDate(batch.placementDate)}`
     ].filter(Boolean).join(" · ");
 
@@ -1150,14 +1180,16 @@
 
     const displayedStage = lifecycleStage(stats.age, batch);
     const ageBasis = flockDateBasis(batch);
-    const ageBasisLabel = ageBasis?.kind === "hatch"
-      ? "hatch date"
-      : "placement date (used because the hatch date is unavailable)";
+    const ageBasisLabel = batch.initialAgeDays
+      ? `the placement date, starting at ${batch.initialAgeDays} day(s) old`
+      : ageBasis?.kind === "hatch"
+        ? "the legacy saved hatch date; initial age at placement is not confirmed"
+        : "the placement date; initial age at placement is not confirmed";
     $("#stageHint").textContent = stats.age == null
-      ? "Enter a valid hatch date or placement date in Batch Settings to calculate flock age."
+      ? "Enter the placement date and initial age at placement in Batch Information to calculate flock age."
       : displayedStage.includes("(age guide)")
-        ? `Flock age is ${stats.age} days from the saved ${ageBasisLabel}. This is a general age-based stage guide; assign a weekly farm feed formula to show the actual feeding stage.`
-        : `Flock age is ${stats.age} days from the saved ${ageBasisLabel}. The stage follows the farm's assigned weekly feed formula.`;
+        ? `Flock age is ${stats.age} days from ${ageBasisLabel}. This is a general age-based stage guide; assign a weekly farm feed formula to show the actual feeding stage.`
+        : `Flock age is ${stats.age} days from ${ageBasisLabel}. The stage follows the farm's assigned weekly feed formula.`;
 
     const targetDate = targetHarvestDate(batch, stats.targetAge);
     $("#targetDate").textContent = targetDate ? formatDate(targetDate) : "Not set";
@@ -1307,7 +1339,7 @@
         ? `${formatNumber(batch.targetWeight)} kg`
         : "--";
 
-    $("#growthAge").textContent = stats.age == null ? "Hatch date needed" : `${stats.age} day${stats.age === 1 ? "" : "s"}`;
+    $("#growthAge").textContent = stats.age == null ? "Initial age needed" : `${stats.age} day${stats.age === 1 ? "" : "s"}`;
 
     const weights = stats.weights;
     const firstWeight = weights[0];
@@ -1546,17 +1578,19 @@
     const ageBasis = flockDateBasis(batch);
     const savedDate = savedHarvestDate(batch);
     const harvestDate = targetHarvestDate(batch, stats.targetAge);
-
-    // Use the exact target market date already stored for this batch when present.
-    // Otherwise calculate from the saved hatch date, or placement date for older flocks.
+    const storedTargetAge = Number(batch.targetAgeDays);
+    const targetAgeConflict = savedDate && Number.isInteger(storedTargetAge) && storedTargetAge > 0 &&
+      Number.isInteger(stats.targetAge) && stats.targetAge !== storedTargetAge;
     $("#predictedHarvestDate").textContent = harvestDate ? formatDate(harvestDate) : "Not set";
     $("#predictedHarvestNote").textContent = harvestDate
       ? savedDate
-        ? "Uses the target harvest date already saved for this batch."
-        : `Calculated from the saved ${ageBasis?.kind === "hatch" ? "hatch date" : "placement date"} and the ${stats.targetAge}-day harvest target.`
+        ? targetAgeConflict
+          ? `The saved harvest date corresponds to Day ${stats.targetAge} from the ${batch.initialAgeDays || 1}-day initial age, but Batch Information stores a ${storedTargetAge}-day target. Review the target date and target age.`
+          : "Uses the target harvest date already saved for this batch."
+        : `Calculated from the saved placement date and the ${batch.initialAgeDays || 1}-day initial age, to reach the ${stats.targetAge}-day harvest target.`
       : !ageBasis
-        ? "This batch has no valid saved hatch or placement date. Add its existing date in Batch Settings."
-        : "The target harvest date and target age are missing or invalid. Check Batch Settings.";
+        ? "This batch has no valid saved placement date. Add it in Batch Information."
+        : "The target harvest date and target age are missing or invalid. Check Batch Information.";
     $("#predictedBirds").textContent = `${formatNumber(stats.alive)} birds`;
     $("#predictedBirdsNote").textContent =
       `Opening flock: ${formatNumber(batch.initialBirds)} birds, less ${formatNumber(stats.mortality)} recorded deaths and ${formatNumber(stats.sold)} recorded sales. This is the current count; future losses are not assumed.`;
@@ -1952,16 +1986,18 @@
     const profile=feedIntakeProfile(batch);
     const dateBasis=flockDateBasis(batch);
     const startDate=$("#feedIntakeStartDate");
+    const initialAge=$("#feedIntakeInitialAge");
     const startDateSource=$("#feedIntakeStartDateSource");
     const currentAge=$("#feedIntakeCurrentAge");
-    if(startDate)startDate.textContent=dateBasis?formatDate(dateBasis.date):"Not saved in Batch Information";
-    if(startDateSource)startDateSource.textContent=dateBasis
-      ?dateBasis.kind==="hatch"
-        ?"Using the saved chick hatch date from Batch Information."
-        :"No hatch date is saved. Using the saved placement date from Batch Information as the age reference."
-      :"No hatch or placement date is saved. Add the date under Batch Information; Variables does not have a separate date field.";
+    if(startDate)startDate.textContent=batch.placementDate?formatDate(batch.placementDate):"Not saved in Batch Information";
+    if(initialAge)initialAge.textContent=batch.initialAgeDays? `Day ${batch.initialAgeDays}`: "Not recorded";
+    if(startDateSource)startDateSource.textContent=batch.initialAgeDays
+      ? `Age counting starts at Day ${batch.initialAgeDays} on the saved placement date. Calculated hatch date: ${formatDate(addDaysToISODate(batch.placementDate,1-batch.initialAgeDays))}.`
+      : dateBasis?.kind==="hatch"
+        ? "Initial age at placement has not been recorded. The current display uses the legacy saved hatch date; enter the actual initial age in Batch Information to correct it."
+        : "Enter the actual initial age at placement in Batch Information. Day-old chicks are Day 1; older chicks start at their actual age on arrival.";
     const intakeStats=calculate(batch);
-    if(currentAge)currentAge.textContent=intakeStats.age==null?"Not available": "Day "+intakeStats.age;
+    if(currentAge)currentAge.textContent=intakeStats.age==null?"Not available":"Day "+intakeStats.age;
     host.innerHTML=FEED_INTAKE_STAGES.map((stage,stageIndex)=>{
       const rows=[];
       for(let day=stage.startDay;day<=stage.endDay;day++){
@@ -2260,7 +2296,8 @@ function renderPriceSimulation() {
       ["Breed", batch.breed],
       ["Supplier", batch.supplier],
       ["Birds placed", formatNumber(batch.initialBirds)],
-      ["Hatch date", formatDate(batch.hatchDate)],
+      ["Initial age at placement", batch.initialAgeDays ? `${batch.initialAgeDays} days` : "Not recorded — edit Batch Information"],
+      ["Calculated hatch date", batch.initialAgeDays && batch.placementDate ? formatDate(addDaysToISODate(batch.placementDate,1-batch.initialAgeDays)) : "Not calculated"],
       ["Placement date", formatDate(batch.placementDate)],
       ["Cost per chick", money(batch.chickCost)],
       ["Target age", batch.targetAgeConfirmed === true && batch.targetAgeDays ? `${batch.targetAgeDays} days` : "Confirm target age in batch settings"],

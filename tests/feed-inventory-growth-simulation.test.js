@@ -110,17 +110,19 @@ test("Feed Management reuses the same Predictions intake curve and no longer ask
 });
 
 test("Variables and Predictions use the saved batch start date without a second date entry", () => {
-  assert.match(html, /id="hatchDate"/);
+  assert.match(html, /id="initialAgeDays"/);
+  assert.match(html, /id="calculatedHatchDate"/);
   assert.match(html, /id="placementDate"/);
+  assert.doesNotMatch(html, /name="hatchDate"/);
   assert.match(html, /id="feedIntakeStartDate"/);
+  assert.match(html, /id="feedIntakeInitialAge"/);
   assert.match(html, /id="feedIntakeStartDateSource"/);
   assert.match(html, /id="feedIntakeCurrentAge"/);
   assert.doesNotMatch(html, /predictionHatchDateRecovery|predictionHatchDateInput|savePredictionHatchDateBtn/);
   assert.match(dashboard, /function flockDateBasis\(batch\)/);
-  assert.match(dashboard, /return \{ date: hatchDate, kind: "hatch" \}/);
-  assert.match(dashboard, /return \{ date: placementDate, kind: "placement" \}/);
-  assert.match(dashboard, /Using the saved chick hatch date from Batch Information/);
-  assert.match(dashboard, /Using the saved placement date from Batch Information as the age reference/);
+  assert.match(dashboard, /initialAgeDays, ageConfirmed: true/);
+  assert.match(dashboard, /batch\.initialAgeDays = initialAgeDays/);
+  assert.match(dashboard, /batch\.hatchDate = addDaysToISODate\(values\.placementDate, 1 - initialAgeDays\)/);
 });
 
 test("Overview lifecycle bar displays the original brooding, starter, grower and finisher age bands", () => {
@@ -156,9 +158,10 @@ test("Predictions uses existing batch setup values before daily records exist", 
 });
 
 
-test("editing Batch Information saves the placement date used by Variables",()=>{
+test("editing Batch Information saves placement date and initial age at placement",()=>{
   assert.match(dashboard,/batch\.placementDate = values\.placementDate/);
-  assert.match(dashboard,/batch\.hatchDate = values\.hatchDate/);
+  assert.match(dashboard,/batch\.initialAgeDays = initialAgeDays/);
+  assert.match(dashboard,/batch\.hatchDate = addDaysToISODate\(values\.placementDate, 1 - initialAgeDays\)/);
 });
 
 test("the selected batch date and intake profile refresh when the active batch changes",()=>{

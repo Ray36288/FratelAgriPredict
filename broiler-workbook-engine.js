@@ -194,22 +194,27 @@ function buildFlockScheduleFromBatch(modelInput,batch,options={}){
   if(!batch)throw new Error("Select a Broiler batch to calculate its live flock schedule.");
   const initial=Number(batch.initialBirds);
   if(!Number.isInteger(initial)||initial<=0)throw new RangeError("The selected batch must have a valid positive whole-number starting bird count.");
-  const baseDate=String(batch.hatchDate||batch.placementDate||"");
   const placementDate=String(batch.placementDate||"");
-  const baseSerial=dateSerial(baseDate,"Hatch date or placement date");
   const placementSerial=dateSerial(placementDate,"Placement date");
-  if(placementSerial<baseSerial)throw new RangeError("Placement date cannot be earlier than the hatch date.");
+  const configuredInitialAge=Number(batch.initialAgeDays);
+  const hasInitialAge=Number.isInteger(configuredInitialAge)&&configuredInitialAge>=1;
+  const baseDate=hasInitialAge?placementDate:String(batch.hatchDate||placementDate);
+  const baseSerial=dateSerial(baseDate,"Hatch date or placement date");
+  if(!hasInitialAge&&placementSerial<baseSerial)throw new RangeError("Placement date cannot be earlier than the hatch date.");
+  const placementAge=hasInitialAge?configuredInitialAge:placementSerial-baseSerial+1;
   const targetMarketDate=String(batch.targetMarketDate||"");
   const targetMarketSerial=targetMarketDate?dateSerial(targetMarketDate,"Target harvest date"):null;
   if(targetMarketSerial!=null&&targetMarketSerial<placementSerial)throw new RangeError("Target harvest date cannot be earlier than the placement date.");
-  const dateBasedAge=targetMarketSerial==null?null:targetMarketSerial-baseSerial+1;
+  const dateBasedAge=targetMarketSerial==null?null:
+    hasInitialAge?configuredInitialAge+targetMarketSerial-placementSerial:targetMarketSerial-baseSerial+1;
   const enteredTargetAge=Number(batch.targetAgeDays);
   const targetAge=Number.isInteger(dateBasedAge)&&dateBasedAge>0?dateBasedAge:enteredTargetAge;
   if(!Number.isInteger(targetAge)||targetAge<=0)throw new RangeError("Enter the farmer's target harvest age or save a target harvest date for this batch before planning feed.");
-  const placementAge=placementSerial-baseSerial+1;
   const asOfDate=String(options.asOfDate||localToday());
   const asOfSerial=dateSerial(asOfDate,"Planning date");
-  const currentAge=Math.max(placementAge,asOfSerial-baseSerial+1);
+  const currentAge=Math.max(placementAge,hasInitialAge
+    ?configuredInitialAge+asOfSerial-placementSerial
+    :asOfSerial-baseSerial+1);
   const planStartAgeDays=options.startAtCurrentAge===true?currentAge:placementAge;
   const planWeeks=Math.max(1,Math.ceil(targetAge/DAYS_PER_WEEK));
   const nextModel=JSON.parse(JSON.stringify(modelInput||createDefaultModel()));
@@ -228,7 +233,9 @@ function buildFlockScheduleFromBatch(modelInput,batch,options={}){
       const recordDate=String(record.date||String(record.createdAt||"").slice(0,10));
       const serial=dateSerial(recordDate,"Flock event date");
       if(serial<placementSerial)throw new RangeError("A flock event is dated before the batch placement date.");
-      const ageDay=serial-baseSerial+1;
+      const ageDay=hasInitialAge
+        ? configuredInitialAge+serial-placementSerial
+        : serial-baseSerial+1;
       return {effectiveAgeDay:ageDay+1,type:String(record.type).toLowerCase(),quantity};
     }).sort((a,b)=>a.effectiveAgeDay-b.effectiveAgeDay);
   nextModel.birdCountByWeek=Array.from({length:planWeeks},(_,index)=>{
@@ -245,7 +252,7 @@ function buildFlockScheduleFromBatch(modelInput,batch,options={}){
   nextModel.planEndAgeDays=targetAge;
   nextModel.planCurrentAgeDays=currentAge;
   nextModel.planStartDate=asOfDate;
-  nextModel.planAgeBasis=batch.hatchDate?"hatch-date":"placement-date";
+  nextModel.planAgeBasis=hasInitialAge?"placement-date-and-initial-age":batch.hatchDate?"hatch-date":"placement-date";
   return {
     model:nextModel,flockEvents,eventsApplied:changes.length,
     currentAgeDays:currentAge,targetAgeDays:targetAge,planStartAgeDays,planDays:Math.max(0,targetAge-planStartAgeDays+1),

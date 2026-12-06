@@ -128,14 +128,16 @@ test("saved target harvest dates are reloaded from cloud and used by predictions
   assert.ok(dashboardJS.includes("const remainingDays = savedDate"));
 });
 
-test("broiler dashboard uses saved placement date when an older batch has no hatch date",()=>{
+test("batch age uses initial age at placement and calculates hatch date automatically",()=>{
   assert.ok(dashboardJS.includes("function flockDateBasis(batch)"));
-  assert.ok(dashboardJS.includes('return { date: placementDate, kind: "placement" }'));
-  assert.ok(dashboardJS.includes("const basis = flockDateBasis(batch)"));
-  assert.ok(dashboardJS.includes("batch.hatchDate = isoDate(batch.hatchDate)"));
-  assert.ok(dashboardJS.includes("batch.placementDate = isoDate(batch.placementDate)"));
-  assert.ok(dashboard.includes("placement date is used as a labelled fallback"));
-  assert.ok(!dashboard.includes('name="hatchDate"\n                required'));
+  assert.ok(dashboardJS.includes("initialAgeDays, ageConfirmed: true"));
+  assert.ok(dashboardJS.includes("function ageOf(batch)"));
+  assert.ok(dashboardJS.includes("ageAtBasis + elapsedDays"));
+  assert.ok(dashboardJS.includes("batch.hatchDate = addDaysToISODate(values.placementDate, 1 - initialAgeDays)"));
+  assert.ok(dashboard.includes('name="initialAgeDays"'));
+  assert.ok(dashboard.includes('id="calculatedHatchDate"'));
+  assert.ok(dashboard.includes('name="placementDate"'));
+  assert.ok(!dashboard.includes('name="hatchDate"'));
 });
 
 test("Growth is registered as its own navigable page",()=>{

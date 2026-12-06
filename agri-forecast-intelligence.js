@@ -218,7 +218,9 @@
         const batch = batchMap.get(batchId);
         const placed = parseDate(batch?.placementDate);
         const elapsed = Number.isFinite(placed) ? Math.floor(daysBetween(placed,today.getTime())) : null;
-        const age = elapsed == null ? null : elapsed < 0 ? 0 : elapsed + 1;
+        const initialAge = Number(batch?.initialAgeDays);
+        const ageAtPlacement = Number.isInteger(initialAge) && initialAge >= 1 ? initialAge : 1;
+        const age = elapsed == null ? null : Math.max(0, elapsed + ageAtPlacement);
         const remaining = Number(batch?.targetAgeDays)>0 && age!=null ? Math.max(0,Number(batch.targetAgeDays)-age) : horizon;
         const forecastDays = Math.min(horizon,remaining);
         projectedNeed += rate * forecastDays;
@@ -271,8 +273,10 @@
       const mortalityRate = initialBirds>0 ? deaths/initialBirds*100 : null;
       const placed = parseDate(batch.placementDate);
       const elapsedAge = Number.isFinite(placed) ? Math.floor((today.getTime()-placed)/86400000) : null;
-      // Placement date is Day 1 (not Day 0). Future placements remain at age 0.
-      const age = elapsedAge == null ? null : elapsedAge < 0 ? 0 : elapsedAge + 1;
+      const initialAge = Number(batch.initialAgeDays);
+      const ageAtPlacement = Number.isInteger(initialAge) && initialAge >= 1 ? initialAge : 1;
+      // Count forward from the actual age the chicks had when they arrived.
+      const age = elapsedAge == null ? null : Math.max(0, elapsedAge + ageAtPlacement);
       const stage = flockStage(age);
       let adg = null;
       if (weights.length >= 2) {

@@ -16,7 +16,7 @@
   <script src="cloud-data.js?v=20261206-2" defer></script>
   <script src="broiler-feed.js?v=20261206-5" defer></script>
   <script src="broiler-feed-ui.js?v=20261206-4" defer></script>
-  <script src="broiler-dashboard.js?v=20261206-18" defer></script>
+  <script src="broiler-dashboard.js?v=20261206-19" defer></script>
   <script src="broiler-overview-analytics.js?v=20261203-2" defer></script>
   <script src="broiler-capex.js?v=20261203-1" defer></script>
   <script src="agri-forecast-intelligence.js" defer></script>
@@ -126,13 +126,13 @@
             </div>
 
             <div class="form-field">
-              <label for="hatchDate">Chick hatch date</label>
-              <input
-                type="date"
-                id="hatchDate"
-                name="hatchDate"
-              >
-              <small class="field-help">The actual hatch date gives the most accurate flock age. For an older flock without a saved hatch date, the recorded placement date is used as a labelled fallback.</small>
+              <label for="initialAgeDays">Initial age at placement (days)</label>
+              <input type="number" id="initialAgeDays" name="initialAgeDays" min="1" step="1" placeholder="1 for day-old chicks" required>
+              <small class="field-help">Enter how old the chicks were when they arrived at this farm. Day-old chicks are Day 1; older chicks use their actual age on arrival. The system calculates the hatch date from this age and the placement date.</small>
+            </div>
+            <div class="form-field">
+              <label>Calculated hatch date</label>
+              <p id="calculatedHatchDate" class="field-help" aria-live="polite">Enter a placement date and initial age to calculate the hatch date.</p>
             </div>
 
             <div class="form-field">
@@ -1251,8 +1251,9 @@
               </div>
             </div>
             <div class="feed-intake-intro">
-              <p><strong>Flock start date (from Batch Information):</strong> <span id="feedIntakeStartDate">Select a batch to view its saved date.</span></p>
-              <p id="feedIntakeStartDateSource">The saved hatch date is used first; the saved placement date is used only when no hatch date is recorded.</p>
+              <p><strong>Placement date (from Batch Information):</strong> <span id="feedIntakeStartDate">Select a batch to view its saved date.</span></p>
+              <p><strong>Initial age at placement:</strong> <span id="feedIntakeInitialAge">Not recorded</span></p>
+              <p id="feedIntakeStartDateSource">Current flock age is calculated from the placement date and the initial age recorded in Batch Information.</p>
               <p><strong>Current flock age:</strong> <span id="feedIntakeCurrentAge">Not available</span></p>
             </div>
             <div class="feed-intake-intro">
