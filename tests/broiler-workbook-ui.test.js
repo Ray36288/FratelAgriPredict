@@ -8,6 +8,7 @@ const feedUI=await readFile(new URL("../broiler-feed-ui.js",import.meta.url),"ut
 const dashboard=await readFile(new URL("../broiler-dashboard.html",import.meta.url),"utf8");
 const dashboardJS=await readFile(new URL("../broiler-dashboard.js",import.meta.url),"utf8");
 const feedEngine=await readFile(new URL("../broiler-feed.js",import.meta.url),"utf8");
+const cloudData=await readFile(new URL("../cloud-data.js",import.meta.url),"utf8");
 
 test("Daily Feed Planner contains no ingredient price simulation or benchmark formulation",()=>{
   assert.doesNotMatch(source,/Ingredient price simulation|bwiPrice|bwiSlider|simulateIngredientPrice|function sim\(/i);
@@ -64,7 +65,7 @@ test("automatic feed plan supports original batch age, placement, events and far
   assert.ok(dashboard.includes('name="hatchDate"'));
   assert.ok(dashboard.includes('id="targetAgeDays"'));
   assert.match(dashboard,/name="targetAgeDays"[\s\S]{0,200}required/);
-  assert.ok(dashboardJS.includes("if (!values.hatchDate)"));
+  assert.ok(dashboardJS.includes("if (!values.hatchDate && !editingBatchId)"));
   assert.ok(dashboardJS.includes("targetAgeDays = Number(values.targetAgeDays)"));
   assert.ok(dashboardJS.includes("batch.targetAgeConfirmed = true"));
   assert.ok(dashboardJS.includes("field.value = values[name] ?? \"\";"));
@@ -174,6 +175,25 @@ test("planner save persists the farmer-entered plan to the authenticated farm ac
   assert.ok(source.includes("loadBroilerWorkbookModel()"));
 });
 
+
+test("saved target harvest dates are reloaded from cloud and used by predictions",()=>{
+  assert.ok(cloudData.includes("targetMarketDate: saved.targetMarketDate || saved.target_market_date || row.target_market_date || null"));
+  assert.ok(dashboardJS.includes("function savedHarvestDate(batch)"));
+  assert.ok(dashboardJS.includes("function targetHarvestDate(batch, targetAge)"));
+  assert.ok(dashboardJS.includes("const targetDate = targetHarvestDate(batch, stats.targetAge)"));
+  assert.ok(dashboardJS.includes("Uses the target harvest date already saved for this batch."));
+  assert.ok(dashboardJS.includes("const remainingDays = savedDate"));
+});
+
+test("broiler dashboard uses saved placement date when an older batch has no hatch date",()=>{
+  assert.ok(dashboardJS.includes("function flockDateBasis(batch)"));
+  assert.ok(dashboardJS.includes('return { date: placementDate, kind: "placement" }'));
+  assert.ok(dashboardJS.includes("const basis = flockDateBasis(batch)"));
+  assert.ok(dashboardJS.includes("batch.hatchDate = isoDate(batch.hatchDate)"));
+  assert.ok(dashboardJS.includes("batch.placementDate = isoDate(batch.placementDate)"));
+  assert.ok(dashboard.includes("placement date is used as a labelled fallback"));
+  assert.ok(!dashboard.includes('name="hatchDate"\n                required'));
+});
 
 test("Growth is registered as its own navigable page", () => {
   assert.match(dashboard, /<section class="app-page" id="growthPage" data-page="growth">/);
