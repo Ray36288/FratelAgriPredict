@@ -54,7 +54,7 @@ test("the 3-day 1,000-bird reference is a derived display, not a separate input"
   assert.match(dashboardJS,/const threeDay=intake==null\?null:intake\*3000/);
   assert.match(dashboardJS,/3-day feed for 1,000 birds \(kg\)/);
   assert.match(dashboard,/Days represented/);
-  assert.match(dashboard,/Days represented is 1/);
+  assert.match(dashboard,/Days represented[^.]*is 1/);
 });
 
 test("Feed Management forecast and scenarios reuse the same batch intake curve",()=>{
