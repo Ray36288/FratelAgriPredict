@@ -1420,34 +1420,35 @@
 
   function forecastBatch(batchId, daysAhead) {
     const batch = getBatch(batchId);
-
-    if (!batch) {
-      throw new Error("Batch not found.");
-    }
-
+    if (!batch) throw new Error("Batch not found.");
     if (![7, 14, 21, 28].includes(Number(daysAhead))) {
       throw new Error("Forecast horizon must be 7, 14, 21 or 28 days.");
     }
 
-    const age = batchAge(batch);
-    const birds = liveBirds(batchId);
+    const estimate = window.FratelAgriPredictDashboard?.getFeedForecast?.(batchId, Number(daysAhead));
+    const age = estimate?.currentAge ?? batchAge(batch);
+    const daysRemaining = estimate?.remainingDays ?? null;
+    const forecastDays = estimate?.forecastDays ?? null;
+    const requirement = estimate?.projectedFeedRequirement ?? null;
     const feed = batchFeedSummary(batchId);
-    const targetAge = Number(batch.targetAgeDays);
-    const hasTarget = batch.targetAgeConfirmed === true && Number.isInteger(targetAge) && targetAge > 0 && age != null;
-    const daysRemaining = hasTarget ? Math.max(0, targetAge - age) : null;
-    const forecastDays = daysRemaining == null ? null : Math.min(Number(daysAhead), daysRemaining);
+    const price = Number(averageFeedCostPerKg());
+    const complete = requirement != null && (!estimate?.missingDays?.length);
 
     return {
       batch: batch.name,
       currentAge: age,
       forecastDays,
-      projectedBirds: birds,
-      projectedFeedRequirement: null,
+      projectedBirds: estimate?.projectedBirds ?? liveBirds(batchId),
+      projectedFeedRequirement: complete ? requirement : null,
       currentAllocatedFeed: feed.remainingAllocated,
-      projectedAdditionalFeed: null,
-      estimatedFeedCost: null,
+      projectedAdditionalFeed: complete ? Math.max(0, requirement - feed.remainingAllocated) : null,
+      estimatedFeedCost: complete && Number.isFinite(price) && price > 0 ? requirement * price : null,
       estimatedTargetAge: daysRemaining,
-      note: "No feed-intake standard is assumed here. Enter daily feed intake per bird and assign a farmer-created formula in the Daily Feed Planner before projecting future feed quantities and costs."
+      missingDays: estimate?.missingDays || [],
+      dailyRows: estimate?.dailyRows || [],
+      note: complete
+        ? "Uses the batch's saved daily intake per bird for each remaining age day, adjusted for recorded flock movements."
+        : "Complete the daily intake profile in Predictions for every forecast day. Missing intake values are not estimated."
     };
   }
 
