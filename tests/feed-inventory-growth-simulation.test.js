@@ -109,16 +109,18 @@ test("Feed Management reuses the same Predictions intake curve and no longer ask
   assert.match(feedEngine, /getFeedForecast\?\.\(batchId, Number\(daysAhead\)\)/);
 });
 
-test("Predictions uses a saved placement date for older batches and only requests a date when none is saved", () => {
-  assert.match(html, /id="predictionHatchDateRecovery"/);
-  assert.match(html, /id="predictionHatchDateInput"/);
-  assert.match(html, /id="savePredictionHatchDateBtn"/);
-  assert.match(dashboard, /This batch has no valid saved hatch or placement date/);
+test("Variables and Predictions use the saved batch start date without a second date entry", () => {
+  assert.match(html, /id="hatchDate"/);
+  assert.match(html, /id="placementDate"/);
+  assert.match(html, /id="feedIntakeStartDate"/);
+  assert.match(html, /id="feedIntakeStartDateSource"/);
+  assert.match(html, /id="feedIntakeCurrentAge"/);
+  assert.doesNotMatch(html, /predictionHatchDateRecovery|predictionHatchDateInput|savePredictionHatchDateBtn/);
   assert.match(dashboard, /function flockDateBasis\(batch\)/);
+  assert.match(dashboard, /return \{ date: hatchDate, kind: "hatch" \}/);
   assert.match(dashboard, /return \{ date: placementDate, kind: "placement" \}/);
-  assert.match(dashboard, /batch\.hatchDate = hatchDate/);
-  assert.match(dashboard, /await saveData\(\)/);
-  assert.doesNotMatch(dashboard, /batch\.hatchDate\s*=\s*batch\.placementDate/);
+  assert.match(dashboard, /Using the saved chick hatch date from Batch Information/);
+  assert.match(dashboard, /Using the saved placement date from Batch Information as the age reference/);
 });
 
 test("Overview lifecycle bar displays the original brooding, starter, grower and finisher age bands", () => {
