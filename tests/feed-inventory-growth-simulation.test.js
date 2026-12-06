@@ -98,7 +98,7 @@ test("daily intake edits are batch-specific, saved, and forecast for each future
 
 test("the 3-day 1,000-bird reference is derived from the daily intake, not treated as another input", () => {
   assert.match(dashboard, /const threeDay=intake==null\?null:intake\*3000/);
-  assert.match(html, /3-day feed for 1,000 birds \(kg\)/);
+  assert.match(dashboard, /3-day feed for 1,000 birds \(kg\)/);
   assert.match(html, /Days represented/);
   assert.match(html, /Days represented is 1/);
 });
