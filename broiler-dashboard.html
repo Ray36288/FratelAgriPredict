@@ -16,7 +16,7 @@
   <script src="cloud-data.js?v=20261206-2" defer></script>
   <script src="broiler-feed.js?v=20261206-4" defer></script>
   <script src="broiler-feed-ui.js?v=20261206-3" defer></script>
-  <script src="broiler-dashboard.js?v=20261206-13" defer></script>
+  <script src="broiler-dashboard.js?v=20261206-14" defer></script>
   <script src="broiler-overview-analytics.js?v=20261203-2" defer></script>
   <script src="broiler-capex.js?v=20261203-1" defer></script>
   <script src="agri-forecast-intelligence.js" defer></script>
@@ -364,6 +364,8 @@
             <span>Growth & Progress</span>
           </button>
 
+          <button type="button" class="sidebar-link" data-view="variables"><span class="nav-icon">⚙</span><span>Variables</span></button>
+
           <button
             type="button"
             class="sidebar-link"
@@ -491,6 +493,7 @@
                 <span class="quick-nav-heading">FLOCK MANAGEMENT</span>
                 <button type="button" data-view="daily-records">Daily Records</button>
                 <button type="button" data-view="growth">Growth &amp; Progress</button>
+                <button type="button" data-view="variables">Variables</button>
                 <button type="button" data-view="predictions">Predictions</button>
                 <button type="button" data-view="health">Health</button>
                 <button type="button" data-view="feed">Feed Management</button>
@@ -612,7 +615,8 @@
                 <span class="menu-card-arrow">→</span>
               </button>
 
-              <button type="button" class="app-menu-card" data-view="predictions">
+              <button type="button" class="app-menu-card" data-view="variables"><span class="app-menu-icon">⚙</span><strong>Variables</strong><small>Edit daily intake values used by Predictions.</small></button>
+            <button type="button" class="app-menu-card" data-view="predictions">
                 <span class="menu-card-icon">◈</span>
                 <strong>Predictions</strong>
                 <small>Explore lifecycle forecasts</small>
@@ -1236,6 +1240,39 @@
           <p class="afi-disclaimer">Scientific integrity: model outputs are decision-support estimates, not veterinary diagnoses or guaranteed outcomes. Breed-specific nutrient targets, environmental measurements and external market data must be supplied before those dimensions can be forecast reliably.</p>
         </section>
 
+        <!-- FARM VARIABLES -->
+        <section class="app-page" id="variablesPage" data-page="variables">
+          <div class="page-heading"><div><span class="eyebrow">FARM INPUTS</span><h1>Variables</h1><p>Manage daily feed intake values used by Predictions for the selected batch.</p></div></div>
+          <article class="content-panel feed-intake-panel">
+            <div class="panel-heading">
+              <div>
+                <h2>Daily feed intake variables</h2>
+                <p>Set the feed consumed by one bird on each day of its life. Predictions uses this curve through the saved target harvest date.</p>
+              </div>
+            </div>
+            <div class="feed-intake-intro">
+              <p><strong>Unit:</strong> kg per bird per day. The supplied values are the starting curve and can be edited for this batch.</p>
+              <p><strong>Stage bands:</strong> Pre-starter Days 1–3 · Starter Days 4–14 · Grower Days 15–28 · Finisher Days 29–50.</p>
+            </div>
+            <div class="forecast-controls">
+              <div class="form-field">
+                <label for="feedPriceAssumption">Feed price for budget (UGX/kg)</label>
+                <input type="number" id="feedPriceAssumption" min="0" step="1" placeholder="Uses latest recorded price">
+                <small class="field-help">Prefilled from the latest recorded feed price or production cost. You can change it.</small>
+              </div>
+            </div>
+            <div class="form-actions feed-intake-actions">
+              <button type="button" class="btn btn-outline" id="resetFeedIntakeProfileBtn">Restore supplied 50-day curve</button>
+              <button type="button" class="btn btn-primary" id="saveFeedIntakeProfileBtn">Save intake curve</button>
+            </div>
+            <p id="feedIntakeProfileStatus" class="form-help" role="status">The supplied daily intake curve will load for the selected batch.</p>
+            <div id="feedIntakeStages" class="feed-intake-stages">
+              <p class="empty-message">Daily intake stages will appear here.</p>
+            </div>
+            <p class="form-help">The “3-day feed for 1,000 birds” column is a reference calculation only: daily intake × 1,000 birds × 3 days. “Days represented” is 1 because each intake value applies to one flock-age day. Future mortality is not assumed.</p>
+          </article>
+        </section>
+
         <!-- =================================================
              PREDICTIONS
         ================================================== -->
@@ -1305,37 +1342,7 @@
           </div>
 
 
-          <article class="content-panel feed-intake-panel">
-            <div class="panel-heading">
-              <div>
-                <h2>Daily feed intake variables</h2>
-                <p>Set the feed consumed by one bird on each day of its life. Predictions uses this curve through the saved target harvest date.</p>
-              </div>
-            </div>
-            <div class="feed-intake-intro">
-              <p><strong>Unit:</strong> kg per bird per day. The supplied values are the starting curve and can be edited for this batch.</p>
-              <p><strong>Stage bands:</strong> Pre-starter Days 1–3 · Starter Days 4–14 · Grower Days 15–28 · Finisher Days 29–50.</p>
-            </div>
-            <div class="forecast-controls">
-              <div class="form-field">
-                <label for="feedPriceAssumption">Feed price for budget (UGX/kg)</label>
-                <input type="number" id="feedPriceAssumption" min="0" step="1" placeholder="Uses latest recorded price">
-                <small class="field-help">Prefilled from the latest recorded feed price or production cost. You can change it.</small>
-              </div>
-            </div>
-            <div id="feedIntakeForecastSummary" class="simulation-results">
-              <p class="empty-message">Future feed requirement will appear here.</p>
-            </div>
-            <div class="form-actions feed-intake-actions">
-              <button type="button" class="btn btn-outline" id="resetFeedIntakeProfileBtn">Restore supplied 50-day curve</button>
-              <button type="button" class="btn btn-primary" id="saveFeedIntakeProfileBtn">Save intake curve</button>
-            </div>
-            <p id="feedIntakeProfileStatus" class="form-help" role="status">The supplied daily intake curve will load for the selected batch.</p>
-            <div id="feedIntakeStages" class="feed-intake-stages">
-              <p class="empty-message">Daily intake stages will appear here.</p>
-            </div>
-            <p class="form-help">The “3-day feed for 1,000 birds” column is a reference calculation only: daily intake × 1,000 birds × 3 days. “Days represented” is 1 because each intake value applies to one flock-age day. Future mortality is not assumed.</p>
-          </article>
+
 
           <article class="content-panel">
             <div class="panel-heading">
@@ -2908,6 +2915,7 @@
         <small>Records</small>
       </button>
 
+      <button type="button" class="mobile-nav-item" data-view="variables"><span>⚙</span><small>Variables</small></button>
       <button type="button" class="mobile-nav-item" data-view="predictions">
         <span>◈</span>
         <small>Predict</small>
