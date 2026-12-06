@@ -43,8 +43,8 @@ function sum(values){return values.reduce((total,value)=>total+value,0);}
 function isBlank(value){return value==null||value==="";}
 function daysInWeek(week){return Number(week.days)==0?0:Math.max(0,Math.min(7,Math.floor(Number(week.days)||7)));}
 function dateSerial(value,label){
-  const m=String(value||"").match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if(!m)throw new Error(label+" must use YYYY-MM-DD.");
+  const m=String(value||"").trim().match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T.*$)/);
+  if(!m)throw new Error(label+" must use YYYY-MM-DD or an ISO date timestamp.");
   const y=Number(m[1]),mo=Number(m[2]),d=Number(m[3]),stamp=Date.UTC(y,mo-1,d),check=new Date(stamp);
   if(check.getUTCFullYear()!==y||check.getUTCMonth()!==mo-1||check.getUTCDate()!==d)throw new Error(label+" is not a valid calendar date.");
   return Math.floor(stamp/86400000);
@@ -194,13 +194,18 @@ function buildFlockScheduleFromBatch(modelInput,batch,options={}){
   if(!batch)throw new Error("Select a Broiler batch to calculate its live flock schedule.");
   const initial=Number(batch.initialBirds);
   if(!Number.isInteger(initial)||initial<=0)throw new RangeError("The selected batch must have a valid positive whole-number starting bird count.");
-  const targetAge=Number(batch.targetAgeDays);
-  if(!Number.isInteger(targetAge)||targetAge<=0)throw new RangeError("Enter the farmer's target harvest age for this batch before planning feed.");
   const baseDate=String(batch.hatchDate||batch.placementDate||"");
   const placementDate=String(batch.placementDate||"");
   const baseSerial=dateSerial(baseDate,"Hatch date or placement date");
   const placementSerial=dateSerial(placementDate,"Placement date");
   if(placementSerial<baseSerial)throw new RangeError("Placement date cannot be earlier than the hatch date.");
+  const targetMarketDate=String(batch.targetMarketDate||"");
+  const targetMarketSerial=targetMarketDate?dateSerial(targetMarketDate,"Target harvest date"):null;
+  if(targetMarketSerial!=null&&targetMarketSerial<placementSerial)throw new RangeError("Target harvest date cannot be earlier than the placement date.");
+  const dateBasedAge=targetMarketSerial==null?null:targetMarketSerial-baseSerial+1;
+  const enteredTargetAge=Number(batch.targetAgeDays);
+  const targetAge=Number.isInteger(dateBasedAge)&&dateBasedAge>0?dateBasedAge:enteredTargetAge;
+  if(!Number.isInteger(targetAge)||targetAge<=0)throw new RangeError("Enter the farmer's target harvest age or save a target harvest date for this batch before planning feed.");
   const placementAge=placementSerial-baseSerial+1;
   const asOfDate=String(options.asOfDate||localToday());
   const asOfSerial=dateSerial(asOfDate,"Planning date");
