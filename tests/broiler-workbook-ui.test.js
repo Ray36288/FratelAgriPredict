@@ -15,24 +15,30 @@ test("the standalone Feed Planner is removed from the Broiler dashboard",()=>{
   assert.doesNotMatch(dashboardJS,/feed-planner|FratelBroilerWorkbookUI/);
 });
 
-test("Predictions provides the 50-day daily intake profile in four stages",()=>{
-  const match=dashboardJS.match(/const DEFAULT_DAILY_FEED_INTAKE_KG_PER_BIRD = \[([\s\S]*?)\];/);
-  assert.ok(match);
-  const values=match[1].split(",").map(value=>Number(value.trim())).filter(Number.isFinite);
-  assert.equal(values.length,50);
-  assert.equal(values[0],0.01);
-  assert.equal(values[1],0.015);
-  assert.equal(values[2],0.02);
-  assert.equal(values[49],0.253);
+test("Predictions provides an empty editable 50-day intake profile in four stages",()=>{
+  assert.doesNotMatch(dashboardJS,/DEFAULT_DAILY_FEED_INTAKE_KG_PER_BIRD/);
+  assert.match(dashboardJS,/return Array\(50\)\.fill\(null\)/);
   assert.match(dashboardJS,/name:"Pre-starter",startDay:1,endDay:3/);
   assert.match(dashboardJS,/name:"Starter",startDay:4,endDay:14/);
   assert.match(dashboardJS,/name:"Grower",startDay:15,endDay:28/);
   assert.match(dashboardJS,/name:"Finisher",startDay:29,endDay:50/);
   assert.match(dashboard,/Daily feed intake variables/);
   assert.match(dashboard,/id="feedIntakeStages"/);
+  assert.match(dashboard,/Clear intake values/);
 });
 
-test("the intake curve is editable, saved per batch and has an explicit reset action",()=>{
+test("production list exposes edit and confirmed delete with stock-safe ledger reversal",()=>{
+  assert.match(feedUI,/data-production-edit=/);
+  assert.match(feedUI,/data-production-delete=/);
+  assert.match(feedUI,/APP\.updateProduction\(record\.id,values\)/);
+  assert.match(feedUI,/await APP\.deleteProduction\(record\.id\)/);
+  assert.match(feedEngine,/updateProduction: persistAfter\(updateProduction\)/);
+  assert.match(feedEngine,/deleteProduction: persistAfter\(deleteProduction\)/);
+  assert.match(feedEngine,/finished feed has already been allocated or used/);
+  assert.match(feedEngine,/type==="production_use"/);
+});
+
+test("the intake curve is editable, saved per batch and has an explicit clear action",()=>{
   assert.match(dashboard,/id="saveFeedIntakeProfileBtn"/);
   assert.match(dashboard,/id="resetFeedIntakeProfileBtn"/);
   assert.match(dashboardJS,/data-feed-intake-day=/);
