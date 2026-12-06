@@ -114,6 +114,23 @@
   window.FratelAgriPredictDashboard = {
     getBatches: () => Array.isArray(data.batches) ? data.batches : [],
     getData: () => data,
+    getFeedForecast: (batchId, days) => {
+      const batch = data.batches.find(item => String(item.id) === String(batchId));
+      if (!batch) return null;
+      const estimate = estimateBatchFeed(batch, days);
+      return {
+        batchId: batch.id,
+        currentAge: estimate.stats?.age ?? null,
+        estimatedTargetAge: estimate.stats?.targetAge ?? null,
+        forecastDays: estimate.forecastDays ?? null,
+        projectedFeedRequirement: estimate.projected,
+        knownProjectedFeed: estimate.knownProjected ?? 0,
+        projectedBirds: estimate.birds ?? 0,
+        missingDays: estimate.missingDays || [],
+        dailyRows: estimate.dailyRows || [],
+        remainingDays: estimate.stats?.remainingDays ?? null
+      };
+    },
     calculateBirdSaleAmount,
     getSellingPriceAtDate
   };
