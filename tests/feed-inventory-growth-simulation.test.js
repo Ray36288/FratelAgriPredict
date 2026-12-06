@@ -55,9 +55,10 @@ test("Predictions preloads the latest feed price per kg and keeps the field edit
 
 
 test("Predictions uses the supplied daily intake curve instead of stage-average assumptions", () => {
-  assert.match(dashboard, /if \(age <= 3\) return "Pre-starter"/);
-  assert.match(dashboard, /if \(age <= 14\) return "Starter"/);
-  assert.match(dashboard, /if \(age <= 28\) return "Grower"/);
+  assert.match(dashboard, /name:"Pre-starter",startDay:1,endDay:3/);
+  assert.match(dashboard, /name:"Starter",startDay:4,endDay:14/);
+  assert.match(dashboard, /name:"Grower",startDay:15,endDay:28/);
+  assert.match(dashboard, /name:"Finisher",startDay:29,endDay:50/);
   assert.match(dashboard, /const intake=profile\[age-1\]/);
   assert.match(dashboard, /const feedKg=birds\*intake/);
   assert.doesNotMatch(dashboard, /feedStandardDefaults|dailyFeedStandard|editable Starter, Grower and Finisher planning standards/);
