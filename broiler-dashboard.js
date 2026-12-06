@@ -1640,23 +1640,7 @@
         : "Enter the expected selling price per bird in batch settings."
       : `Setup-based gross sales scenario: ${formatNumber(stats.alive)} birds × ${money(expectedPrice)} per ${priceBasis === "kg" ? "kg at " + formatNumber(targetWeightKg) + " kg target weight" : "bird"}. Assumes no further mortality or sales; excludes costs.`;
 
-    const feedEstimate = estimateBatchFeed(batch, Math.max(0, stats.remainingDays ?? 0));
-    const feedPrice = resolveFeedBudgetPrice([batch]);
-    if (feedEstimate.projected != null) {
-      $("#predictedFeed").textContent = `${formatNumber(feedEstimate.projected)} kg`;
-      const basis = feedEstimate.actualDailyKg != null
-        ? "recorded average daily feed use"
-        : "the editable Starter, Grower and Finisher planning standards";
-      const costText = feedPrice != null
-        ? ` At the current editable price of ${money(feedPrice)}/kg, the indicative budget is ${money(feedEstimate.projected * feedPrice)}.`
-        : " Enter a feed price per kg in the budget planner to estimate its cost.";
-      $("#predictedFeedNote").textContent =
-        `Estimated for the ${feedEstimate.forecastDays}-day period using ${basis}.${costText}`;
-    } else {
-      $("#predictedFeed").textContent = "Needs flock dates";
-      $("#predictedFeedNote").textContent =
-        "The actual hatch date and confirmed target harvest age are required for the feed estimate.";
-    }
+    renderFeedIntakeProfile(batch);
 
     $("#predictionTimeline").innerHTML = `
       <div class="prediction-timeline-item">
@@ -1708,8 +1692,6 @@
       `${stats.records.filter(record => record.type === "mortality").length} mortality records`,
       `${stats.records.filter(record => record.type === "health").length} health records`
     ];
-
-    renderFeedBudget();
 
     $("#predictionConfidence").innerHTML = `
       <p>Batch setup information is used immediately; daily records improve the estimates as the flock progresses.</p>
