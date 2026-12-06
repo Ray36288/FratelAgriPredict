@@ -1952,47 +1952,130 @@
     return current;
   }
 
-  function renderFeedBudget() {
-    const output = $("#feedBudgetResults");
-    if (!output) return;
-    const days = Math.max(1, number($("#farmFeedForecastPeriod")?.value) || 30);
-    const scope = $("#forecastScope")?.value || "active";
-    const batches = scope === "farm" ? data.batches : [getBatch()].filter(Boolean);
-    if (!batches.length) { output.innerHTML = '<p class="empty-message">No batches available.</p>'; return; }
-    const rows = batches.map(batch => estimateBatchFeed(batch, days));
-    const totalFeed = rows.every(row=>row.projected!=null)
-      ? rows.reduce((sum,row)=>sum+row.projected,0)
-      : null;
-    const price = resolveFeedBudgetPrice(batches);
-    const totalCost = totalFeed!=null&&price!=null ? totalFeed*price : null;
-    output.innerHTML =
-      '<div class="simulation-results-grid">' +
-        '<div class="simulation-result"><span>Estimated feed required</span><strong>'+(totalFeed==null?"Not available":formatNumber(totalFeed)+" kg")+'</strong></div>' +
-        '<div class="simulation-result"><span>Estimated feed budget</span><strong>'+(totalCost==null?"Not available":money(totalCost))+'</strong></div>' +
-        '<div class="simulation-result"><span>Forecast period</span><strong>'+days+' days</strong></div>' +
-      '</div>' +
-      '<div class="table-container"><table><thead><tr><th>Batch</th><th>Birds alive</th><th>Feed estimate</th><th>Basis</th><th>Estimated cost</th></tr></thead><tbody>' +
-      rows.map(row=>'<tr><td>'+escapeHTML(row.batch.name||"Batch")+'</td><td>'+formatNumber(row.birds)+'</td><td>'+(row.projected==null?"Not available":formatNumber(row.projected)+" kg")+'</td><td>'+(row.projected==null?"Confirm hatch date and target age":row.actualDailyKg!==null?"Recorded daily use":"Editable age standard")+'</td><td>'+(row.projected==null||price==null?"Not available":money(row.projected*price))+'</td></tr>').join("")+
-      '</tbody></table></div>' +
-      '<p class="form-help">Feed consumption uses recorded daily use where available; otherwise it uses the editable Starter, Grower and Finisher planning standards. Price is prefilled from the latest recorded feed price per kg and remains editable.</p>';
+  function updateFeedIntakeForecast(batch) {
+    const output=$("#feedIntakeForecastSummary");
+    if(!batch){
+      if(output)output.innerHTML='<p class="empty-message">Select a batch to calculate future feed.</p>';
+      return null;
+    }
+    const stats=calculate(batch);
+    const estimate=estimateBatchFeed(batch,Math.max(0,stats.remainingDays??0));
+    const price=resolveFeedBudgetPrice([batch]);
+    if(estimate.projected==null){
+      const missing=estimate.missingDays?.length
+        ? "Daily intake is missing for flock day"+(estimate.missingDays.length===1?" ":"s ")+estimate.missingDays.slice(0,12).join(", ")+(estimate.missingDays.length>12?"…":"")+"."
+        : "A valid saved flock date and target harvest date are needed.";
+      $("#predictedFeed").textContent="Not available";
+      $("#predictedFeedNote").textContent=missing+" Complete the daily intake curve through the target harvest age.";
+      if(output)output.innerHTML='<p class="empty-message">'+escapeHTML(missing)+'</p>';
+      return estimate;
+    }
+    $("#predictedFeed").textContent=formatNumber(estimate.projected)+" kg";
+    const costText=price!=null?" At "+money(price)+"/kg, the indicative feed budget is "+money(estimate.projected*price)+".":" Record or enter a feed price to calculate the budget.";
+    $("#predictedFeedNote").textContent="Calculated day by day from the saved intake curve and projected live birds for "+estimate.forecastDays+" remaining day"+(estimate.forecastDays===1?"":"s")+"."+costText;
+    if(output){
+      const currentBirds=birdCountOnDate(batch,today());
+      output.innerHTML=
+        '<div class="simulation-results-grid">'+
+          '<div class="simulation-result"><span>Future feed to target harvest</span><strong>'+formatNumber(estimate.projected)+' kg</strong></div>'+
+          '<div class="simulation-result"><span>Estimated feed budget</span><strong>'+(price==null?"Price needed":money(estimate.projected*price))+'</strong></div>'+
+          '<div class="simulation-result"><span>Birds currently accounted for</span><strong>'+formatNumber(currentBirds)+'</strong></div>'+
+          '<div class="simulation-result"><span>Remaining forecast days</span><strong>'+estimate.forecastDays+'</strong></div>'+
+        '</div>'+
+        '<p class="form-help">Daily requirement = live birds on that date × the entered kg per bird per day. Recorded additions, sales and mortality dated during the forecast are applied. No future mortality is invented.</p>';
+    }
+    return estimate;
   }
 
-  $("#recalculateFeedBudgetBtn")?.addEventListener("click", renderFeedBudget);
-  ["forecastScope","farmFeedForecastPeriod","feedStandardStarter","feedStandardGrower","feedStandardFinisher"].forEach(id => {
-    document.getElementById(id)?.addEventListener("input", renderFeedBudget);
-    document.getElementById(id)?.addEventListener("change", renderFeedBudget);
+  function renderFeedIntakeProfile(batch) {
+    const host=$("#feedIntakeStages");
+    if(!host||!batch)return;
+    const profile=feedIntakeProfile(batch);
+    host.innerHTML=FEED_INTAKE_STAGES.map((stage,stageIndex)=>{
+      const rows=[];
+      for(let day=stage.startDay;day<=stage.endDay;day++){
+        const intake=profile[day-1];
+        const threeDay=intake==null?null:intake*3000;
+        rows.push('<tr>'+
+          '<td>Day '+day+'</td>'+
+          '<td><input type="number" min="0.001" max="1" step="0.001" inputmode="decimal" data-feed-intake-day="'+day+'" aria-label="Day '+day+' daily intake kg per bird" value="'+(intake==null?"":feedRateText(intake))+'"></td>'+
+          '<td>'+(intake==null?"—":feedRateText(intake*1000)+' g')+'</td>'+
+          '<td data-feed-intake-three-day="'+day+'">'+(threeDay==null?"—":formatNumber(threeDay)+' kg')+'</td>'+
+          '<td>1</td>'+
+        '</tr>');
+      }
+      return '<details class="feed-intake-stage" '+(stageIndex===0?"open":"")+'>'+
+        '<summary><strong>'+stage.name+'</strong><span>Days '+stage.startDay+'–'+stage.endDay+'</span></summary>'+
+        '<div class="table-container"><table><thead><tr><th>Flock age</th><th>Daily intake (kg/bird)</th><th>Equivalent (g/bird)</th><th>3-day feed for 1,000 birds (kg)</th><th>Days represented</th></tr></thead><tbody>'+rows.join("")+'</tbody></table></div>'+
+      '</details>';
+    }).join("");
+    $("#feedIntakeProfileStatus").textContent=Array.isArray(batch.dailyFeedIntakeKgPerBird)
+      ?"Saved batch intake curve loaded. Edits are not saved until you press Save intake curve."
+      :"Your supplied 50-day intake curve is loaded as the starting profile. Save it to attach it to this batch.";
+    updateFeedIntakeForecast(batch);
+  }
+
+  $("#saveFeedIntakeProfileBtn")?.addEventListener("click",async()=>{
+    const batch=getBatch();
+    if(!batch){notify("Select a broiler batch first.");return;}
+    const profile=feedIntakeProfile(batch);
+    const invalid=profile.findIndex(value=>!Number.isFinite(value)||value<=0);
+    if(invalid>=0){notify("Enter a positive daily intake for Day "+(invalid+1)+" before saving the 50-day curve.");return;}
+    batch.dailyFeedIntakeKgPerBird=profile;
+    const button=$("#saveFeedIntakeProfileBtn");
+    if(button)button.disabled=true;
+    try{
+      await saveData();
+      $("#feedIntakeProfileStatus").textContent="Daily intake curve saved to this batch.";
+      renderFeedIntakeProfile(batch);
+      $("#feedIntakeProfileStatus").textContent="Daily intake curve saved to this batch.";
+      notify("Daily feed intake curve saved.");
+    }catch(error){
+      $("#feedIntakeProfileStatus").textContent="Save failed: "+(error.message||"Please try again.");
+    }finally{if(button)button.disabled=false;}
   });
+
+  $("#resetFeedIntakeProfileBtn")?.addEventListener("click",()=>{
+    const batch=getBatch();
+    if(!batch)return;
+    batch.dailyFeedIntakeKgPerBird=[...DEFAULT_DAILY_FEED_INTAKE_KG_PER_BIRD];
+    renderFeedIntakeProfile(batch);
+    $("#feedIntakeProfileStatus").textContent="The supplied 50-day curve has been restored in this batch. Press Save intake curve to keep it.";
+  });
+
+  document.addEventListener("input",event=>{
+    const input=event.target.closest("[data-feed-intake-day]");
+    if(!input)return;
+    const batch=getBatch();
+    if(!batch)return;
+    const day=Number(input.dataset.feedIntakeDay);
+    if(!Number.isInteger(day)||day<1||day>50)return;
+    const profile=feedIntakeProfile(batch);
+    const raw=String(input.value||"").trim();
+    profile[day-1]=raw===""?null:Number(raw);
+    batch.dailyFeedIntakeKgPerBird=profile;
+    const derived=$('[data-feed-intake-three-day="'+day+'"]');
+    if(derived)derived.textContent=Number.isFinite(profile[day-1])&&profile[day-1]>0?formatNumber(profile[day-1]*3000)+" kg":"—";
+    $("#feedIntakeProfileStatus").textContent="Unsaved intake edit. Press Save intake curve to store it with this batch.";
+    updateFeedIntakeForecast(batch);
+    renderLivePriceSimulation();
+  });
+
   const feedPriceField=$("#feedPriceAssumption");
   feedPriceField?.addEventListener("input",()=>{
     feedPriceField.dataset.userEdited="true";
-    renderFeedBudget();
+    updateFeedIntakeForecast(getBatch());
+    renderLivePriceSimulation();
   });
   feedPriceField?.addEventListener("change",()=>{
-    if (!String(feedPriceField.value||"").trim()) feedPriceField.dataset.userEdited="false";
-    renderFeedBudget();
+    if(!String(feedPriceField.value||"").trim())feedPriceField.dataset.userEdited="false";
+    updateFeedIntakeForecast(getBatch());
+    renderLivePriceSimulation();
   });
-  $("#batchSelect")?.addEventListener("change",()=>renderFeedBudget());
-  document.addEventListener("agripredict:feed-data-updated",()=>renderFeedBudget());
+  $("#batchSelect")?.addEventListener("change",()=>{const batch=getBatch();if(batch)renderFeedIntakeProfile(batch);});
+  document.addEventListener("agripredict:broiler-data-updated",()=>{
+    if($('[data-page="predictions"]')?.classList.contains("active"))renderFeedIntakeProfile(getBatch());
+  });
 
   function renderLivePriceSimulation() {
     const output = $("#priceSimulationOutput");
