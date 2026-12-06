@@ -1690,7 +1690,7 @@
       </div>
       <div class="prediction-timeline-item">
         <strong>Target harvest date</strong>
-        <span>${harvestDate ? formatDate(harvestDate) : "Enter the hatch date and target harvest age"}</span>
+        <span>${harvestDate ? formatDate(harvestDate) : "Enter a flock date and target harvest age"}</span>
       </div>
       <div class="prediction-timeline-item">
         <strong>Days remaining</strong>
