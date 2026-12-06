@@ -154,3 +154,10 @@ test("Predictions uses existing batch setup values before daily records exist", 
   assert.match(html, /id="predictedGrossSales"/);
   assert.match(dashboard, /Setup-based gross sales scenario/);
 });
+
+
+test("the selected batch date and intake profile refresh when the active batch changes",()=>{
+  assert.match(dashboard,/variables: \\(\\) => renderFeedIntakeProfile\\(getBatch\\(\\)\\)/);
+  assert.match(dashboard,/const activePage = \\$("\\.app-page\\.active")\\?\\.dataset\\.page/);
+  assert.match(dashboard,/if \\(activePage !== "home" && activePage !== "overview"\\) renderCurrentPage\\(\\)/);
+});
