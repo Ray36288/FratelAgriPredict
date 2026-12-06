@@ -1248,12 +1248,13 @@
   }
 
   function lifecycleStage(age) {
-    if (age == null) return "Flock date needed";
+    if (age == null) return "Hatch date needed";
     if (age < 1) return "Age not available";
-    if (age <= 3) return "Pre-starter";
-    if (age <= 14) return "Starter";
-    if (age <= 28) return "Grower";
-    return "Finisher";
+    if (age === 1) return "Day-old chicks · Brooding (age guide)";
+    if (age <= 7) return "Brooding (age guide)";
+    if (age <= 14) return "Starter (age guide)";
+    if (age <= 21) return "Grower (age guide)";
+    return "Finisher (age guide)";
   }
 
   /* =======================================================
