@@ -23,12 +23,13 @@ test("finished-feed valuation uses recorded production cost before current formu
   assert.match(feedUI, /return Math\.max\(0, n\(formula\.costPerKg\)\)/);
 });
 
-test("price simulation refreshes from slider, price assumption and feed-data changes", () => {
+test("price simulation uses active formula costs for each intake stage", () => {
   assert.match(dashboard, /priceSimulationChange.*addEventListener\("input", renderLivePriceSimulation\)/);
-  assert.match(dashboard, /feedPriceAssumption/);
-  assert.match(dashboard, /averageFeedCostPerKg/);
+  assert.doesNotMatch(dashboard, /feedPriceAssumption/);
+  assert.match(dashboard, /function formulaForIntakeStage\(stageId\)/);
+  assert.match(dashboard, /function estimateStageFeedCost\(dailyRows\)/);
+  assert.match(dashboard, /formula\.costPerKg/);
   assert.match(dashboard, /agripredict:feed-data-updated/);
-  assert.match(dashboard, /event\.target\.closest\('\[data-view="prices"\]'\)/);
   assert.match(dashboard, /function estimateBatchFeed\(batch, days\)/);
 });
 
@@ -43,14 +44,13 @@ test("initial-weight growth rate uses elapsed days to the actual measurement dat
   assert.match(dashboard, /measurementDay - placementDay/);
 });
 
-test("Predictions preloads the latest feed price per kg and keeps the field editable", () => {
-  assert.match(html, /<input[^>]*type="number"[^>]*id="feedPriceAssumption"/);
-  assert.doesNotMatch(html, /id="feedPriceAssumption"[^>]*(?:readonly|disabled)/i);
-  assert.match(dashboard, /function currentFeedPriceForBatches\(batches\)/);
-  assert.match(dashboard, /latestFeedPrice\(batch\)/);
-  assert.match(dashboard, /function resolveFeedBudgetPrice\(batches\)/);
-  assert.match(dashboard, /field\.dataset\.userEdited!== "true"|field\.dataset\.userEdited!==\"true\"/);
-  assert.match(dashboard, /feedPriceField\.dataset\.userEdited=\"true\"/);
+test("Variables shows four formula-derived cost-per-kg values instead of one manual price", () => {
+  assert.match(html, /id="feedStageFormulaCosts"/);
+  assert.match(html, /option value="pre-starter"/);
+  assert.doesNotMatch(html, /id="feedPriceAssumption"/);
+  assert.match(dashboard, /function formulaForIntakeStage\(stageId\)/);
+  assert.match(dashboard, /normaliseFormulaStage\(formula\.stage\)===stageId/);
+  assert.match(dashboard, /formula\.costPerKg/);
 });
 
 
@@ -92,11 +92,18 @@ test("daily intake edits are batch-specific, saved, and forecast for each future
   assert.match(dashboard, /Math\.min\(Math\.max\(0,Math\.floor\(Number\(days\)\|\|0\)\),stats\.remainingDays\)/);
 });
 
-test("the 3-day 1,000-bird reference is derived from the daily intake, not treated as another input", () => {
-  assert.match(dashboard, /const threeDay=intake==null\?null:intake\*3000/);
-  assert.match(dashboard, /3-day feed for 1,000 birds \(kg\)/);
-  assert.match(html, /Days represented/);
-  assert.match(html, /Days represented[^.]*is 1/);
+test("Variables uses the live batch bird count and recalculates grams and flock feed as intake changes", () => {
+  assert.match(dashboard, /const liveBirds=birdCountOnDate\(batch,today\(\)\)/);
+  assert.match(html, /id="feedIntakeLiveBirds"/);
+  assert.match(dashboard, /const grams=intake==null\?null:intake\*1000/);
+  assert.match(dashboard, /const flockDailyKg=intake==null\?null:intake\*liveBirds/);
+  assert.match(dashboard, /data-feed-intake-grams=/);
+  assert.match(dashboard, /data-feed-intake-flock-kg=/);
+  assert.match(dashboard, /gramsCell\.textContent=Number\.isFinite\(intake\)/);
+  assert.match(dashboard, /flockCell\.textContent=Number\.isFinite\(intake\)/);
+  assert.match(html, /Live birds \(automatic\)/);
+  assert.match(html, /Daily feed for live flock \(kg\)/);
+  assert.doesNotMatch(html, /3-day feed for 1,000 birds/);
 });
 
 test("Feed Management reuses the same Predictions intake curve and no longer asks for a second daily rate", () => {

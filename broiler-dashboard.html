@@ -16,7 +16,7 @@
   <script src="cloud-data.js?v=20261206-2" defer></script>
   <script src="broiler-feed.js?v=20261206-6" defer></script>
   <script src="broiler-feed-ui.js?v=20261206-5" defer></script>
-  <script src="broiler-dashboard.js?v=20261206-22" defer></script>
+  <script src="broiler-dashboard.js?v=20261206-23" defer></script>
   <script src="broiler-overview-analytics.js?v=20261203-2" defer></script>
   <script src="broiler-capex.js?v=20261203-1" defer></script>
   <script src="agri-forecast-intelligence.js" defer></script>
@@ -1256,16 +1256,18 @@
               <p><strong>Initial age at placement:</strong> <span id="feedIntakeInitialAge">Not recorded</span></p>
               <p id="feedIntakeStartDateSource">Current flock age is calculated from the placement date and the initial age recorded in Batch Information.</p>
               <p><strong>Current flock age:</strong> <span id="feedIntakeCurrentAge">Not available</span></p>
+              <p><strong>Current live birds (automatic):</strong> <span id="feedIntakeLiveBirds">Not available</span></p>
             </div>
             <div class="feed-intake-intro">
               <p><strong>Unit:</strong> kg per bird per day. Enter the actual daily intake values for this batch; no example values are preloaded.</p>
               <p><strong>Stage bands:</strong> Pre-starter Days 1–3 · Starter Days 4–14 · Grower Days 15–28 · Finisher Days 29–50.</p>
+              <p><strong>Automatic flock calculation:</strong> Live birds = birds placed + additions − mortality − sales/transfers out. Daily flock feed = kg per bird × current live birds.</p>
             </div>
-            <div class="forecast-controls">
-              <div class="form-field">
-                <label for="feedPriceAssumption">Feed price for budget (UGX/kg)</label>
-                <input type="number" id="feedPriceAssumption" min="0" step="1" placeholder="Uses latest recorded price">
-                <small class="field-help">Prefilled from the latest recorded feed price or production cost. You can change it.</small>
+            <div class="feed-intake-intro">
+              <h3>Feed formula costs by stage</h3>
+              <p>Costs are read from the latest active saved formula for each stage. Update the formula in Feed Management to change its cost per kg.</p>
+              <div id="feedStageFormulaCosts" class="table-container">
+                <p class="empty-message">Loading active feed formula costs…</p>
               </div>
             </div>
             <div class="form-actions feed-intake-actions">
@@ -1276,7 +1278,7 @@
             <div id="feedIntakeStages" class="feed-intake-stages">
               <p class="empty-message">Daily intake stages will appear here.</p>
             </div>
-            <p class="form-help">The “3-day feed for 1,000 birds” column is a reference calculation only: daily intake × 1,000 birds × 3 days. “Days represented” is 1 because each intake value applies to one flock-age day. Future mortality is not assumed.</p>
+            <p class="form-help">The grams column is recalculated from kg × 1,000 whenever an intake value changes. Live bird numbers are pulled from the selected batch and its saved bird additions, mortality, sales and transfers. The daily flock requirement is recalculated from the current live count; future flock movements are applied separately in Predictions.</p>
           </article>
         </section>
 
@@ -2100,6 +2102,7 @@
                     <label for="formulaStage">Production Stage</label>
                     <select id="formulaStage">
                         <option value="">Select stage</option>
+                        <option value="pre-starter">Pre-starter</option>
                         <option value="starter">Starter</option>
                         <option value="grower">Grower</option>
                         <option value="finisher">Finisher</option>
