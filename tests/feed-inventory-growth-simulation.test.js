@@ -64,11 +64,13 @@ test("Predictions shows a planning baseline without inventing measured growth", 
 });
 
 
-test("Predictions lets farmers add a missing actual hatch date without substituting placement date", () => {
+test("Predictions uses a saved placement date for older batches and only requests a date when none is saved", () => {
   assert.match(html, /id="predictionHatchDateRecovery"/);
   assert.match(html, /id="predictionHatchDateInput"/);
   assert.match(html, /id="savePredictionHatchDateBtn"/);
-  assert.match(dashboard, /The actual chick hatch date is missing from this saved batch/);
+  assert.match(dashboard, /This batch has no valid saved hatch or placement date/);
+  assert.match(dashboard, /function flockDateBasis\(batch\)/);
+  assert.match(dashboard, /return \{ date: placementDate, kind: "placement" \}/);
   assert.match(dashboard, /batch\.hatchDate = hatchDate/);
   assert.match(dashboard, /await saveData\(\)/);
   assert.doesNotMatch(dashboard, /batch\.hatchDate\s*=\s*batch\.placementDate/);
@@ -85,10 +87,12 @@ test("Overview lifecycle bar displays the original brooding, starter, grower and
   assert.match(dashboard, /classList\.toggle\("is-current", isCurrent\)/);
 });
 
-test("Predictions calculates harvest date from saved target age even for older batches", () => {
-  assert.match(dashboard, /const targetAge = Number\.isInteger\(rawTargetAge\) && rawTargetAge > 0 \? rawTargetAge : null;/);
+test("Predictions keeps the already-saved target market date as the harvest date", () => {
+  assert.match(dashboard, /function savedHarvestDate\(batch\)/);
+  assert.match(dashboard, /function targetHarvestDate\(batch, targetAge\)/);
+  assert.match(dashboard, /const targetDate = targetHarvestDate\(batch, stats\.targetAge\)/);
+  assert.match(dashboard, /const targetAgeFromDate = savedDate && dateBasis/);
   assert.ok(dashboard.includes("<strong>Target harvest date</strong>"));
-  assert.match(dashboard, /const harvestDate = stats\.targetAge != null && batch\.hatchDate/);
 });
 
 test("Predictions uses existing batch setup values before daily records exist", () => {
