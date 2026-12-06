@@ -144,3 +144,10 @@ test("Growth is registered as its own navigable page",()=>{
   assert.match(dashboardJS,/if \(view === "growth"\) renderGrowth\(\)/);
   assert.equal((dashboard.match(/data-page="growth"/g)||[]).length,1);
 });
+
+test("harvest-date preview refreshes for both typed edits and native date-picker changes",()=>{
+  assert.match(dashboardJS,/batchSetupForm\.addEventListener\("input", refreshDatePreview\)/);
+  assert.match(dashboardJS,/batchSetupForm\.addEventListener\("change", refreshDatePreview\)/);
+  assert.match(dashboardJS,/updateCalculatedHatchDatePreview\(\);\s*\n\s*try \{/);
+  assert.match(dashboard,/Calculated harvest date:<\/strong> <span id="calculatedTargetHarvestDate"/);
+});

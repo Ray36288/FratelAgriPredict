@@ -602,10 +602,15 @@
     }
   }
 
-  $("#batchSetupForm").addEventListener("input", event => {
-    if (["placementDate", "initialAgeDays", "targetAgeDays"].includes(event.target.name)) updateCalculatedHatchDatePreview();
-  });
-  $("#batchSetupForm").addEventListener("submit", createOrUpdateBatch);
+  const batchSetupForm = $("#batchSetupForm");
+  const refreshDatePreview = event => {
+    if (["placementDate", "initialAgeDays", "targetAgeDays"].includes(event.target.name)) {
+      updateCalculatedHatchDatePreview();
+    }
+  };
+  batchSetupForm.addEventListener("input", refreshDatePreview);
+  batchSetupForm.addEventListener("change", refreshDatePreview);
+  batchSetupForm.addEventListener("submit", createOrUpdateBatch);
 
   $("#addBatchBtn")?.addEventListener("click", () => showSetup());
   $("#settingsAddBatchBtn")?.addEventListener("click", () => showSetup());
@@ -2578,6 +2583,7 @@ function renderPriceSimulation() {
 
     const dateInput = $("#placementDate");
     if (dateInput && !dateInput.value) dateInput.value = today();
+    updateCalculatedHatchDatePreview();
 
     try {
       if (!window.FratelCloud) throw new Error("Cloud data service is missing from this page.");
