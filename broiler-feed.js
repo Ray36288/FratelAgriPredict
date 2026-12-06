@@ -991,6 +991,50 @@
     return record;
   }
 
+  function updateProduction(productionId, changes) {
+    const record = state.production.find(item => item.id === productionId);
+    if (!record) throw new Error("Production record not found.");
+    const formula = state.formulas.find(item => item.id === (changes.formulaId === undefined ? record.formulaId : changes.formulaId) && item.status === "active");
+    if (!formula) throw new Error("Select an active formula.");
+    const quantity = positive(changes.quantity === undefined ? record.quantity : changes.quantity, "Production quantity");
+    const dateValue = changes.date === undefined ? record.date : changes.date;
+    if (!dateIsValid(dateValue)) throw new Error("Production date is invalid.");
+    const oldRaw = state.rawMovements.filter(item => item.reference === record.id && item.type === "production_use");
+    const oldFinished = state.finishedMovements.filter(item => item.reference === record.id && item.type === "production");
+    if (!oldFinished.length) throw new Error("The original finished-feed stock entry is missing. Production was not changed.");
+    if (finishedStock(record.formulaId) + 0.000001 < record.quantity) throw new Error("This lot cannot be edited because some finished feed has already been allocated or used. Reconcile finished-feed stock first.");
+    const scale = quantity / formula.totalWeight;
+    for (const item of formula.items.map(item => ({ingredientId:item.ingredientId,quantity:item.quantity*scale}))) {
+      const available = rawStock(item.ingredientId) + oldRaw.filter(m => m.ingredientId === item.ingredientId).reduce((sum,m) => sum + Math.abs(number(m.quantity)),0);
+      if (available + 0.000001 < item.quantity) throw new Error("Insufficient stock of " + (getIngredient(item.ingredientId)?.name || "an ingredient") + " to update this production lot.");
+    }
+    const productionSnapshot=state.production.slice(), rawSnapshot=state.rawMovements.slice(), finishedSnapshot=state.finishedMovements.slice();
+    try {
+      state.rawMovements=state.rawMovements.filter(item => !(item.reference===record.id && item.type==="production_use"));
+      state.finishedMovements=state.finishedMovements.filter(item => !(item.reference===record.id && item.type==="production"));
+      state.production=state.production.filter(item => item.id!==record.id);
+      const replacement=produceFeed({formulaId:formula.id,quantity,date:dateValue,batchNumber:changes.batchNumber===undefined?record.batchNumber:changes.batchNumber,notes:changes.notes===undefined?record.notes:changes.notes});
+      const newId=replacement.id; replacement.id=record.id;
+      state.rawMovements.forEach(item=>{if(item.reference===newId)item.reference=record.id;});
+      state.finishedMovements.forEach(item=>{if(item.reference===newId)item.reference=record.id;});
+      return replacement;
+    } catch(error) {
+      state.production=productionSnapshot; state.rawMovements=rawSnapshot; state.finishedMovements=finishedSnapshot; throw error;
+    }
+  }
+
+  function deleteProduction(productionId) {
+    const record=state.production.find(item=>item.id===productionId);
+    if(!record) throw new Error("Production record not found.");
+    const finished=state.finishedMovements.filter(item=>item.reference===record.id && item.type==="production");
+    if(!finished.length) throw new Error("The original finished-feed stock entry is missing. Production was not deleted.");
+    if(finishedStock(record.formulaId)+0.000001<record.quantity) throw new Error("This lot cannot be deleted because some finished feed has already been allocated or used. Reconcile finished-feed stock first.");
+    state.rawMovements=state.rawMovements.filter(item=>!(item.reference===record.id && item.type==="production_use"));
+    state.finishedMovements=state.finishedMovements.filter(item=>!(item.reference===record.id && item.type==="production"));
+    state.production=state.production.filter(item=>item.id!==record.id);
+    return record;
+  }
+
   /* ============================================================
      8. BROILER BATCH REGISTRATION
      ============================================================ */
@@ -1636,6 +1680,8 @@
     reviseFormula: persistAfter(reviseFormula),
     deleteFormula: persistAfter(deleteFormula),
     produceFeed: persistAfter(produceFeed),
+    updateProduction: persistAfter(updateProduction),
+    deleteProduction: persistAfter(deleteProduction),
     addBatch: persistAfter(addBatch),
     getBatch,
     batchAge,
