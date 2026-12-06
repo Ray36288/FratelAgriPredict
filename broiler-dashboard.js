@@ -1859,42 +1859,76 @@
       .sort((a,b) => String(b.date || "").localeCompare(String(a.date || "")))[0]?.price || 0;
   }
 
-  const feedStandardDefaults = { starter: 35, grower: 75, finisher: 120 };
-  function dailyFeedStandard(age, controls) {
-    if (age <= 14) return number(controls.starter) / 1000;
-    if (age <= 28) return number(controls.grower) / 1000;
-    return number(controls.finisher) / 1000;
+  const DEFAULT_DAILY_FEED_INTAKE_KG_PER_BIRD = [
+    0.01,0.015,0.02,0.03,0.032,0.035,0.038,0.04,0.044,0.05,
+    0.057,0.064,0.073,0.08,0.084,0.091,0.098,0.105,0.111,0.118,
+    0.125,0.131,0.137,0.143,0.149,0.154,0.16,0.165,0.169,0.174,
+    0.178,0.183,0.187,0.191,0.198,0.202,0.206,0.209,0.213,0.217,
+    0.22,0.224,0.228,0.232,0.236,0.239,0.243,0.247,0.25,0.253
+  ];
+
+  const FEED_INTAKE_STAGES = [
+    {name:"Pre-starter",startDay:1,endDay:3},
+    {name:"Starter",startDay:4,endDay:14},
+    {name:"Grower",startDay:15,endDay:28},
+    {name:"Finisher",startDay:29,endDay:50}
+  ];
+
+  function feedIntakeProfile(batch) {
+    const saved = batch?.dailyFeedIntakeKgPerBird;
+    if (!Array.isArray(saved) || saved.length === 0) {
+      return [...DEFAULT_DAILY_FEED_INTAKE_KG_PER_BIRD];
+    }
+    return Array.from({length:50},(_,index)=>{
+      const value=saved[index];
+      if(value==null||value==="")return null;
+      const parsed=Number(value);
+      return Number.isFinite(parsed)&&parsed>0?parsed:null;
+    });
+  }
+
+  function feedRateText(value) {
+    return Number.isFinite(Number(value))
+      ? Number(value).toFixed(3).replace(/0+$/,"").replace(/\.$/,"")
+      : "—";
+  }
+
+  function birdCountOnDate(batch, date) {
+    const targetSerial=dateSerial(date);
+    if(targetSerial==null)return 0;
+    let birds=Math.max(0,number(batch?.initialBirds));
+    getRecords(batch).forEach(record=>{
+      const type=String(record.type||"").toLowerCase();
+      if(!["addition","mortality","sale","transfer"].includes(type))return;
+      const serial=dateSerial(record.date);
+      if(serial==null||serial>targetSerial)return;
+      const quantity=Math.max(0,number(record.quantity));
+      if(type==="addition"||(type==="transfer"&&record.direction==="in"))birds+=quantity;
+      else if(type==="mortality"||type==="sale"||(type==="transfer"&&record.direction==="out"))birds-=quantity;
+    });
+    return Math.max(0,birds);
   }
 
   function estimateBatchFeed(batch, days) {
-    const stats = calculate(batch);
-    if (stats.age == null || stats.targetAge == null || stats.remainingDays == null) {
-      return {batch,birds:Math.max(0,stats.alive),projected:null,actualDailyKg:null,stats};
+    const stats=calculate(batch);
+    const unavailable={batch,birds:birdCountOnDate(batch,today()),projected:null,knownProjected:0,forecastDays:0,missingDays:[],stats};
+    if(stats.age==null||stats.targetAge==null||stats.remainingDays==null)return unavailable;
+    const forecastDays=Math.min(Math.max(0,Math.floor(Number(days)||0)),stats.remainingDays);
+    const profile=feedIntakeProfile(batch);
+    const missingDays=[];
+    const dailyRows=[];
+    let projected=0;
+    for(let offset=1;offset<=forecastDays;offset++){
+      const age=stats.age+offset;
+      const intake=profile[age-1];
+      if(!Number.isFinite(intake)||intake<=0){missingDays.push(age);continue;}
+      const forecastDate=addDaysToISODate(today(),offset);
+      const birds=birdCountOnDate(batch,forecastDate);
+      const feedKg=birds*intake;
+      projected+=feedKg;
+      dailyRows.push({date:forecastDate,age,birds,intakeKgPerBird:intake,feedKg,stage:FEED_INTAKE_STAGES.find(stage=>age>=stage.startDay&&age<=stage.endDay)?.name||"Beyond supplied profile"});
     }
-    const todaySerial = dateSerial(today());
-    const feedRows = Array.isArray(stats.feedRecords) ? stats.feedRecords : [];
-    const recent = feedRows.filter(record => {
-      const serial = dateSerial(record.date);
-      return serial != null && todaySerial != null &&
-        serial <= todaySerial && serial >= todaySerial - 13 && number(record.quantity) > 0;
-    });
-    const actualDailyKg = recent.length
-      ? recent.reduce((sum,record)=>sum+number(record.quantity),0) / Math.max(1,Math.min(14,stats.age))
-      : (feedRows.length && stats.age > 0 ? stats.feedConsumed / stats.age : null);
-    const birds = Math.max(0, stats.alive);
-    const standards = {
-      starter: $("#feedStandardStarter")?.value || feedStandardDefaults.starter,
-      grower: $("#feedStandardGrower")?.value || feedStandardDefaults.grower,
-      finisher: $("#feedStandardFinisher")?.value || feedStandardDefaults.finisher
-    };
-    const forecastDays = Math.min(Math.max(0,Number(days)||0),stats.remainingDays);
-    let projected = 0;
-    for (let d = 1; d <= forecastDays; d++) {
-      const age = stats.age + d;
-      const standardDaily = dailyFeedStandard(age, standards) * birds;
-      projected += actualDailyKg !== null ? actualDailyKg : standardDaily;
-    }
-    return {batch,birds,projected,actualDailyKg,forecastDays,stats};
+    return {batch,birds:birdCountOnDate(batch,today()),projected:missingDays.length?null:projected,knownProjected:projected,forecastDays,dailyRows,missingDays,stats};
   }
 
   function currentFeedPriceForBatches(batches) {
