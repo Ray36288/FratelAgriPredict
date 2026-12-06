@@ -57,11 +57,16 @@ test("future requirement is summed day by day from intake per bird and live bird
   assert.doesNotMatch(dashboardJS,/feedStandardDefaults|dailyFeedStandard|forecastScope|farmFeedForecastPeriod/);
 });
 
-test("the 3-day 1,000-bird reference is a derived display, not a separate input",()=>{
-  assert.match(dashboardJS,/const threeDay=intake==null\?null:intake\*3000/);
-  assert.match(dashboardJS,/3-day feed for 1,000 birds \(kg\)/);
-  assert.match(dashboard,/Days represented/);
-  assert.match(dashboard,/Days represented[^.]*is 1/);
+test("Variables derives daily flock requirement from live birds and refreshes gram conversions",()=>{
+  assert.match(dashboardJS,/const liveBirds=birdCountOnDate\(batch,today\(\)\)/);
+  assert.match(dashboardJS,/const grams=intake==null\?null:intake\*1000/);
+  assert.match(dashboardJS,/const flockDailyKg=intake==null\?null:intake\*liveBirds/);
+  assert.match(dashboardJS,/data-feed-intake-grams=/);
+  assert.match(dashboardJS,/data-feed-intake-flock-kg=/);
+  assert.match(dashboardJS,/gramsCell\.textContent=Number\.isFinite\(intake\)/);
+  assert.match(dashboardJS,/flockCell\.textContent=Number\.isFinite\(intake\)/);
+  assert.match(dashboardJS,/Live birds \(automatic\)/);
+  assert.match(dashboardJS,/Daily feed for live flock \(kg\)/);
 });
 
 test("Feed Management forecast and scenarios reuse the same batch intake curve",()=>{

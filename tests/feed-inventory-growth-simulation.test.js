@@ -28,7 +28,7 @@ test("price simulation uses active formula costs for each intake stage", () => {
   assert.doesNotMatch(dashboard, /feedPriceAssumption/);
   assert.match(dashboard, /function formulaForIntakeStage\(stageId\)/);
   assert.match(dashboard, /function estimateStageFeedCost\(dailyRows\)/);
-  assert.match(dashboard, /formula\.costPerKg/);
+  assert.match(dashboard, /Number\(formula\?\.costPerKg\)/);
   assert.match(dashboard, /agripredict:feed-data-updated/);
   assert.match(dashboard, /function estimateBatchFeed\(batch, days\)/);
 });
@@ -50,7 +50,7 @@ test("Variables shows four formula-derived cost-per-kg values instead of one man
   assert.doesNotMatch(html, /id="feedPriceAssumption"/);
   assert.match(dashboard, /function formulaForIntakeStage\(stageId\)/);
   assert.match(dashboard, /normaliseFormulaStage\(formula\.stage\)===stageId/);
-  assert.match(dashboard, /formula\.costPerKg/);
+  assert.match(dashboard, /Number\(formula\?\.costPerKg\)/);
 });
 
 
