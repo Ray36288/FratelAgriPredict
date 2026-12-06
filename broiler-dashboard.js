@@ -593,36 +593,6 @@
     }
   }
 
-  $("#savePredictionHatchDateBtn")?.addEventListener("click", async () => {
-    const batch = getBatch();
-    const input = $("#predictionHatchDateInput");
-    const hatchDate = input?.value || "";
-    if (!batch) {
-      notify("Select a batch before saving its hatch date.");
-      return;
-    }
-    if (dateSerial(hatchDate) == null) {
-      notify("Enter a valid actual chick hatch date.");
-      input?.focus();
-      return;
-    }
-
-    const previousHatchDate = batch.hatchDate;
-    const button = $("#savePredictionHatchDateBtn");
-    if (button) button.disabled = true;
-    batch.hatchDate = hatchDate;
-    try {
-      await saveData();
-      renderPredictions();
-      notify("Actual chick hatch date saved to this batch.");
-    } catch (error) {
-      batch.hatchDate = previousHatchDate;
-      notify("The hatch date could not be saved: " + (error.message || "Please try again."));
-    } finally {
-      if (button) button.disabled = false;
-    }
-  });
-
   $("#batchSetupForm").addEventListener("submit", createOrUpdateBatch);
 
   $("#addBatchBtn")?.addEventListener("click", () => showSetup());
@@ -1584,13 +1554,6 @@
       : !ageBasis
         ? "This batch has no valid saved hatch or placement date. Add its existing date in Batch Settings."
         : "The target harvest date and target age are missing or invalid. Check Batch Settings.";
-    const hatchDateRecovery = $("#predictionHatchDateRecovery");
-    const hatchDateInput = $("#predictionHatchDateInput");
-    if (hatchDateRecovery) hatchDateRecovery.hidden = Boolean(ageBasis);
-    if (hatchDateInput && document.activeElement !== hatchDateInput) {
-      hatchDateInput.value = batch.hatchDate || "";
-    }
-
     $("#predictedBirds").textContent = `${formatNumber(stats.alive)} birds`;
     $("#predictedBirdsNote").textContent =
       `Opening flock: ${formatNumber(batch.initialBirds)} birds, less ${formatNumber(stats.mortality)} recorded deaths and ${formatNumber(stats.sold)} recorded sales. This is the current count; future losses are not assumed.`;
@@ -1984,6 +1947,18 @@
     const host=$("#feedIntakeStages");
     if(!host||!batch)return;
     const profile=feedIntakeProfile(batch);
+    const dateBasis=flockDateBasis(batch);
+    const startDate=$("#feedIntakeStartDate");
+    const startDateSource=$("#feedIntakeStartDateSource");
+    const currentAge=$("#feedIntakeCurrentAge");
+    if(startDate)startDate.textContent=dateBasis?formatDate(dateBasis.date):"Not saved in Batch Information";
+    if(startDateSource)startDateSource.textContent=dateBasis
+      ?dateBasis.kind==="hatch"
+        ?"Using the saved chick hatch date from Batch Information."
+        :"No hatch date is saved. Using the saved placement date from Batch Information as the age reference."
+      :"No hatch or placement date is saved. Add the date under Batch Information; Variables does not have a separate date field.";
+    const intakeStats=calculate(batch);
+    if(currentAge)currentAge.textContent=intakeStats.age==null?"Not available": "Day "+intakeStats.age;
     host.innerHTML=FEED_INTAKE_STAGES.map((stage,stageIndex)=>{
       const rows=[];
       for(let day=stage.startDay;day<=stage.endDay;day++){
