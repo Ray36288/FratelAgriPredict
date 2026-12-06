@@ -156,6 +156,11 @@ test("Predictions uses existing batch setup values before daily records exist", 
 });
 
 
+test("editing Batch Information saves the placement date used by Variables",()=>{
+  assert.match(dashboard,/batch\.placementDate = values\.placementDate/);
+  assert.match(dashboard,/batch\.hatchDate = values\.hatchDate/);
+});
+
 test("the selected batch date and intake profile refresh when the active batch changes",()=>{
   assert.ok(dashboard.includes("variables: () => renderFeedIntakeProfile(getBatch())"));
   assert.ok(dashboard.includes('const activePage = $(".app-page.active")?.dataset.page;'));
