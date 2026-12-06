@@ -574,6 +574,7 @@
     batch.initialBirds = initialBirds;
     batch.chickCost = number(values.chickCost);
     batch.hatchDate = values.hatchDate;
+    batch.placementDate = values.placementDate;
     batch.initialWeight = number(values.initialWeight);
     batch.targetAgeDays = targetAgeDays;
     batch.targetAgeConfirmed = true;
