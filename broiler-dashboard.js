@@ -152,14 +152,12 @@
           : [];
 
     batch.placementDate = isoDate(batch.placementDate);
-    batch.targetMarketDate = isoDate(batch.targetMarketDate);
+    delete batch.targetMarketDate;
     const initialAgeDays = Number(batch.initialAgeDays);
     batch.initialAgeDays = Number.isInteger(initialAgeDays) && initialAgeDays >= 1 ? initialAgeDays : null;
     batch.hatchDate = batch.initialAgeDays != null && batch.placementDate
       ? addDaysToISODate(batch.placementDate, 1 - batch.initialAgeDays)
       : isoDate(batch.hatchDate);
-    const calculatedHarvestDate = targetHarvestDate(batch, Number(batch.targetAgeDays));
-    batch.targetMarketDate = calculatedHarvestDate || null;
     batch.id ||= makeId();
 
     return batch;
@@ -584,7 +582,6 @@
     batch.hatchDate = addDaysToISODate(values.placementDate, 1 - initialAgeDays);
     batch.initialWeight = number(values.initialWeight);
     batch.targetAgeDays = targetAgeDays;
-    batch.targetMarketDate = addDaysToISODate(values.placementDate, targetAgeDays - initialAgeDays);
     batch.targetAgeConfirmed = true;
     batch.targetWeight = number(values.targetWeight);
     batch.expectedPrice = number(values.expectedPrice);
@@ -1692,7 +1689,7 @@
       <ul>
         ${confidenceItems.map(item => `<li>${escapeHTML(item)}</li>`).join("")}
       </ul>
-      <p>Harvest date uses the target date already saved for this batch when available; otherwise it is calculated from the saved hatch date or, for older flocks without one, the placement date and target age. Gross sales use the farmer's price basis and current accounted-for birds. Harvest-weight projections require measured weights. The current bird count is not a prediction of future survival.</p>
+      <p>Harvest date is calculated only from the placement date, initial age at placement and target harvest age. No separately entered harvest date is used. Gross sales use the farmer's price basis and current accounted-for birds. Harvest-weight projections require measured weights. The current bird count is not a prediction of future survival.</p>
     `;
   }
 
