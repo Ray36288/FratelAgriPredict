@@ -68,7 +68,7 @@ test("automatic feed plan supports original batch age, placement, events and far
   assert.ok(dashboardJS.includes("if (!values.hatchDate && !editingBatchId)"));
   assert.ok(dashboardJS.includes("targetAgeDays = Number(values.targetAgeDays)"));
   assert.ok(dashboardJS.includes("batch.targetAgeConfirmed = true"));
-  assert.ok(dashboardJS.includes("field.value = values[name] ?? \"\";"));
+  assert.ok(dashboardJS.includes("field.value = derivedTargetAge ? String(targetAgeFromSavedDate) : values[name] ?? \"\";"));
   assert.ok(!dashboardJS.includes("editBatch.targetAgeConfirmed !== true"));
 });
 
