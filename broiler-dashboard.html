@@ -16,7 +16,7 @@
   <script src="cloud-data.js?v=20261206-2" defer></script>
   <script src="broiler-feed.js?v=20261206-5" defer></script>
   <script src="broiler-feed-ui.js?v=20261206-4" defer></script>
-  <script src="broiler-dashboard.js?v=20261206-19" defer></script>
+  <script src="broiler-dashboard.js?v=20261206-20" defer></script>
   <script src="broiler-overview-analytics.js?v=20261203-2" defer></script>
   <script src="broiler-capex.js?v=20261203-1" defer></script>
   <script src="agri-forecast-intelligence.js" defer></script>
@@ -195,7 +195,8 @@
                 placeholder="Enter your target harvest age"
                 required
               >
-              <small class="field-help">For existing batches, confirm this value is the farmer's actual target. Values saved by the previous system may have been defaults and will not be used until re-entered here.</small>
+              <small class="field-help">The harvest date is calculated automatically from placement date, initial age at placement and this target age.</small>
+              <p id="calculatedTargetHarvestDate" class="field-help" aria-live="polite">Enter placement date, initial age and target age to calculate harvest date.</p>
             </div>
 
             <div class="form-field">
@@ -1312,7 +1313,7 @@
             <article class="prediction-card">
               <span class="prediction-label">Expected harvest date</span>
               <strong id="predictedHarvestDate">Not available</strong>
-              <small id="predictedHarvestNote">Uses the saved target harvest date when available, or calculates it from the saved flock date and target age.</small>
+              <small id="predictedHarvestNote">Automatically calculated from placement date, initial age at placement and target harvest age.</small>
             </article>
 
             <article class="prediction-card">

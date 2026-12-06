@@ -136,12 +136,13 @@ test("Overview lifecycle bar displays the original brooding, starter, grower and
   assert.match(dashboard, /classList\.toggle\("is-current", isCurrent\)/);
 });
 
-test("Predictions keeps the already-saved target market date as the harvest date", () => {
-  assert.match(dashboard, /function savedHarvestDate\(batch\)/);
+test("Predictions calculates harvest date from placement date, initial age and target age", () => {
   assert.match(dashboard, /function targetHarvestDate\(batch, targetAge\)/);
-  assert.match(dashboard, /const targetDate = targetHarvestDate\(batch, stats\.targetAge\)/);
-  assert.match(dashboard, /const targetAgeFromDate = savedDate && dateBasis/);
-  assert.ok(dashboard.includes("<strong>Target harvest date</strong>"));
+  assert.match(dashboard, /addDaysToISODate\(basis\.date, age - basis\.initialAgeDays\)/);
+  assert.match(dashboard, /const remainingDays = age != null && targetAge != null/);
+  assert.match(dashboard, /batch\.targetMarketDate = addDaysToISODate\(values\.placementDate, targetAgeDays - initialAgeDays\)/);
+  assert.match(html, /id="calculatedTargetHarvestDate"/);
+  assert.ok(html.includes("<strong>Target harvest date</strong>"));
 });
 
 test("Predictions uses existing batch setup values before daily records exist", () => {

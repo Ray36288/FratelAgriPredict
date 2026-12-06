@@ -128,18 +128,18 @@ test("feed planner can use placement date for an older batch without a saved hat
   assert.equal(schedule.targetAgeDays,35);
 });
 
-test("batch schedule counts from initial age at placement and respects the saved harvest date",()=>{
+test("batch schedule uses target harvest age even when a previously saved harvest date conflicts",()=>{
   const model=E.createDefaultModel();
   const schedule=E.buildFlockScheduleFromBatch(model,{
-    initialBirds:1000,initialAgeDays:1,hatchDate:"2026-11-04",
+    initialBirds:1000,initialAgeDays:1,hatchDate:"2026-11-29",
     placementDate:"2026-11-29",targetMarketDate:"2026-12-08",
     targetAgeDays:35,records:[]
   },{asOfDate:"2026-12-06",startAtCurrentAge:true});
   assert.equal(schedule.ageBasis,"placement-date-and-initial-age");
   assert.equal(schedule.currentAgeDays,8);
-  assert.equal(schedule.targetAgeDays,10);
+  assert.equal(schedule.targetAgeDays,35);
   assert.equal(schedule.planStartAgeDays,8);
-  assert.equal(schedule.planDays,3);
+  assert.equal(schedule.planDays,28);
 });
 
 test("older chicks retain their initial age when age advances from farm placement",()=>{
@@ -153,7 +153,7 @@ test("older chicks retain their initial age when age advances from farm placemen
   assert.equal(schedule.targetAgeDays,35);
 });
 
-test("feed planner uses the already-saved target market date instead of recalculating from a conflicting target age",()=>{
+test("feed planner uses target age instead of a stale conflicting target market date",()=>{
   const model=E.createDefaultModel();
   const schedule=E.buildFlockScheduleFromBatch(model,{
     initialBirds:100,
@@ -165,21 +165,22 @@ test("feed planner uses the already-saved target market date instead of recalcul
   },{asOfDate:"2026-12-06",startAtCurrentAge:true});
   assert.equal(schedule.ageBasis,"hatch-date");
   assert.equal(schedule.currentAgeDays,6);
-  assert.equal(schedule.targetAgeDays,10);
+  assert.equal(schedule.targetAgeDays,45);
   assert.equal(schedule.planStartAgeDays,6);
-  assert.equal(schedule.planDays,5);
+  assert.equal(schedule.planDays,40);
 });
 
-test("feed planner derives the harvest age from the saved market date for an older batch without a hatch date",()=>{
+test("feed planner does not infer target age from a saved market date when target age is missing",()=>{
   const model=E.createDefaultModel();
   const schedule=E.buildFlockScheduleFromBatch(model,{
     initialBirds:100,placementDate:"2026-12-03",targetMarketDate:"2026-12-10",records:[]
   },{asOfDate:"2026-12-06",startAtCurrentAge:true});
-  assert.equal(schedule.ageBasis,"placement-date");
-  assert.equal(schedule.currentAgeDays,4);
-  assert.equal(schedule.targetAgeDays,8);
-  assert.equal(schedule.planStartAgeDays,4);
-  assert.equal(schedule.planDays,5);
+  assert.throws(
+    ()=>E.buildFlockScheduleFromBatch(E.createDefaultModel(),{
+      initialBirds:100,placementDate:"2026-12-03",targetMarketDate:"2026-12-10",records:[]
+    },{asOfDate:"2026-12-06",startAtCurrentAge:true}),
+    /target harvest age in Batch Information/
+  );
 });
 
 test("feed planner rejects an invalid hatch-to-placement date order and missing target age",()=>{

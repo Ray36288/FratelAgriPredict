@@ -202,14 +202,9 @@ function buildFlockScheduleFromBatch(modelInput,batch,options={}){
   const baseSerial=dateSerial(baseDate,"Hatch date or placement date");
   if(!hasInitialAge&&placementSerial<baseSerial)throw new RangeError("Placement date cannot be earlier than the hatch date.");
   const placementAge=hasInitialAge?configuredInitialAge:placementSerial-baseSerial+1;
-  const targetMarketDate=String(batch.targetMarketDate||"");
-  const targetMarketSerial=targetMarketDate?dateSerial(targetMarketDate,"Target harvest date"):null;
-  if(targetMarketSerial!=null&&targetMarketSerial<placementSerial)throw new RangeError("Target harvest date cannot be earlier than the placement date.");
-  const dateBasedAge=targetMarketSerial==null?null:
-    hasInitialAge?configuredInitialAge+targetMarketSerial-placementSerial:targetMarketSerial-baseSerial+1;
   const enteredTargetAge=Number(batch.targetAgeDays);
-  const targetAge=Number.isInteger(dateBasedAge)&&dateBasedAge>0?dateBasedAge:enteredTargetAge;
-  if(!Number.isInteger(targetAge)||targetAge<=0)throw new RangeError("Enter the farmer's target harvest age or save a target harvest date for this batch before planning feed.");
+  const targetAge=enteredTargetAge;
+  if(!Number.isInteger(targetAge)||targetAge<=0)throw new RangeError("Enter the farmer's target harvest age in Batch Information before planning feed.");
   const asOfDate=String(options.asOfDate||localToday());
   const asOfSerial=dateSerial(asOfDate,"Planning date");
   const currentAge=Math.max(placementAge,hasInitialAge
