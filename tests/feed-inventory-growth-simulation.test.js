@@ -140,7 +140,8 @@ test("Predictions calculates harvest date from placement date, initial age and t
   assert.match(dashboard, /function targetHarvestDate\(batch, targetAge\)/);
   assert.match(dashboard, /addDaysToISODate\(basis\.date, age - basis\.initialAgeDays\)/);
   assert.match(dashboard, /const remainingDays = age != null && targetAge != null/);
-  assert.match(dashboard, /batch\.targetMarketDate = addDaysToISODate\(values\.placementDate, targetAgeDays - initialAgeDays\)/);
+  assert.match(dashboard, /delete batch\.targetMarketDate/);
+  assert.doesNotMatch(dashboard, /batch\.targetMarketDate\s*=/);
   assert.match(html, /id="calculatedTargetHarvestDate"/);
   assert.ok(html.includes('id="predictedHarvestDate"'));
 });

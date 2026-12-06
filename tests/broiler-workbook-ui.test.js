@@ -119,9 +119,10 @@ test("formula editor continues to display stock shortages and prevent over-alloc
   assert.ok(feedEngine.includes("assertFormulaStockAvailable(calculated.items)"));
 });
 
-test("target harvest date is derived from target age and recalculated on batch save",()=>{
+test("harvest date is calculated from target age with no separately saved date override",()=>{
   assert.ok(dashboardJS.includes("function targetHarvestDate(batch, targetAge)"));
-  assert.ok(dashboardJS.includes("batch.targetMarketDate = addDaysToISODate(values.placementDate, targetAgeDays - initialAgeDays)"));
+  assert.ok(dashboardJS.includes("delete batch.targetMarketDate"));
+  assert.ok(!dashboardJS.includes("batch.targetMarketDate ="));
   assert.ok(dashboardJS.includes("const remainingDays = age != null && targetAge != null"));
   assert.ok(dashboard.includes('id="calculatedTargetHarvestDate"'));
   assert.ok(dashboard.includes("Automatically calculated from placement date, initial age at placement and target harvest age."));
