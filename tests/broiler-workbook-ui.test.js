@@ -52,7 +52,7 @@ test("future requirement is summed day by day from intake per bird and live bird
 
 test("the 3-day 1,000-bird reference is a derived display, not a separate input",()=>{
   assert.match(dashboardJS,/const threeDay=intake==null\?null:intake\*3000/);
-  assert.match(dashboard,/3-day feed for 1,000 birds \(kg\)/);
+  assert.match(dashboardJS,/3-day feed for 1,000 birds \(kg\)/);
   assert.match(dashboard,/Days represented/);
   assert.match(dashboard,/Days represented is 1/);
 });
