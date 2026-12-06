@@ -171,10 +171,6 @@ test("feed planner uses target age instead of a stale conflicting target market 
 });
 
 test("feed planner does not infer target age from a saved market date when target age is missing",()=>{
-  const model=E.createDefaultModel();
-  const schedule=E.buildFlockScheduleFromBatch(model,{
-    initialBirds:100,placementDate:"2026-12-03",targetMarketDate:"2026-12-10",records:[]
-  },{asOfDate:"2026-12-06",startAtCurrentAge:true});
   assert.throws(
     ()=>E.buildFlockScheduleFromBatch(E.createDefaultModel(),{
       initialBirds:100,placementDate:"2026-12-03",targetMarketDate:"2026-12-10",records:[]
