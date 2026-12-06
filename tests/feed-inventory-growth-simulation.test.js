@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const dashboard = await readFile(new URL("../broiler-dashboard.js", import.meta.url), "utf8");
 const feedUI = await readFile(new URL("../broiler-feed-ui.js", import.meta.url), "utf8");
+const feedEngine = await readFile(new URL("../broiler-feed.js", import.meta.url), "utf8");
 const html = await readFile(new URL("../broiler-dashboard.html", import.meta.url), "utf8");
 
 test("feed inventory shows raw, finished and combined stock values", () => {
