@@ -1120,9 +1120,10 @@
     }
 
     const qty = positive(data.quantity, "Allocation quantity");
+    const availableStock = Math.max(0, finishedStock(formula.id));
 
-    if (finishedStock(formula.id) < qty) {
-      throw new Error("Insufficient finished-feed stock.");
+    if (availableStock < qty) {
+      throw new Error(`Only ${quantity(availableStock)} kg of ${formula.name} is available in finished-feed store.`);
     }
 
     const allocation = {

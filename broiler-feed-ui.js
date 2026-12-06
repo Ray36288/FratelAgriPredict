@@ -681,24 +681,45 @@
       if(button.id==="allocateFeedBtn") {
         openForm("Allocate feed to batch",[
           field("batchId","Broiler batch","select",{options:batchOptions()}),
-          field("formulaId","Generated formula","select",{options:formulaOptions()}),
-          field("quantity","Quantity (kg)","number",{min:0.01,step:"0.01"}),
+          field("formulaId","Generated formula","select",{options:formulaOptions().map(option=>({
+            value:option.value,
+            label:`${state.formulas.find(item=>item.id===option.value)?.name||option.label} · ${fmt(Math.max(0,n(APP.finishedStock(option.value))))} kg in store`
+          }))}),
+          field("quantity","Quantity to allocate (kg)","number",{min:0.01,step:"0.01"}),
           field("date","Allocation date","date",{value:new Date().toISOString().slice(0,10)})
         ],v=>APP.allocateFeed(v));
         const formulaSelect=$('#feedEntryFields select[name="formulaId"]');
+        const quantityInput=$('#feedEntryFields input[name="quantity"]');
         if(formulaSelect){
           const preview=document.createElement("p");
           preview.className="form-help";
           preview.id="allocationFormulaCost";
-          preview.textContent="Select a formula to load its generated cost per kg.";
+          preview.setAttribute("role","status");
+          preview.textContent="Select a formula to see the available finished-feed stock.";
           formulaSelect.parentElement.append(preview);
           const updateCost=()=>{
             const formula=state.formulas.find(item=>item.id===formulaSelect.value);
-            preview.textContent=formula
-              ? `Generated formula cost: ${money(formula.costPerKg)} per kg · ${esc(formula.name)}`
-              : "Select a formula to load its generated cost per kg.";
+            if(!formula){
+              quantityInput?.removeAttribute("max");
+              quantityInput?.setCustomValidity("");
+              preview.textContent="Select a formula to see the available finished-feed stock.";
+              return;
+            }
+            const availableStock=Math.max(0,n(APP.finishedStock(formula.id)));
+            if(quantityInput){
+              quantityInput.max=String(availableStock);
+              const requested=quantityInput.value===""?null:n(quantityInput.value);
+              const validityMessage=availableStock<=0
+                ? `No ${formula.name} is currently available in finished-feed store.`
+                : requested!==null&&requested>availableStock+0.000001
+                  ? `Only ${fmt(availableStock)} kg of ${formula.name} is available in store.`
+                  : "";
+              quantityInput.setCustomValidity(validityMessage);
+            }
+            preview.textContent=`Available in finished-feed store: ${fmt(availableStock)} kg · Generated formula cost: ${money(formula.costPerKg)} per kg`;
           };
           formulaSelect.addEventListener("change",updateCost);
+          quantityInput?.addEventListener("input",updateCost);
           updateCost();
         }
       }

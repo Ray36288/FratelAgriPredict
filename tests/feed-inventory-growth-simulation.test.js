@@ -171,3 +171,12 @@ test("the selected batch date and intake profile refresh when the active batch c
   assert.ok(dashboard.includes('const activePage = $(".app-page.active")?.dataset.page;'));
   assert.ok(dashboard.includes('if (activePage !== "home" && activePage !== "overview") renderCurrentPage();'));
 });
+
+test("Batch Allocation shows finished-feed stock and caps the requested quantity", () => {
+  assert.match(feedUI, /APP\.finishedStock\(option\.value\)/);
+  assert.match(feedUI, /kg in store/);
+  assert.match(feedUI, /Available in finished-feed store:/);
+  assert.match(feedUI, /quantityInput\.max=String\(availableStock\)/);
+  assert.match(feedUI, /quantityInput\.setCustomValidity\(validityMessage\)/);
+  assert.match(feedEngine, /Only \$\{quantity\(availableStock\)\} kg of \$\{formula\.name\} is available in finished-feed store/);
+});
