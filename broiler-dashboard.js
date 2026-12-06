@@ -614,7 +614,8 @@
     activeBatchId = event.target.value;
     try { await saveData(); } catch (error) { notify("Could not save active batch selection: " + error.message); return; }
     renderDashboard();
-    if ($('[data-page="predictions"]')?.classList.contains("active")) renderPredictions();
+    const activePage = $(".app-page.active")?.dataset.page;
+    if (activePage !== "home" && activePage !== "overview") renderCurrentPage();
 
     notify("Active batch changed.");
   });
@@ -1104,6 +1105,7 @@
       "daily-records": renderActivity,
       growth: renderGrowth,
       predictions: renderPredictions,
+      variables: () => renderFeedIntakeProfile(getBatch()),
       financials: renderFinancials,
       capex: () => window.FratelBroilerCapex?.render?.(),
       health: renderHealth,
