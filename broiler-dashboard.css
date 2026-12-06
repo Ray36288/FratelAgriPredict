@@ -4430,3 +4430,30 @@ select, input, textarea {
     display: none;
   }
 }
+
+
+/* Daily intake curve used directly by Predictions */
+.feed-intake-panel{min-width:0}
+.feed-intake-intro{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.feed-intake-intro p{margin:0;padding:11px 13px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft);font-size:12px;line-height:1.55}
+.feed-intake-actions{display:flex;gap:9px;flex-wrap:wrap;margin:12px 0}
+.feed-intake-stages{display:grid;gap:10px;margin-top:12px}
+.feed-intake-stage{border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.feed-intake-stage>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 15px;cursor:pointer;list-style:none}
+.feed-intake-stage>summary::-webkit-details-marker{display:none}
+.feed-intake-stage>summary:after{content:"＋";font-weight:800;color:var(--green-dark)}
+.feed-intake-stage[open]>summary:after{content:"−"}
+.feed-intake-stage>summary strong{font-size:14px}
+.feed-intake-stage>summary span{margin-left:auto;color:var(--muted);font-size:12px}
+.feed-intake-stage .table-container{margin:0 10px 10px;max-width:calc(100% - 20px);overflow-x:auto}
+.feed-intake-stage table{min-width:740px}
+.feed-intake-stage th,.feed-intake-stage td{padding:8px 10px;white-space:nowrap;font-size:12px}
+.feed-intake-stage td:nth-child(2){min-width:145px}
+.feed-intake-stage input[data-feed-intake-day]{width:120px;min-height:36px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-weight:700}
+.feed-intake-stage input[data-feed-intake-day]:focus{outline:3px solid rgba(34,168,90,.16);border-color:var(--green)}
+#feedIntakeProfileStatus{display:block;line-height:1.5}
+@media(max-width:760px){
+  .feed-intake-intro{grid-template-columns:1fr}
+  .feed-intake-actions .btn{width:100%}
+  .feed-intake-stage>summary{padding:12px}
+}
