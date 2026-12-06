@@ -68,15 +68,10 @@ test("Predictions uses the supplied daily intake curve instead of stage-average 
 });
 
 
-test("50-day intake profile matches the supplied values and the four growth stages", () => {
-  const match = dashboard.match(/const DEFAULT_DAILY_FEED_INTAKE_KG_PER_BIRD = \[([\s\S]*?)\];/);
-  assert.ok(match, "A default 50-day daily intake curve must be present");
-  const values = match[1].split(",").map(value => Number(value.trim())).filter(Number.isFinite);
-  assert.equal(values.length, 50);
-  assert.equal(values[0], 0.01);
-  assert.equal(values[1], 0.015);
-  assert.equal(values[2], 0.02);
-  assert.equal(values[49], 0.253);
+test("50-day intake profile starts empty and uses only farmer-entered values", () => {
+  assert.doesNotMatch(dashboard, /DEFAULT_DAILY_FEED_INTAKE_KG_PER_BIRD/);
+  assert.match(dashboard, /return Array\(50\)\.fill\(null\)/);
+  assert.match(dashboard, /value==null\|\|value===""\)return null/);
   assert.match(dashboard, /name:"Pre-starter",startDay:1,endDay:3/);
   assert.match(dashboard, /name:"Starter",startDay:4,endDay:14/);
   assert.match(dashboard, /name:"Grower",startDay:15,endDay:28/);
