@@ -689,64 +689,55 @@
       if(!batchId)return notify("Select a batch for the forecast.");
       try{
         const baseline=APP.forecastBatch(batchId,requestedDays);
-        const dailyRaw=String($("#forecastDailyConsumption")?.value||"").trim();
-        const birdsRaw=String($("#forecastBirds")?.value||"").trim();
-        const priceRaw=String($("#forecastFeedPrice")?.value||"").trim();
         if(baseline.currentAge==null||baseline.estimatedTargetAge==null||baseline.forecastDays==null){
           ["forecastFeedRequirement","forecastFeedCost","forecastFeedShortage"].forEach(id=>setText(id,"Not available"));
-          return notify("Enter the actual hatch date and target harvest age before forecasting.");
+          return notify("A valid saved flock date and target harvest date are required.");
         }
         if(baseline.forecastDays<=0){
           ["forecastFeedRequirement","forecastFeedCost","forecastFeedShortage"].forEach(id=>setText(id,"Not available"));
-          return notify("The target harvest age has been reached; there are no forecast days remaining.");
+          return notify("The saved target harvest date has been reached; there are no forecast days remaining.");
         }
-        const daily=Number(dailyRaw);
-        if(dailyRaw===""||!Number.isFinite(daily)||daily<=0){
+        if(baseline.projectedFeedRequirement==null){
           ["forecastFeedRequirement","forecastFeedCost","forecastFeedShortage"].forEach(id=>setText(id,"Not available"));
-          return notify("Enter an actual daily feed estimate per bird in kg. Blank intake is not treated as zero.");
+          return notify(baseline.note||"Complete the daily intake profile in Predictions before forecasting.");
         }
-        const birds=birdsRaw===""?APP.liveBirds(batchId):Number(birdsRaw);
-        if(!Number.isInteger(birds)||birds<=0){
-          ["forecastFeedRequirement","forecastFeedCost","forecastFeedShortage"].forEach(id=>setText(id,"Not available"));
-          return notify("Enter a valid positive whole-number live bird count.");
-        }
-        const requirement=birds*daily*baseline.forecastDays;
+        const requirement=baseline.projectedFeedRequirement;
+        const priceRaw=String($("#forecastFeedPrice")?.value||"").trim();
         const historicalPrice=APP.averageFeedCostPerKg();
         const price=priceRaw!==""&&Number.isFinite(Number(priceRaw))&&Number(priceRaw)>0
           ?Number(priceRaw):(Number(historicalPrice)>0?Number(historicalPrice):null);
         const estimatedCost=price==null?null:requirement*price;
         const stock=state.formulas.reduce((sum,formula)=>sum+Math.max(0,APP.finishedStock(formula.id)),0);
         const shortage=Math.max(0,requirement-stock);
-        setText("forecastFeedRequirement",`${fmt(requirement)} kg`);
+        setText("forecastFeedRequirement",fmt(requirement)+" kg");
         setText("forecastFeedCost",estimatedCost==null?"Not available":money(estimatedCost));
-        setText("forecastFeedShortage",`${fmt(shortage)} kg`);
-        notify("Feed estimate calculated from the entered daily intake and live bird count for "+baseline.forecastDays+" remaining target days.");
+        setText("forecastFeedShortage",fmt(shortage)+" kg");
+        notify("Forecast calculated from the selected batch's saved day-by-day intake curve for "+baseline.forecastDays+" remaining target days.");
       }catch(err){notify(err.message);}
     });
     $("#runFeedScenarioBtn")?.addEventListener("click",()=>{
       const out=$("#feedScenarioResults"),batchId=$("#forecastBatch")?.value;
       if(!out)return;
-      if(!batchId){out.textContent="Select a batch and enter the daily feed information before comparing scenarios.";return;}
+      if(!batchId){out.textContent="Select a batch before comparing scenarios.";return;}
       try{
         const requestedDays=n($("#forecastPeriod")?.value)||7;
         const baseline=APP.forecastBatch(batchId,requestedDays),batch=APP.getBatch(batchId);
-        const daily=Number($("#forecastDailyConsumption")?.value||"");
-        const birdsRaw=String($("#forecastBirds")?.value||"").trim();
-        const birds=birdsRaw===""?APP.liveBirds(batchId):Number(birdsRaw);
+        const birds=Number(baseline.projectedBirds||0);
         const priceRaw=String($("#forecastFeedPrice")?.value||"").trim();
         const historicalPrice=APP.averageFeedCostPerKg();
         const price=priceRaw!==""&&Number.isFinite(Number(priceRaw))&&Number(priceRaw)>0?Number(priceRaw):(Number(historicalPrice)>0?Number(historicalPrice):null);
         if(baseline.currentAge==null||baseline.estimatedTargetAge==null||baseline.forecastDays==null||baseline.forecastDays<=0){
-          out.textContent="Enter the actual hatch date and target harvest age, and make sure the target date is still in the future.";return;
+          out.textContent="A valid saved flock date and future target harvest date are required.";return;
         }
-        if(!Number.isFinite(daily)||daily<=0||!Number.isInteger(birds)||birds<=0){
-          out.textContent="Enter a positive daily feed estimate per bird and a valid live bird count before running scenarios.";return;
+        if(baseline.projectedFeedRequirement==null){
+          out.textContent=baseline.note||"Complete the daily intake profile in Predictions before comparing scenarios.";return;
         }
+        if(!Number.isInteger(birds)||birds<=0){out.textContent="No valid live-bird count is available for this batch.";return;}
         if(price==null){out.textContent="Enter a feed cost per kg or record actual feed production costs before comparing cost scenarios.";return;}
         const mortalityChange=Math.min(100,Math.max(0,n($("#scenarioMortality")?.value)))/100;
         const priceChange=n($("#scenarioFeedPrice")?.value)/100;
         const saleChange=n($("#scenarioSalePrice")?.value)/100;
-        const baselineFeed=birds*daily*baseline.forecastDays;
+        const baselineFeed=baseline.projectedFeedRequirement;
         const scenarioFeed=baselineFeed*(1-mortalityChange);
         const baselineCost=baselineFeed*price;
         const scenarioCost=scenarioFeed*price*(1+priceChange);
@@ -754,7 +745,7 @@
         const revenueUnits=batch?.priceBasis==="kg"?n(batch?.targetWeight)*birds:birds;
         const baseRevenue=n(batch?.expectedPrice)>0&&!(batch?.priceBasis==="kg"&&n(batch?.targetWeight)<=0)?revenueUnits*n(batch.expectedPrice):null;
         const scenarioRevenue=baseRevenue==null?null:baseRevenue*(1-mortalityChange)*(1+saleChange);
-        out.innerHTML=`<div class="feed-scenario-grid"><div><small>Baseline feed requirement</small><strong>${fmt(baselineFeed)} kg</strong></div><div><small>Scenario feed requirement</small><strong>${fmt(scenarioFeed)} kg</strong></div><div><small>Baseline feed cost</small><strong>${money(baselineCost)}</strong></div><div><small>Scenario feed cost</small><strong>${money(scenarioCost)}</strong></div><div><small>Baseline birds</small><strong>${fmt(birds)}</strong></div><div><small>Scenario birds</small><strong>${fmt(adjustedBirds)}</strong></div><div><small>Baseline indicative revenue</small><strong>${baseRevenue==null?"Not available":money(baseRevenue)}</strong></div><div><small>Scenario indicative revenue</small><strong>${scenarioRevenue==null?"Not available":money(scenarioRevenue)}</strong></div></div><p class="form-help">Illustrative comparison. Feed quantities use the entered daily intake, current live birds and remaining target days; mortality and price changes are scenario assumptions.</p>`;
+        out.innerHTML=`<div class="feed-scenario-grid"><div><small>Baseline feed requirement</small><strong>${fmt(baselineFeed)} kg</strong></div><div><small>Scenario feed requirement</small><strong>${fmt(scenarioFeed)} kg</strong></div><div><small>Baseline feed cost</small><strong>${money(baselineCost)}</strong></div><div><small>Scenario feed cost</small><strong>${money(scenarioCost)}</strong></div><div><small>Baseline birds</small><strong>${fmt(birds)}</strong></div><div><small>Scenario birds</small><strong>${fmt(adjustedBirds)}</strong></div><div><small>Baseline indicative revenue</small><strong>${baseRevenue==null?"Not available":money(baseRevenue)}</strong></div><div><small>Scenario indicative revenue</small><strong>${scenarioRevenue==null?"Not available":money(scenarioRevenue)}</strong></div></div><p class="form-help">Illustrative comparison. Baseline feed uses the selected batch's saved daily intake curve and the recorded flock movements. Additional mortality and price changes are scenario assumptions.</p>`;
       }catch(err){out.textContent=err.message;}
     });
     $$('[data-feed-report]').forEach(btn=>btn.addEventListener("click",()=>{
