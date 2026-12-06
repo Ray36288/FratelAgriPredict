@@ -318,7 +318,7 @@
     const batchSummary=$("#feedBatchSummary");if(batchSummary){batchSummary.innerHTML=state.batches.length?state.batches.map(b=>{const x=APP.batchFeedSummary(b.id);const legacyUsed=legacyRecords.filter(r=>r.batchId===b.id).reduce((sum,r)=>sum+n(r.quantity),0);return `<p><strong>${esc(b.name)}</strong> · ${fmt(x.consumed+legacyUsed)} kg consumed · ${fmt(x.remainingAllocated)} kg allocated balance</p>`;}).join(""):'<p class="empty-state">No active broiler batch linked.</p>'; }
     const produced=state.production.reduce((s,x)=>s+n(x.quantity),0);const productionCost=state.production.reduce((s,x)=>s+n(x.productionCost),0);set("#totalFeedProduced",`${fmt(produced)} kg`);set("#totalFeedProductionCost",money(productionCost));set("#productionAverageCost",money(produced>0?productionCost/produced:0));
     const activity=$("#feedRecentActivity");if(activity){const items=[...state.purchases.map(x=>({date:x.date,label:"Ingredient purchase",detail:money(x.totalCost)})),...state.production.map(x=>({date:x.date,label:"Feed production",detail:`${fmt(x.quantity)} kg`})),...state.allocations.map(x=>({date:x.date,label:"Feed allocation",detail:`${fmt(x.quantity)} kg`}))].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,6);activity.innerHTML=items.length?items.map(x=>`<p>${date(x.date)} · <strong>${esc(x.label)}</strong> · ${esc(x.detail)}</p>`).join(""):'<p class="empty-state">No feed activity yet.</p>'; }
-    renderTable("#feedProductionTableBody",Array(9).fill(""),state.production.map(x=>[date(x.date),esc(x.id.slice(0,8)),esc(state.formulas.find(f=>f.id===x.formulaId)?.name||"—"),`${fmt(x.quantity)} kg`,"0 kg",`${fmt(x.quantity)} kg`,money(x.productionCost),money(x.costPerKg),"—"]),"No production records yet.");
+    renderTable("#feedProductionTableBody",Array(9).fill(""),state.production.map(x=>[date(x.date),esc(x.id.slice(0,8)),esc(state.formulas.find(f=>f.id===x.formulaId)?.name||"—"),`${fmt(x.quantity)} kg`,"0 kg",`${fmt(x.quantity)} kg`,money(x.productionCost),money(x.costPerKg),`<button type="button" class="text-button" data-production-edit="${esc(x.id)}">Edit</button> <button type="button" class="text-button danger-text" data-production-delete="${esc(x.id)}">Delete</button>`]),"No production records yet.");
     renderTable("#feedAllocationTableBody",Array(8).fill(""),state.allocations.map(x=>[date(x.date),esc(APP.getBatch(x.batchId)?.name||"—"),esc(state.formulas.find(f=>f.id===x.formulaId)?.name||"—"),`${fmt(x.quantity)} kg`,money(x.costPerKg),money(x.totalCost),"—",`<button type="button" class="text-button" data-allocation-edit="${esc(x.id)}">Edit</button> <button type="button" class="text-button danger-text" data-allocation-delete="${esc(x.id)}">Delete</button>`]),"No feed allocations yet.");
     renderTable("#batchFeedBalanceTableBody",Array(6).fill(""),state.batches.map(b=>{const x=APP.batchFeedSummary(b.id);const legacyUsed=legacyRecords.filter(r=>r.batchId===b.id).reduce((sum,r)=>sum+n(r.quantity),0);const legacyCost=legacyRecords.filter(r=>r.batchId===b.id).reduce((sum,r)=>sum+(n(r.totalCost)||n(r.quantity)*n(r.unitPrice)),0);return [esc(b.name),`${fmt(x.allocated)} kg`,`${fmt(x.consumed+legacyUsed)} kg`,`${fmt(x.remainingAllocated)} kg`,money(x.feedCost+legacyCost),money(x.liveBirds>0?(x.feedCost+legacyCost)/x.liveBirds:0)];}),"No batch balances available.");
     const allConsumptionRows = [...state.consumption.filter(x=>x.type==="feed"), ...legacyRecords]
@@ -406,6 +406,28 @@
     page.addEventListener("click",async e=>{
       const tab=e.target.closest("[data-feed-tab]"); if(tab){switchTab(tab.dataset.feedTab);return;}
       const inventoryTab=e.target.closest("[data-inventory-tab]"); if(inventoryTab){const name=inventoryTab.dataset.inventoryTab;$$('[data-inventory-tab]').forEach(b=>b.classList.toggle("active",b===inventoryTab));$$(".inventory-tab-content").forEach(panel=>{const active=panel.id===`inventoryTab-${name}`;panel.classList.toggle("active",active);panel.hidden=!active;});return;}
+      const productionEdit=e.target.closest("[data-production-edit]");
+      if(productionEdit){
+        const record=state.production.find(item=>item.id===productionEdit.dataset.productionEdit);
+        if(!record)return notify("Production record not found. Refresh the list.");
+        const formulas=state.formulas.filter(item=>item.status==="active").map(item=>({value:item.id,label:item.name+" · "+item.stage}));
+        openForm("Edit feed production",[
+          field("formulaId","Formula","select",{options:formulas,value:record.formulaId}),
+          field("quantity","Quantity produced (kg)","number",{min:0.01,step:"0.01",value:record.quantity}),
+          field("batchNumber","Production lot","text",{required:false,value:record.batchNumber||""}),
+          field("date","Production date","date",{value:record.date})
+        ],values=>APP.updateProduction(record.id,values));
+        return;
+      }
+      const productionDelete=e.target.closest("[data-production-delete]");
+      if(productionDelete){
+        const record=state.production.find(item=>item.id===productionDelete.dataset.productionDelete);
+        if(!record)return notify("Production record not found. Refresh the list.");
+        if(!window.confirm("Delete this production lot? Raw ingredients will return to stock. This is allowed only if the finished feed remains available."))return;
+        try{await APP.deleteProduction(record.id);refresh();notify("Production lot deleted and stock balances updated.");}
+        catch(error){notify(error.message||"Production lot could not be deleted.");}
+        return;
+      }
       const paymentButton=e.target.closest("[data-purchase-payment]");
       if(paymentButton){
         const purchase=state.purchases.find(x=>x.id===paymentButton.dataset.purchasePayment);
