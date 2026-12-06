@@ -2092,43 +2092,46 @@
       return;
     }
     const sharedProductionPrice = number(window.AgriPredictFeed?.averageFeedCostPerKg?.());
-    let baselineFeed = 0, feedCost = 0, currentRevenue = 0, recordedCosts = 0, priceBasisAvailable = true;
+    let baselineFeed = 0, feedCost = 0, currentRevenue = 0, recordedCosts = 0, priceBasisAvailable = true, feedForecastAvailable = true;
     const rows = batches.map(b => {
       const estimate = estimateBatchFeed(b, days);
       const enteredPrice = number($("#feedPriceAssumption")?.value);
       const unitPrice = enteredPrice > 0 ? enteredPrice : number(latestFeedPrice(b)) || sharedProductionPrice;
       if (!(unitPrice > 0)) priceBasisAvailable = false;
-      baselineFeed += estimate.projected;
-      feedCost += estimate.projected * Math.max(0, unitPrice);
+      if (estimate.projected == null) feedForecastAvailable = false;
+      else {
+        baselineFeed += estimate.projected;
+        feedCost += estimate.projected * Math.max(0, unitPrice);
+      }
       currentRevenue += estimate.stats.revenue;
       recordedCosts += estimate.stats.totalCosts;
-      return {name:b.name || "Batch", feed:estimate.projected, price:unitPrice, cost:estimate.projected*unitPrice};
+      return {name:b.name || "Batch", feed:estimate.projected, price:unitPrice, cost:estimate.projected==null?null:estimate.projected*unitPrice};
     });
-    const simulatedFeedCost = feedCost * (1 + change/100);
-    const delta = simulatedFeedCost - feedCost;
-    const projectedCost = recordedCosts + simulatedFeedCost;
-    const projectedProfit = currentRevenue - projectedCost;
+    const simulatedFeedCost = feedForecastAvailable ? feedCost * (1 + change/100) : null;
+    const delta = simulatedFeedCost==null ? null : simulatedFeedCost - feedCost;
+    const projectedCost = simulatedFeedCost==null ? null : recordedCosts + simulatedFeedCost;
+    const projectedProfit = projectedCost==null ? null : currentRevenue - projectedCost;
     output.innerHTML = `
       <div class="simulation-results-grid">
-        <div class="simulation-result"><span>Forecast feed requirement</span><strong>${formatNumber(baselineFeed)} kg</strong></div>
-        <div class="simulation-result"><span>Current-price feed budget</span><strong>${priceBasisAvailable ? money(feedCost) : "Price needed"}</strong></div>
-        <div class="simulation-result"><span>Simulated feed budget</span><strong>${priceBasisAvailable ? money(simulatedFeedCost) : "Price needed"}</strong></div>
-        <div class="simulation-result"><span>Budget impact</span><strong class="${delta > 0 ? "negative-value" : "positive-value"}">${priceBasisAvailable ? `${delta > 0 ? "+" : ""}${money(delta)}` : "—"}</strong></div>
-        <div class="simulation-result"><span>Estimated costs incl. forecast feed</span><strong>${priceBasisAvailable ? money(projectedCost) : "Price needed"}</strong></div>
-        <div class="simulation-result"><span>Illustrative profit / loss</span><strong>${priceBasisAvailable ? money(projectedProfit) : "Price needed"}</strong></div>
+        <div class="simulation-result"><span>Forecast feed requirement</span><strong>${feedForecastAvailable?formatNumber(baselineFeed)+" kg":"Not available"}</strong></div>
+        <div class="simulation-result"><span>Current-price feed budget</span><strong>${feedForecastAvailable&&priceBasisAvailable ? money(feedCost) : "Not available"}</strong></div>
+        <div class="simulation-result"><span>Simulated feed budget</span><strong>${feedForecastAvailable&&priceBasisAvailable ? money(simulatedFeedCost) : "Not available"}</strong></div>
+        <div class="simulation-result"><span>Budget impact</span><strong class="${delta > 0 ? "negative-value" : "positive-value"}">${feedForecastAvailable&&priceBasisAvailable ? `${delta > 0 ? "+" : ""}${money(delta)}` : "—"}</strong></div>
+        <div class="simulation-result"><span>Estimated costs incl. forecast feed</span><strong>${feedForecastAvailable&&priceBasisAvailable ? money(projectedCost) : "Not available"}</strong></div>
+        <div class="simulation-result"><span>Illustrative profit / loss</span><strong>${feedForecastAvailable&&priceBasisAvailable ? money(projectedProfit) : "Not available"}</strong></div>
       </div>
       <div class="table-container"><table><thead><tr><th>Batch</th><th>Forecast feed</th><th>Current price/kg</th><th>Simulated feed cost</th></tr></thead><tbody>
-      ${rows.map(r=>`<tr><td>${escapeHTML(r.name)}</td><td>${formatNumber(r.feed)} kg</td><td>${r.price > 0 ? money(r.price) : "Not recorded"}</td><td>${r.price > 0 ? money(r.cost*(1+change/100)) : "—"}</td></tr>`).join("")}</tbody></table></div>
-      <p class="form-help">${priceBasisAvailable ? "Simulation only: actual price history and transactions are unchanged. Price basis is the entered feed-price assumption, otherwise the batch's latest recorded feed price or average recorded feed-production cost." : "The slider is active, but no feed-price basis exists yet. Enter a price assumption or record a feed purchase/production cost to calculate the budget impact."} Feed demand uses recorded use where available, otherwise editable age-based standards. The profit figure is illustrative, not a final-batch profit forecast.</p>`;
+      ${rows.map(r=>`<tr><td>${escapeHTML(r.name)}</td><td>${r.feed==null?"Not available":formatNumber(r.feed)+" kg"}</td><td>${r.price > 0 ? money(r.price) : "Not recorded"}</td><td>${r.cost!=null&&r.price>0 ? money(r.cost*(1+change/100)) : "—"}</td></tr>`).join("")}</tbody></table></div>
+      <p class="form-help">${priceBasisAvailable ? "Simulation only: actual price history and transactions are unchanged. Price basis is the entered feed-price assumption, otherwise the batch's latest recorded feed price or average recorded feed-production cost." : "The slider is active, but no feed-price basis exists yet. Enter a price assumption or record a feed purchase/production cost to calculate the budget impact."} Feed demand uses the saved day-by-day intake curve, future flock age and recorded flock movements. The profit figure is illustrative, not a final-batch profit forecast.</p>`;
   }
 
   document.addEventListener("click", event => {
-    if (event.target.closest('[data-view="feed-planner"]')) {
+    if (event.target.closest('[data-view="prices"]')) {
       setTimeout(renderLivePriceSimulation, 0);
     }
   });
   $("#priceSimulationChange")?.addEventListener("input", renderLivePriceSimulation);
-  ["priceSimulationHorizon","priceSimulationScope","feedPriceAssumption","feedStandardStarter","feedStandardGrower","feedStandardFinisher"].forEach(id => {
+  ["priceSimulationHorizon","priceSimulationScope","feedPriceAssumption"].forEach(id => {
     $(`#${id}`)?.addEventListener("input", renderLivePriceSimulation);
     $(`#${id}`)?.addEventListener("change", renderLivePriceSimulation);
   });
