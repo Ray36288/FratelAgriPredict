@@ -13,14 +13,14 @@
   <link rel="stylesheet" href="broiler-workbook-intelligence.css?v=20261129-9">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="supabase-config.js" defer></script>
-  <script src="cloud-data.js?v=20261206-1" defer></script>
+  <script src="cloud-data.js?v=20261206-2" defer></script>
   <script src="broiler-feed.js?v=20261206-3" defer></script>
   <script src="broiler-feed-ui.js?v=20261206-2" defer></script>
-  <script src="broiler-dashboard.js?v=20261206-9" defer></script>
+  <script src="broiler-dashboard.js?v=20261206-10" defer></script>
   <script src="broiler-overview-analytics.js?v=20261203-2" defer></script>
   <script src="broiler-capex.js?v=20261203-1" defer></script>
   <script src="agri-forecast-intelligence.js" defer></script>
-  <script src="broiler-workbook-engine.js?v=20261206-3" defer></script>
+  <script src="broiler-workbook-engine.js?v=20261206-4" defer></script>
   <script src="broiler-workbook-intelligence.js?v=20261206-3" defer></script>
 </head>
 
@@ -133,9 +133,8 @@
                 type="date"
                 id="hatchDate"
                 name="hatchDate"
-                required
               >
-              <small class="field-help">Enter the actual date the chicks hatched. Flock age is calculated from this date, not from the date they arrived at your farm.</small>
+              <small class="field-help">The actual hatch date gives the most accurate flock age. For an older flock without a saved hatch date, the recorded placement date is used as a labelled fallback.</small>
             </div>
 
             <div class="form-field">
@@ -1290,7 +1289,7 @@
                 <label for="predictionHatchDateInput">Actual chick hatch date</label>
                 <input type="date" id="predictionHatchDateInput" required>
                 <button type="button" class="btn btn-primary" id="savePredictionHatchDateBtn">Save hatch date</button>
-                <small>Enter the actual date the chicks hatched. The placement date will not be substituted.</small>
+                <small>Use this only when neither a hatch date nor a placement date is saved for the batch.</small>
               </div>
             </article>
 
