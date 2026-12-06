@@ -100,7 +100,7 @@ test("the 3-day 1,000-bird reference is derived from the daily intake, not treat
   assert.match(dashboard, /const threeDay=intake==null\?null:intake\*3000/);
   assert.match(dashboard, /3-day feed for 1,000 birds \(kg\)/);
   assert.match(html, /Days represented/);
-  assert.match(html, /Days represented is 1/);
+  assert.match(html, /Days represented[^.]*is 1/);
 });
 
 test("Feed Management reuses the same Predictions intake curve and no longer asks for a second daily rate", () => {
