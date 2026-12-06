@@ -390,7 +390,6 @@
     if (view === "capex") window.FratelBroilerCapex?.refresh?.().catch(error => notify(error.message || "CAPEX assets could not be loaded."));
     if (view === "health") renderHealth();
     if (view === "feed") renderFeed();
-    if (view === "feed-planner") window.FratelBroilerWorkbookUI?.refresh?.();
     if (view === "prices") renderPrices();
     if (view === "batch-settings") renderBatchSettings();
   }
@@ -627,6 +626,7 @@
     activeBatchId = event.target.value;
     try { await saveData(); } catch (error) { notify("Could not save active batch selection: " + error.message); return; }
     renderDashboard();
+    if ($('[data-page="predictions"]')?.classList.contains("active")) renderPredictions();
 
     notify("Active batch changed.");
   });
@@ -1230,22 +1230,13 @@
     window.FratelBroilerOverviewAnalytics?.render?.();
   }
 
-  function lifecycleStage(age, batch = null) {
-    if (age == null) return "Hatch date needed";
+  function lifecycleStage(age) {
+    if (age == null) return "Flock date needed";
     if (age < 1) return "Age not available";
-    const model = window.FratelBroilerWorkbookUI?.getModel?.();
-    const weekIndex = Math.floor((age - 1) / 7);
-    const assignedId = model?.weeklySchedule?.[weekIndex]?.farmFormulaId;
-    const formula = assignedId
-      ? (window.AgriPredictFeed?.state?.formulas || [])
-          .find(item => item.id === assignedId && item.status === "active")
-      : null;
-    if (formula) return formula.stage || formula.name || "Farm feeding programme";
-    if (age === 1) return "Day-old chicks · Brooding (age guide)";
-    if (age <= 7) return "Brooding (age guide)";
-    if (age <= 14) return "Starter (age guide)";
-    if (age <= 21) return "Grower (age guide)";
-    return "Finisher (age guide)";
+    if (age <= 3) return "Pre-starter";
+    if (age <= 14) return "Starter";
+    if (age <= 28) return "Grower";
+    return "Finisher";
   }
 
   /* =======================================================
@@ -2470,10 +2461,6 @@ function renderPriceSimulation() {
   window.addEventListener("agripredict:broiler-data-updated", () => {
     renderDashboard();
     renderCurrentPage();
-  });
-
-  document.addEventListener("fratel:workbook-model-ready", () => {
-    if (!$("#workspaceView")?.hidden) renderDashboard();
   });
 
   window.addEventListener("agripredict:feed-data-updated", () => {
