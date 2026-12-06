@@ -417,6 +417,11 @@
     $("#setupError").textContent = "";
 
     const values = editBatch || {};
+    const savedDateBasis = editBatch ? flockDateBasis(editBatch) : null;
+    const savedMarketDate = editBatch ? savedHarvestDate(editBatch) : null;
+    const targetAgeFromSavedDate = savedDateBasis && savedMarketDate
+      ? dateSerial(savedMarketDate) - dateSerial(savedDateBasis.date) + 1
+      : null;
 
     [
       "name",
@@ -435,8 +440,10 @@
       "notes"
     ].forEach(name => {
       const field = form.elements[name];
-
-      if (field) field.value = values[name] ?? "";
+      if (!field) return;
+      const derivedTargetAge = name === "targetAgeDays" && !values.targetAgeDays &&
+        Number.isInteger(targetAgeFromSavedDate) && targetAgeFromSavedDate > 0;
+      field.value = derivedTargetAge ? String(targetAgeFromSavedDate) : values[name] ?? "";
     });
 
     const submit = form.querySelector('[type="submit"]');
