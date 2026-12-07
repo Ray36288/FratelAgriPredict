@@ -1839,11 +1839,12 @@
     let stage=String(value||"").trim().toLowerCase().replace(/[\s_]+/g,"-")
       .replace(/[^a-z-]/g,"").replace(/-+/g,"-").replace(/(^-|-$)/g,"");
     stage=stage.replace(/-(stage|feed|formula)$/,"");
-    if(["prestarter","pre-starter","brooding","broiler-brooding"].includes(stage))return "brooding";
+    if(["brooding","broiler-brooding"].includes(stage))return "brooding";
+    if(["prestarter","pre-starter"].includes(stage))stage="pre-starter";
     if(["starting","starter-feed"].includes(stage))return "starter";
     if(["grower-feed","growing"].includes(stage))return "grower";
     if(["finishing","finish","finisher-feed","finishing-feed"].includes(stage))return "finisher";
-    return stage;
+    return stage==="prestarter"||stage==="pre-starter"?"brooding":stage;
   }
 
   function formulaForIntakeStage(stageId) {
