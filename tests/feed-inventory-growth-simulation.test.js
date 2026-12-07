@@ -276,3 +276,16 @@ test("Predictions no longer renders the separate Feed cost required by stage sec
   assert.match(html, /id="predictedFeedCost"/);
   assert.match(dashboard, /const stageCost=estimateStageFeedCost\(estimate\.dailyRows\|\|\[\]\)/);
 });
+
+
+test("Feed formulation is organised as a guided four-step workflow",()=>{
+  assert.match(html,/formula-step-guide/);
+  assert.match(html,/Formula details/);
+  assert.match(html,/Choose ingredients/);
+  assert.match(html,/Build your mix/);
+  assert.match(html,/Review nutritional analysis and save/);
+  assert.match(html,/id="formulaStockStatus"/);
+  assert.match(html,/Saved feed formulas/);
+  assert.match(html,/option value="finisher">Finisher · Day 22 onward/);
+  assert.match(feedUI,/formulaSavedCount/);
+});

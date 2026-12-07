@@ -4457,3 +4457,76 @@ select, input, textarea {
   .feed-intake-actions .btn{width:100%}
   .feed-intake-stage>summary{padding:12px}
 }
+
+
+/* Feed formulation — clear, sequential recipe-building workspace */
+.formula-workspace { display: grid; gap: 16px; }
+.formula-page-heading { display:flex; align-items:flex-end; justify-content:space-between; gap:18px; padding:4px 0 2px; }
+.formula-page-heading h2 { margin:4px 0 6px; color:#193d30; }
+.formula-page-heading p { max-width:760px; margin:0; color:#6b7f75; line-height:1.55; }
+.formula-step-guide { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-bottom:2px; }
+.formula-step-guide > div { display:flex; align-items:center; gap:11px; min-width:0; padding:13px 14px; border:1px solid #e2ebe5; border-radius:13px; background:#f8fbf9; }
+.formula-step-guide > div > span, .formula-step-number, .formula-saved-icon { display:inline-flex; flex:0 0 35px; width:35px; height:35px; align-items:center; justify-content:center; border-radius:10px; background:#e8f3eb; color:#22613e; font-size:12px; font-weight:800; }
+.formula-step-guide p { display:grid; min-width:0; gap:3px; margin:0; }
+.formula-step-guide strong { color:#254737; font-size:12px; }
+.formula-step-guide small { color:#728178; font-size:10px; line-height:1.4; }
+.formula-step-card, .formula-saved-panel { margin:0; padding:21px; border:1px solid #e4ece6; border-radius:15px; }
+.formula-step-heading { display:flex; align-items:flex-start; gap:12px; margin-bottom:18px; }
+.formula-step-heading > div { flex:1 1 auto; min-width:0; }
+.formula-step-heading h3 { margin:0 0 5px; color:#234535; font-size:17px; }
+.formula-step-heading p { margin:0; color:#708078; font-size:12px; line-height:1.55; }
+.formula-step-action { flex:0 0 auto; }
+.formula-fields-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 18px; }
+.formula-fields-grid .form-group, .formula-library-filters .form-group, .formula-saved-toolbar .form-group { min-width:0; margin:0; }
+.formula-fields-grid input, .formula-fields-grid select, .formula-fields-grid textarea, .formula-library-filters input, .formula-library-filters select, .formula-saved-toolbar input { width:100%; min-width:0; }
+.formula-fields-grid .form-help { display:block; margin-top:5px; }
+.formula-library-filters { display:grid; grid-template-columns:minmax(220px,1.4fr) minmax(180px,.8fr) auto; align-items:end; gap:13px; margin-bottom:14px; }
+.formula-library-count { align-self:end; padding:0 0 10px; color:#708078; font-size:11px; white-space:nowrap; }
+.formula-library-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; max-height:360px; overflow:auto; padding:2px 2px 8px; }
+.formula-library-item { display:flex; align-items:center; justify-content:space-between; gap:12px; min-width:0; padding:12px 13px; border:1px solid #e5ede7; border-radius:11px; background:#fbfdfb; }
+.formula-library-item-copy { display:grid; gap:4px; min-width:0; }
+.formula-library-item-copy strong { overflow-wrap:anywhere; color:#294b39; font-size:12px; }
+.formula-library-item-copy span { color:#738078; font-size:10px; line-height:1.45; }
+.formula-library-add { flex:0 0 auto; min-height:34px; padding:7px 10px; font-size:10px; }
+.formula-stock-status { margin:0 0 13px; padding:11px 13px; border:1px solid #e3ebe5; border-radius:10px; background:#f8fbf9; color:#687a70; font-size:11px; line-height:1.5; }
+.formula-stock-status .formula-stock-available { color:#236743; font-weight:700; }
+.formula-stock-status .formula-stock-shortage { color:#ad3b37; font-weight:700; }
+.formula-mix-table { width:100%; }
+.formula-mix-table table { min-width:820px; }
+.formula-mix-summary { margin-top:15px; }
+.formula-mix-summary .metric-card { min-width:0; }
+.formula-save-footer { display:flex; align-items:center; justify-content:space-between; gap:18px; margin-top:18px; padding-top:16px; border-top:1px solid #e8eee9; }
+.formula-save-footer > div:first-child { min-width:0; }
+.formula-save-footer strong { color:#294b39; font-size:13px; }
+.formula-save-footer p { margin:4px 0 0; color:#738078; font-size:11px; line-height:1.5; }
+.formula-save-footer .form-actions { display:flex; flex:0 0 auto; gap:9px; }
+.formula-saved-panel { margin-top:1px; }
+.formula-saved-icon { background:#eef4ef; color:#276444; font-size:16px; }
+.formula-saved-toolbar { display:flex; align-items:flex-end; justify-content:space-between; gap:15px; margin-bottom:12px; }
+.formula-saved-toolbar .form-group { flex:1 1 340px; max-width:520px; }
+#feedFormulaList { display:grid; gap:8px; }
+#feedFormulaList .feed-list-row { display:flex; align-items:center; justify-content:space-between; gap:14px; margin:0; padding:13px 14px; border:1px solid #e5ede7; border-radius:11px; background:#fbfdfb; }
+#feedFormulaList .feed-list-row > div:first-child { display:grid; gap:4px; min-width:0; }
+#feedFormulaList .feed-list-row strong { color:#294b39; font-size:12px; }
+#feedFormulaList .feed-list-row span { color:#738078; font-size:10px; line-height:1.5; }
+#feedFormulaList .feed-list-actions { display:flex; flex:0 0 auto; gap:12px; }
+@media (max-width:900px) { .formula-step-guide { grid-template-columns:repeat(2,minmax(0,1fr)); } .formula-library-list { grid-template-columns:1fr; } }
+@media (max-width:620px) {
+  .formula-page-heading, .formula-save-footer { align-items:stretch; flex-direction:column; }
+  .formula-page-heading .btn { width:100%; }
+  .formula-step-guide { grid-template-columns:1fr 1fr; gap:7px; }
+  .formula-step-guide > div { padding:10px; gap:8px; }
+  .formula-step-guide small { font-size:9px; }
+  .formula-fields-grid, .formula-library-filters { grid-template-columns:1fr; }
+  .formula-step-heading { flex-wrap:wrap; }
+  .formula-step-action { margin-left:47px; }
+  .formula-library-item { align-items:flex-start; flex-direction:column; }
+  .formula-library-add { width:100%; }
+  .formula-library-count { padding:0; }
+  .formula-save-footer .form-actions { width:100%; }
+  .formula-save-footer .form-actions button { flex:1 1 50%; }
+  .formula-saved-toolbar { align-items:stretch; flex-direction:column; }
+  .formula-saved-toolbar .form-group { max-width:none; }
+  #feedFormulaList .feed-list-row { align-items:flex-start; flex-direction:column; }
+  #feedFormulaList .feed-list-actions { width:100%; justify-content:flex-end; }
+}

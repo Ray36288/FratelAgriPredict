@@ -215,13 +215,16 @@
       const ingredientText=(formula.items||[]).map(item=>item.name||APP.getIngredient(item.ingredientId)?.name||"").join(" ");
       return !query || [formula.name,formula.stage,ingredientText].join(" ").toLowerCase().includes(query);
     });
+    const count=$("#formulaSavedCount");
+    if(count)count.textContent=`${matches.length} shown · ${active.length} active formula${active.length===1?"":"s"}`;
+    const stageNames={brooding:"Brooding · Days 1–7",prestarter:"Brooding · Days 1–7","pre-starter":"Brooding · Days 1–7",starter:"Starter · Days 8–14",grower:"Grower · Days 15–21",finisher:"Finisher · Day 22 onward",custom:"Custom / Other"};
     host.innerHTML=matches.length?matches.map(formula=>`<div class="feed-list-row">
-      <div><strong>${esc(formula.name)}</strong><span>${esc(formula.stage)} · ${money(formula.costPerKg)}/kg · v${Number(formula.version||1)} · ${formulaStockMessage(formula.items)}</span></div>
+      <div><strong>${esc(formula.name)}</strong><span>${esc(stageNames[String(formula.stage||"").toLowerCase()]||formula.stage||"Unassigned stage")} · ${money(formula.costPerKg)}/kg · Version ${Number(formula.version||1)} · ${formulaStockMessage(formula.items)}</span></div>
       <div class="feed-list-actions">
         <button type="button" class="text-button" data-formula-edit="${esc(formula.id)}">Edit</button>
         <button type="button" class="text-button danger-text" data-formula-delete="${esc(formula.id)}">Delete</button>
       </div>
-    </div>`).join(""):'<p class="empty-state">'+(query?'No formulas match this search.':'No feed formulas created yet.')+'</p>';
+    </div>`).join(""):'<p class="empty-state">'+(query?'No formulas match this search.':'No saved feed formulas yet. Create a formula using the steps above.')+'</p>';
   }
 
   function renderTable(id, headers, rows, empty) {

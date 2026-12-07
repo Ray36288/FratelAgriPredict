@@ -8,7 +8,7 @@
 
   <title>Fratel-AgriPredict | Broiler Management</title>
 
-  <link rel="stylesheet" href="broiler-dashboard.css?v=20261206-4">
+  <link rel="stylesheet" href="broiler-dashboard.css?v=20261207-1">
   <link rel="stylesheet" href="broiler-fresh-green.css?v=20261129-2">
   <link rel="stylesheet" href="broiler-workbook-intelligence.css?v=20261206-10">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
@@ -2083,71 +2083,63 @@
     </div>
 
     <!-- 6. FORMULATION -->
-    <div class="feed-tab-content" id="feedTab-formulation">
-
-        <div class="section-header">
+    <div class="feed-tab-content formula-workspace" id="feedTab-formulation">
+        <div class="formula-page-heading">
             <div>
+                <span class="eyebrow">FEED MANAGEMENT</span>
                 <h2>Feed Formulation</h2>
-                <p>Create and maintain feed formulas for different production stages.</p>
+                <p>Build a recipe in four clear steps. Ingredient prices, mix weight, stock availability and cost per kg update as you work.</p>
             </div>
-            <button type="button" class="btn btn-primary" id="createFeedFormulaBtn">
-                + New Formula
-            </button>
+            <button type="button" class="btn btn-primary" id="createFeedFormulaBtn">+ New Formula</button>
         </div>
 
-        <div class="formulation-layout">
+        <div class="formula-step-guide" aria-label="Formula creation steps">
+            <div><span>01</span><p><strong>Formula details</strong><small>Name and production stage</small></p></div>
+            <div><span>02</span><p><strong>Choose ingredients</strong><small>Search the ingredient catalogue</small></p></div>
+            <div><span>03</span><p><strong>Build the mix</strong><small>Set kg and check cost and stock</small></p></div>
+            <div><span>04</span><p><strong>Review and save</strong><small>Check analysis and save the recipe</small></p></div>
+        </div>
 
-            <div class="dashboard-card">
-                <h3>Feed Formulas</h3>
-                <div class="form-group">
-                    <label for="formulaSearch">Search saved formulas</label>
-                    <input type="search" id="formulaSearch" placeholder="Search by formula name, stage or ingredient">
-                </div>
-                <div id="feedFormulaList">
-                    <p class="empty-state">No feed formulas created yet.</p>
-                </div>
+        <article class="dashboard-card formula-step-card">
+            <div class="formula-step-heading">
+                <span class="formula-step-number">01</span>
+                <div><h3>Formula details</h3><p>Identify the feed recipe and the stage of the flock it is intended for.</p></div>
             </div>
-
-            <div class="dashboard-card">
-                <h3>Formula Details</h3>
-
+            <div class="formula-fields-grid">
                 <div class="form-group">
                     <label for="formulaName">Formula Name</label>
-                    <input type="text" id="formulaName" placeholder="e.g. Broiler Starter">
+                    <input type="text" id="formulaName" placeholder="e.g. Broiler Starter Formula">
+                    <small class="form-help">Use a name that makes this recipe easy to identify.</small>
                 </div>
-
                 <div class="form-group">
                     <label for="formulaStage">Production Stage</label>
                     <select id="formulaStage">
-                        <option value="">Select stage</option>
-                        <option value="brooding">Brooding</option>
-                        <option value="starter">Starter</option>
-                        <option value="grower">Grower</option>
-                        <option value="finisher">Finisher</option>
-                        <option value="custom">Custom</option>
+                        <option value="">Select the stage this formula serves</option>
+                        <option value="brooding">Brooding · Days 1–7</option>
+                        <option value="starter">Starter · Days 8–14</option>
+                        <option value="grower">Grower · Days 15–21</option>
+                        <option value="finisher">Finisher · Day 22 onward</option>
+                        <option value="custom">Custom / Other</option>
                     </select>
+                    <small class="form-help">Predictions use this stage assignment to select the correct formula cost per kg.</small>
                 </div>
-
                 <div class="form-group">
                     <label for="formulaTargetWeight">Target Mix Weight (kg)</label>
-                    <input type="number" id="formulaTargetWeight" min="0" step="0.01">
+                    <input type="number" id="formulaTargetWeight" min="0" step="0.01" placeholder="e.g. 100">
+                    <small class="form-help">The planned total batch size for this mix.</small>
                 </div>
-
                 <div class="form-group">
-                    <label for="formulaNotes">Notes</label>
-                    <textarea id="formulaNotes" rows="3"></textarea>
+                    <label for="formulaNotes">Notes (optional)</label>
+                    <textarea id="formulaNotes" rows="2" placeholder="Add supplier, formulation or production notes"></textarea>
                 </div>
             </div>
+        </article>
 
-        </div>
-
-        <div class="dashboard-card formula-library-panel">
-            <div class="section-header">
-                <div>
-                    <h3>Available Ingredients</h3>
-                    <p>Search ingredients already registered in your AgriPredict ingredient catalogue. Only registered ingredients can be added to a formula.</p>
-                </div>
-                <button type="button" class="btn btn-primary" id="addNewFormulaIngredientBtn">+ New Ingredient</button>
+        <article class="dashboard-card formula-step-card formula-library-panel">
+            <div class="formula-step-heading">
+                <span class="formula-step-number">02</span>
+                <div><h3>Choose ingredients</h3><p>Only ingredients already registered in your ingredient catalogue can be added. The displayed price is the current catalogue price per kg.</p></div>
+                <button type="button" class="btn btn-primary formula-step-action" id="addNewFormulaIngredientBtn">+ New Ingredient</button>
             </div>
             <div class="formula-library-filters">
                 <div class="form-group">
@@ -2166,100 +2158,71 @@
                         <option value="additives">Feed additives</option>
                     </select>
                 </div>
-                <span id="formulaIngredientLibraryCount" class="form-help" aria-live="polite"></span>
+                <span id="formulaIngredientLibraryCount" class="formula-library-count" aria-live="polite"></span>
             </div>
             <div id="formulaIngredientLibrary" class="formula-library-list" aria-live="polite"></div>
-            <p class="form-help">Nutrient values are left blank until the farmer enters verified supplier or laboratory information.</p>
-        </div>
+            <p class="form-help">Select <strong>Add to formula</strong> beside an ingredient to include it in the mix. Add missing ingredients to the catalogue first.</p>
+        </article>
 
-        <div class="dashboard-card">
-            <div class="section-header">
-                <h3>Formula Ingredients</h3>
-                <button type="button" class="btn btn-secondary" id="addFormulaIngredientBtn">
-                    + Add Ingredient
-                </button>
+        <article class="dashboard-card formula-step-card">
+            <div class="formula-step-heading">
+                <span class="formula-step-number">03</span>
+                <div><h3>Build your mix</h3><p>Enter the quantity of each ingredient in kilograms. The system calculates each ingredient's cost and share of the total mix.</p></div>
+                <button type="button" class="btn btn-secondary formula-step-action" id="addFormulaIngredientBtn">+ Add Ingredient</button>
             </div>
-
-            <div class="table-container">
+            <div id="formulaStockStatus" class="formula-stock-status" aria-live="polite">Add ingredients to check whether the recipe can be made from current raw-material stock.</div>
+            <div class="table-container formula-mix-table">
                 <table>
-                    <thead>
-                        <tr>
-                            <th>Ingredient</th>
-                            <th>Quantity (kg)</th>
-                            <th>Price/kg</th>
-                            <th>Cost</th>
-                            <th>Inclusion Rate (%)</th>
-                            <th>Stock Availability</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
+                    <thead><tr><th>Ingredient</th><th>Quantity (kg)</th><th>Price/kg</th><th>Ingredient Cost</th><th>Mix Share (%)</th><th>Stock Available</th><th>Actions</th></tr></thead>
                     <tbody id="formulaIngredientTableBody">
-                        <tr>
-                            <td colspan="7">Add ingredients to begin formulating.</td>
-                        </tr>
+                        <tr><td colspan="7" class="empty-state">Choose ingredients above to begin building the mix.</td></tr>
                     </tbody>
-                    <tfoot>
-                        <tr>
-                            <th>Total</th>
-                            <th id="formulaTotalWeight">0 kg</th>
-                            <th></th>
-                            <th id="formulaTotalCost">UGX 0</th>
-                            <th id="formulaTotalInclusion">0%</th>
-                            <th></th>
-                        </tr>
-                    </tfoot>
+                    <tfoot><tr><th>Total Mix</th><th id="formulaTotalWeight">0 kg</th><th></th><th id="formulaTotalCost">UGX 0</th><th id="formulaTotalInclusion">0%</th><th colspan="2"></th></tr></tfoot>
                 </table>
             </div>
-
-            <div class="metrics-grid">
-                <div class="metric-card">
-                    <span class="metric-label">Total Mix Weight</span>
-                    <h2 id="formulaSummaryWeight">0 kg</h2>
-                </div>
-                <div class="metric-card">
-                    <span class="metric-label">Total Formula Cost</span>
-                    <h2 id="formulaSummaryCost">UGX 0</h2>
-                </div>
-                <div class="metric-card">
-                    <span class="metric-label">Cost per Kilogram</span>
-                    <h2 id="formulaCostPerKg">UGX 0</h2>
-                </div>
+            <div class="metrics-grid formula-mix-summary">
+                <div class="metric-card"><span class="metric-label">Total Mix Weight</span><h2 id="formulaSummaryWeight">0 kg</h2></div>
+                <div class="metric-card"><span class="metric-label">Total Formula Cost</span><h2 id="formulaSummaryCost">UGX 0</h2></div>
+                <div class="metric-card"><span class="metric-label">Cost per Kilogram</span><h2 id="formulaCostPerKg">UGX 0</h2></div>
             </div>
+            <p class="form-help">Cost per kg = total ingredient cost ÷ total mix weight. Stock warnings show when the recipe needs more raw material than is available.</p>
+        </article>
 
-            <div class="section-header">
-                <h3>Nutritional Analysis</h3>
+        <article class="dashboard-card formula-step-card">
+            <div class="formula-step-heading">
+                <span class="formula-step-number">04</span>
+                <div><h3>Review nutritional analysis and save</h3><p>Use verified ingredient nutrient information to review the estimated composition before saving.</p></div>
             </div>
-
             <div class="table-container">
                 <table>
-                    <thead>
-                        <tr>
-                            <th>Nutrient</th>
-                            <th>Calculated Value</th>
-                            <th>Target / Reference</th>
-                            <th>Difference</th>
-                        </tr>
-                    </thead>
-                    <tbody id="formulaNutritionTableBody">
-                        <tr><td colspan="4">Nutritional analysis will appear when verified ingredient data is available.</td></tr>
-                    </tbody>
+                    <thead><tr><th>Nutrient</th><th>Calculated Value</th><th>Target / Reference</th><th>Difference</th></tr></thead>
+                    <tbody id="formulaNutritionTableBody"><tr><td colspan="4" class="empty-state">Nutritional analysis will appear when verified ingredient data is available.</td></tr></tbody>
                 </table>
             </div>
-
-            <p class="form-help">
-                Calculated nutrient values are estimates based on the ingredient data entered.
-                A calculated formula is not automatically a nutritionally validated or balanced feed.
-            </p>
-
-            <div class="form-actions">
-                <button type="button" class="btn btn-secondary" id="saveFormulaDraftBtn">
-                    Save Draft
-                </button>
-                <button type="button" class="btn btn-primary" id="saveFeedFormulaBtn">
-                    Save Formula
-                </button>
+            <p class="form-help">Calculated nutrient values are estimates based on the ingredient data entered. A calculated formula is not automatically a nutritionally validated or balanced feed.</p>
+            <div class="formula-save-footer">
+                <div><strong>Ready to store this recipe?</strong><p>Saved formulas become available for feed production and stage-based feed cost predictions.</p></div>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-secondary" id="saveFormulaDraftBtn">Save Draft</button>
+                    <button type="button" class="btn btn-primary" id="saveFeedFormulaBtn">Save Formula</button>
+                </div>
             </div>
-        </div>
+        </article>
+
+        <article class="dashboard-card formula-saved-panel">
+            <div class="formula-step-heading">
+                <span class="formula-saved-icon" aria-hidden="true">✓</span>
+                <div><h3>Saved feed formulas</h3><p>Find a saved recipe to review, edit or delete it. These are the active formulas available to the farm.</p></div>
+            </div>
+            <div class="formula-saved-toolbar">
+                <div class="form-group">
+                    <label for="formulaSearch">Search saved formulas</label>
+                    <input type="search" id="formulaSearch" placeholder="Search by formula name, stage or ingredient">
+                </div>
+                <span id="formulaSavedCount" class="formula-library-count" aria-live="polite"></span>
+            </div>
+            <div id="feedFormulaList"><p class="empty-state">No saved feed formulas yet. Create a formula using the steps above.</p></div>
+        </article>
     </div>
 
     <!-- 7. FEED PRODUCTION -->
