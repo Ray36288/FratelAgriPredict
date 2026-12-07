@@ -1836,18 +1836,22 @@
   }
 
   function normaliseFormulaStage(value) {
-    let stage=String(value||"").trim().toLowerCase().replace(/[\s_]+/g,"-").replace(/-+/g,"-");
-    // Accept stage labels saved by older formula editors, e.g. "Finisher Stage".
+    let stage=String(value||"").trim().toLowerCase().replace(/[\s_]+/g,"-")
+      .replace(/[^a-z-]/g,"").replace(/-+/g,"-").replace(/(^-|-$)/g,"");
     stage=stage.replace(/-(stage|feed|formula)$/,"");
-    // Legacy pre-starter formulas now serve the Brooding stage.
-    return stage==="prestarter"||stage==="pre-starter"?"brooding":stage;
+    if(["prestarter","pre-starter","brooding","broiler-brooding"].includes(stage))return "brooding";
+    if(["starting","starter-feed"].includes(stage))return "starter";
+    if(["grower-feed","growing"].includes(stage))return "grower";
+    if(["finishing","finish","finisher-feed","finishing-feed"].includes(stage))return "finisher";
+    return stage;
   }
 
   function formulaForIntakeStage(stageId) {
     const formulas=window.AgriPredictFeed?.state?.formulas;
     if(!Array.isArray(formulas))return null;
+    const wanted=normaliseFormulaStage(stageId);
     return formulas
-      .filter(formula=>String(formula.status||"").toLowerCase()==="active"&&normaliseFormulaStage(formula.stage)===stageId)
+      .filter(formula=>String(formula.status||"active").trim().toLowerCase()==="active"&&normaliseFormulaStage(formula.stage||formula.productionStage||formula.feedStage)===wanted)
       .sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")))[0]||null;
   }
 
@@ -1973,6 +1977,21 @@
     return Math.max(0,birds);
   }
 
+  function estimateBatchLifecycleFeed(batch) {
+    const stats=calculate(batch), basis=flockDateBasis(batch);
+    if(!basis||stats.targetAge==null||basis.initialAgeDays>stats.targetAge)
+      return {available:false,reason:"A saved flock start age and target harvest age are required.",dailyRows:[],missingDays:[]};
+    const profile=feedIntakeProfile(batch),dailyRows=[],missingDays=[];
+    for(let age=basis.initialAgeDays;age<=stats.targetAge;age++){
+      const intake=profile[age-1];
+      if(!Number.isFinite(intake)||intake<=0){missingDays.push(age);continue;}
+      const date=addDaysToISODate(basis.date,age-basis.initialAgeDays);
+      const birds=birdCountOnDate(batch,date),stage=feedStageForAge(age);
+      dailyRows.push({date,age,birds,intakeKgPerBird:intake,feedKg:birds*intake,stageId:stage?.id||"",stage:stage?.name||"Unknown stage"});
+    }
+    return {available:true,dailyRows,missingDays,fromAge:basis.initialAgeDays,targetAge:stats.targetAge};
+  }
+
   function estimateBatchFeed(batch, days) {
     const stats=calculate(batch);
     const unavailable={batch,birds:birdCountOnDate(batch,today()),projected:null,knownProjected:0,forecastDays:0,missingDays:[],stats};
@@ -2005,6 +2024,15 @@
     const stats=calculate(batch);
     const estimate=estimateBatchFeed(batch,Math.max(0,stats.remainingDays??0));
     const stageCost=estimateStageFeedCost(estimate.dailyRows||[]);
+    const lifecycleEstimate=estimateBatchLifecycleFeed(batch);
+    const lifecycleCost=estimateStageFeedCost(lifecycleEstimate.dailyRows||[]);
+    const lifecycleHost=$("#predictedFeedLifecycleBreakdown");
+    if(lifecycleHost){
+      const rows=lifecycleCost.byStage.map(item=>'<tr><td>'+escapeHTML(item.stage)+'</td><td>'+formatNumber(item.feedKg)+' kg</td><td>'+escapeHTML(item.formulaName)+'</td><td>'+(item.costPerKg==null?"Not available":money(item.costPerKg))+'</td><td>'+(item.cost==null?"Not available":money(item.cost))+'</td></tr>').join("");
+      lifecycleHost.innerHTML=!lifecycleEstimate.available
+        ? '<p class="empty-message">'+escapeHTML(lifecycleEstimate.reason)+'</p>'
+        : '<table><thead><tr><th>Feed stage</th><th>Feed required</th><th>Active formula</th><th>Cost per kg (UGX)</th><th>Stage feed cost (UGX)</th></tr></thead><tbody>'+rows+'</tbody><tfoot><tr><th colspan="4">Modelled feed cost from placement to harvest</th><th>'+(lifecycleCost.cost==null||lifecycleEstimate.missingDays.length?"Incomplete":money(lifecycleCost.cost))+'</th></tr></tfoot></table><p class="form-help">Full-cycle model from the recorded placement age to target harvest, using saved daily intake, dated flock movements and the formula assigned to each stage. This is not a record of feed already consumed.'+(lifecycleEstimate.missingDays.length?' Missing daily intake on flock day(s): '+lifecycleEstimate.missingDays.slice(0,12).join(", ")+(lifecycleEstimate.missingDays.length>12?"…":"")+'.':'')+'</p>';
+    }
     const predictedCost=$("#predictedFeedCost");
     const predictedCostNote=$("#predictedFeedCostNote");
     const costBreakdown=$("#predictedFeedCostBreakdown");
@@ -2016,7 +2044,10 @@
       $("#predictedFeedNote").textContent=missing+" Enter daily intake values through the target harvest age. The Finisher stage continues from Day 22 onward.";
       if(predictedCost)predictedCost.textContent="Not available";
       if(predictedCostNote)predictedCostNote.textContent="A complete daily feed forecast is required before the cost can be calculated.";
-      if(costBreakdown)costBreakdown.innerHTML='<p class="empty-message">'+escapeHTML(missing)+'</p>';
+      if(costBreakdown){
+        const rows=stageCost.byStage.map(item=>'<tr><td>'+escapeHTML(item.stage)+'</td><td>'+formatNumber(item.feedKg)+' kg</td><td>'+escapeHTML(item.formulaName)+'</td><td>'+(item.costPerKg==null?"Not available":money(item.costPerKg))+'</td><td>'+(item.cost==null?"Not available":money(item.cost))+'</td></tr>').join("");
+        costBreakdown.innerHTML='<table><thead><tr><th>Feed stage</th><th>Known future feed</th><th>Active formula</th><th>Cost per kg (UGX)</th><th>Known stage cost (UGX)</th></tr></thead><tbody>'+rows+'</tbody></table><p class="form-help">'+escapeHTML(missing)+' Missing days are not filled with assumptions.</p>';
+      }
       if(output)output.innerHTML='<p class="empty-message">'+escapeHTML(missing)+'</p>';
       return estimate;
     }

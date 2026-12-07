@@ -253,3 +253,17 @@ test("formula stage matching accepts stage/feed suffixes and shows all lifecycle
   assert.match(dashboard, /feedKg>0&&\(!formula\|\|costPerKg==null\)/);
   assert.match(dashboard, /const stageId=normaliseFormulaStage\(row\.stageId\)/);
 });
+
+
+test("stage formula matching normalises Finisher aliases and saved status whitespace",()=>{
+  assert.match(dashboard,/\["finishing","finish","finisher-feed","finishing-feed"\]/);
+  assert.match(dashboard,/String\(formula\.status\|\|"active"\)\.trim\(\)\.toLowerCase\(\)/);
+  assert.match(dashboard,/formula\.stage\|\|formula\.productionStage\|\|formula\.feedStage/);
+});
+
+test("Predictions separates full-cycle feed requirement from remaining future feed",()=>{
+  assert.match(dashboard,/function estimateBatchLifecycleFeed\(batch\)/);
+  assert.match(dashboard,/const lifecycleCost=estimateStageFeedCost/);
+  assert.match(html,/id="predictedFeedLifecycleBreakdown"/);
+  assert.match(dashboard,/Missing days are not filled with assumptions/);
+});
