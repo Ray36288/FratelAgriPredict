@@ -50,15 +50,15 @@ test("initial-weight growth rate uses elapsed days to the actual measurement dat
 
 test("Variables shows four formula-derived cost-per-kg values instead of one manual price", () => {
   assert.match(html, /id="feedStageFormulaCosts"/);
-  assert.match(html, /Formula size/);
-  assert.match(html, /Total formula cost \(UGX\)/);
-  assert.match(html, /Cost per kg \(UGX\/kg\)/);
   assert.match(html, /id="predictedFeedCost"/);
   assert.match(html, /id="predictedFeedCostBreakdown"/);
   assert.match(html, /option value="pre-starter"/);
   assert.doesNotMatch(html, /id="feedPriceAssumption"/);
   assert.match(dashboard, /function formulaForIntakeStage\(stageId\)/);
   assert.match(dashboard, /normaliseFormulaStage\(formula\.stage\)===stageId/);
+  assert.match(dashboard, /<th>Formula size<\/th>/);
+  assert.match(dashboard, /<th>Total formula cost \(UGX\)<\/th>/);
+  assert.match(dashboard, /<th>Cost per kg \(UGX\/kg\)<\/th>/);
   assert.match(dashboard, /Number\(formula\?\.costPerKg\)/);
 });
 
