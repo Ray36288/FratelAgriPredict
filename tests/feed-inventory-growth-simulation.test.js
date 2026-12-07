@@ -68,6 +68,11 @@ test("Predictions uses the supplied daily intake curve instead of stage-average 
   assert.match(dashboard, /name:"Starter",startDay:8,endDay:14/);
   assert.match(dashboard, /name:"Grower",startDay:15,endDay:21/);
   assert.match(dashboard, /name:"Finisher",startDay:22,endDay:50/);
+  assert.match(dashboard, /rangeLabel:"Days 1–7"/);
+  assert.match(dashboard, /rangeLabel:"Days 8–14"/);
+  assert.match(dashboard, /rangeLabel:"Days 15–21"/);
+  assert.match(dashboard, /rangeLabel:"Day 22 onward"/);
+  assert.match(dashboard, /stage==="prestarter"\|\|stage==="pre-starter"\?"brooding":stage/);
   assert.match(dashboard, /const intake=profile\[age-1\]/);
   assert.match(dashboard, /const feedKg=birds\*intake/);
   assert.doesNotMatch(dashboard, /feedStandardDefaults|dailyFeedStandard|editable Starter, Grower and Finisher planning standards/);
