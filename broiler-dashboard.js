@@ -1239,7 +1239,6 @@
   function lifecycleStage(age) {
     if (age == null) return "Hatch date needed";
     if (age < 1) return "Age not available";
-    if (age === 1) return "Day-old chicks · Brooding (age guide)";
     if (age <= 7) return "Brooding (age guide)";
     if (age <= 14) return "Starter (age guide)";
     if (age <= 21) return "Grower (age guide)";
@@ -1827,15 +1826,16 @@
 
   
   const FEED_INTAKE_STAGES = [
-    {id:"pre-starter",name:"Pre-starter",startDay:1,endDay:3},
-    {id:"starter",name:"Starter",startDay:4,endDay:14},
-    {id:"grower",name:"Grower",startDay:15,endDay:28},
-    {id:"finisher",name:"Finisher",startDay:29,endDay:50}
+    {id:"brooding",name:"Brooding",startDay:1,endDay:7},
+    {id:"starter",name:"Starter",startDay:8,endDay:14},
+    {id:"grower",name:"Grower",startDay:15,endDay:21},
+    {id:"finisher",name:"Finisher",startDay:22,endDay:50}
   ];
 
   function normaliseFormulaStage(value) {
     const stage=String(value||"").trim().toLowerCase().replace(/[\s_]+/g,"-").replace(/-+/g,"-");
-    return stage==="prestarter"?"pre-starter":stage;
+    // Legacy formulas saved as Pre-starter now serve the Brooding stage.
+    return stage==="prestarter"||stage==="pre-starter"?"brooding":stage;
   }
 
   function formulaForIntakeStage(stageId) {
