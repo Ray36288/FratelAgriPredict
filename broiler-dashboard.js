@@ -1826,10 +1826,10 @@
 
   
   const FEED_INTAKE_STAGES = [
-    {id:"brooding",name:"Brooding",startDay:1,endDay:7},
-    {id:"starter",name:"Starter",startDay:8,endDay:14},
-    {id:"grower",name:"Grower",startDay:15,endDay:21},
-    {id:"finisher",name:"Finisher",startDay:22,endDay:50}
+    {id:"brooding",name:"Brooding",startDay:1,endDay:7,rangeLabel:"Days 1–7"},
+    {id:"starter",name:"Starter",startDay:8,endDay:14,rangeLabel:"Days 8–14"},
+    {id:"grower",name:"Grower",startDay:15,endDay:21,rangeLabel:"Days 15–21"},
+    {id:"finisher",name:"Finisher",startDay:22,endDay:50,rangeLabel:"Day 22 onward"}
   ];
 
   function normaliseFormulaStage(value) {
@@ -2104,7 +2104,7 @@
         '</tr>');
       }
       return '<details class="feed-intake-stage" '+(stageIndex===0?"open":"")+'>'+
-        '<summary><strong>'+stage.name+'</strong><span>Days '+stage.startDay+'–'+stage.endDay+'</span></summary>'+
+        '<summary><strong>'+stage.name+'</strong><span>'+stage.rangeLabel+'</span></summary>'+
         '<div class="table-container"><table><thead><tr><th>Flock age</th><th>Daily intake (kg/bird)</th><th>Equivalent (g/bird/day)</th><th>Live birds (automatic)</th><th>Daily feed for live flock (kg)</th><th>Cost per day (UGX)</th></tr></thead><tbody>'+rows.join("")+'</tbody></table></div>'+
       '</details>';
     }).join("");
