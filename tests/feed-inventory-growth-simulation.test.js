@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const dashboard = await readFile(new URL("../broiler-dashboard.js", import.meta.url), "utf8");
+const cloudData = await readFile(new URL("../cloud-data.js", import.meta.url), "utf8");
 const dashboardJS = dashboard;
 const feedUI = await readFile(new URL("../broiler-feed-ui.js", import.meta.url), "utf8");
 const feedEngine = await readFile(new URL("../broiler-feed.js", import.meta.url), "utf8");
@@ -119,6 +120,19 @@ test("daily intake edits are batch-specific, saved, and forecast for each future
   assert.match(dashboard, /function estimateBatchFeed\(batch, days\)/);
   assert.match(dashboard, /missingDays.push\(age\)/);
   assert.match(dashboard, /Math\.min\(Math\.max\(0,Math\.floor\(Number\(days\)\|\|0\)\),stats\.remainingDays\)/);
+});
+
+test("daily intake auto-save scans the full input list before reaching Supabase", () => {
+  assert.match(dashboard, /return \$\$\("\[data-feed-intake-day\]"\)\.find\(input=>/);
+  assert.doesNotMatch(dashboard, /return \$\("\[data-feed-intake-day\]"\)\.find\(input=>/);
+  assert.match(dashboard, /Cloud save failed:/);
+});
+
+test("daily intake curve is written to and restored from Supabase batch metadata", () => {
+  assert.match(cloudData, /appBatch: batch/);
+  assert.match(cloudData, /dailyFeedIntakeKgPerBird: Array\.isArray\(saved\.dailyFeedIntakeKgPerBird\)/);
+  assert.match(cloudData, /\.select\("id,metadata"\)/);
+  assert.match(cloudData, /JSON\.stringify\(persistedIntake\) !== JSON\.stringify\(batch\.dailyFeedIntakeKgPerBird\)/);
 });
 
 test("daily intake values auto-save and incomplete curves can be saved without inventing missing days", () => {
