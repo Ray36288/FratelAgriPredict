@@ -8,7 +8,7 @@
 
   <title>Fratel-AgriPredict | Broiler Management</title>
 
-  <link rel="stylesheet" href="broiler-dashboard.css?v=20261207-1">
+  <link rel="stylesheet" href="broiler-dashboard.css?v=20261207-2">
   <link rel="stylesheet" href="broiler-fresh-green.css?v=20261129-2">
   <link rel="stylesheet" href="broiler-workbook-intelligence.css?v=20261206-10">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
@@ -16,10 +16,10 @@
   <script src="cloud-data.js?v=20261207-1" defer></script>
   <script src="broiler-feed.js?v=20261206-6" defer></script>
   <script src="broiler-feed-ui.js?v=20261206-5" defer></script>
-  <script src="broiler-dashboard.js?v=20261207-3" defer></script>
+  <script src="broiler-dashboard.js?v=20261207-4" defer></script>
   <script src="broiler-overview-analytics.js?v=20261203-2" defer></script>
   <script src="broiler-capex.js?v=20261203-1" defer></script>
-  <script src="agri-forecast-intelligence.js" defer></script>
+  <script src="agri-forecast-intelligence.js?v=20261207-1" defer></script>
 </head>
 
 <body>
@@ -1183,15 +1183,30 @@
             <div id="afiFlockOutlook" class="afi-flock-outlook"><div class="afi-flock-empty">Loading active flock information…</div></div>
           </article>
 
-          <article class="content-panel afi-panel">
-            <div class="panel-heading afi-panel-heading"><div><span class="eyebrow">01 · PRICE INTELLIGENCE</span><h2>Ingredient price outlook</h2><p>Uses dated landed purchase cost: ingredient price plus recorded transport and other purchase costs.</p></div><label class="afi-select-label">Ingredient<select id="afiIngredient"><option value="">Loading ingredients…</option></select></label></div>
-            <div id="afiPriceSummary"></div>
-            <div class="afi-chart-wrap"><div class="afi-chart-legend"><span><i class="afi-legend-actual"></i> Recorded landed price</span><span><i class="afi-legend-forecast"></i> Model forecast</span></div><div id="afiPriceChart"></div></div>
+          <article class="content-panel afi-panel afi-farm-snapshot-panel">
+            <div class="panel-heading afi-panel-heading">
+              <div>
+                <span class="eyebrow">01 · FARM SNAPSHOT</span>
+                <h2>Current requirements to completion</h2>
+                <p>Live flock numbers, saved daily intake variables, feed already consumed and the remaining feed requirement are brought together here.</p>
+              </div>
+              <div class="afi-farm-snapshot-controls">
+                <label class="afi-select-label">Batch
+                  <select id="afiFarmSnapshotBatch"><option value="">Loading active batches…</option></select>
+                </label>
+                <label class="afi-select-label">Days to completion
+                  <input id="afiFarmSnapshotDays" type="number" min="0" max="3650" step="1" value="0" inputmode="numeric">
+                </label>
+              </div>
+            </div>
+            <div id="afiFarmSnapshotResults" class="afi-farm-snapshot-results" aria-live="polite">
+              <div class="afi-flock-empty">Loading current farm requirements…</div>
+            </div>
           </article>
 
 
           <article class="content-panel afi-panel afi-simulation-panel">
-            <div class="panel-heading"><div><span class="eyebrow">02 · REAL-TIME WHAT-IF ANALYSIS</span><h2>Ingredient price simulation</h2><p>Change the selected ingredient price and see affected formulations recalculate as you type. This is a temporary scenario; actual purchase records are not changed.</p></div><span class="afi-simulation-chip">LIVE SIMULATION</span></div>
+            <div class="panel-heading afi-panel-heading"><div><span class="eyebrow">02 · REAL-TIME WHAT-IF ANALYSIS</span><h2>Ingredient price simulation</h2><p>Change the selected ingredient price and see affected formulations recalculate as you type. This is a temporary scenario; actual purchase records are not changed.</p></div><label class="afi-select-label">Ingredient<select id="afiIngredient"><option value="">Loading ingredients…</option></select></label></div>
             <div class="afi-sim-input-row">
               <label for="afiSimPrice">Simulated landed price (UGX/kg)<input id="afiSimPrice" type="number" min="0" step="any" inputmode="decimal" placeholder="Enter a scenario price"></label>
               <button type="button" class="afi-reset-button" id="afiSimReset">Reset to latest price</button>

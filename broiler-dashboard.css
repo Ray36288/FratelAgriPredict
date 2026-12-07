@@ -4530,3 +4530,18 @@ select, input, textarea {
   #feedFormulaList .feed-list-row { align-items:flex-start; flex-direction:column; }
   #feedFormulaList .feed-list-actions { width:100%; justify-content:flex-end; }
 }
+
+
+/* Farm Snapshot — remaining production requirements */
+.afi-farm-snapshot-controls{display:grid;grid-template-columns:minmax(150px,1fr) minmax(130px,.75fr);gap:10px;min-width:min(100%,340px)}
+.afi-farm-snapshot-controls input{width:100%;min-width:0;border:1px solid var(--border,#dbe5e0);border-radius:10px;padding:10px 12px;background:var(--surface,#fff);color:var(--text,#14251d);font:inherit}
+.afi-farm-snapshot-results{display:grid;gap:13px;margin-top:16px}
+.afi-farm-snapshot-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.afi-farm-snapshot-metric{min-width:0;padding:14px;border:1px solid var(--border,#e1e9e4);border-radius:12px;background:var(--surface-soft,#f6f8f7);display:grid;align-content:start;gap:6px}
+.afi-farm-snapshot-metric small{font-size:11px;line-height:1.4;color:var(--muted,#68786f)}
+.afi-farm-snapshot-metric strong{font-size:clamp(15px,1.65vw,21px);line-height:1.25;overflow-wrap:anywhere;color:var(--text,#14251d)}
+.afi-farm-snapshot-meta{font-size:12px;line-height:1.55;color:var(--muted,#64748b);margin:0}
+.afi-farm-snapshot-note{padding:12px 14px;border:1px solid var(--border,#e1e9e4);border-radius:10px;background:var(--surface,#fff);font-size:12px;line-height:1.6;color:var(--muted,#64748b)}
+.afi-farm-snapshot-alert{border-color:#e8c98b;background:#fffaf0;color:#76500d}
+@media(max-width:900px){.afi-farm-snapshot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.afi-farm-snapshot-controls{grid-template-columns:1fr;min-width:0;width:100%}.afi-farm-snapshot-grid{gap:7px}.afi-farm-snapshot-metric{padding:11px}.afi-farm-snapshot-metric strong{font-size:16px}}

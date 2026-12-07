@@ -131,6 +131,63 @@
         remainingDays: estimate.stats?.remainingDays ?? null
       };
     },
+    getFarmSnapshot: (batchId, daysToCompletion) => {
+      const batch = data.batches.find(item => String(item.id) === String(batchId));
+      if (!batch) return null;
+      const stats = calculate(batch);
+      const defaultDays = Math.max(0, Number(stats.remainingDays) || 0);
+      const requestedDays = daysToCompletion == null || String(daysToCompletion).trim() === ""
+        ? defaultDays
+        : Math.min(3650, Math.max(0, Math.floor(Number(daysToCompletion) || 0)));
+      const estimate = estimateBatchFeedRange(batch, requestedDays, true, true);
+      const stageCost = estimateStageFeedCost(estimate.dailyRows || []);
+      const todayDate = today();
+      const records = getRecords(batch);
+      const feedRecords = records.filter(record =>
+        record.type === "feed" && isoDate(record.date) && isoDate(record.date) <= todayDate
+      );
+      const feedConsumedKg = feedRecords.reduce((sum, record) => sum + Math.max(0, number(record.quantity)), 0);
+      const feedSpendKnown = feedRecords.every(record =>
+        number(record.totalCost) > 0 || number(record.unitPrice) > 0
+      );
+      const feedSpentValue = feedSpendKnown
+        ? feedRecords.reduce((sum, record) => {
+            const qty = Math.max(0, number(record.quantity));
+            const recordedCost = number(record.totalCost);
+            return sum + (recordedCost > 0 ? recordedCost : qty * Math.max(0, number(record.unitPrice)));
+          }, 0)
+        : null;
+      let allocatedFeedRemainingKg = 0;
+      try {
+        allocatedFeedRemainingKg = Math.max(0, number(window.AgriPredictFeed?.batchFeedSummary?.(batch.id)?.remainingAllocated));
+      } catch (_) {}
+      const completeFeedRequirement = estimate.projected != null && !(estimate.missingDays || []).length;
+      const completeFeedCost = completeFeedRequirement && stageCost.cost != null;
+      return {
+        batchId: batch.id,
+        batchName: batch.name || "Unnamed batch",
+        currentAge: stats.age ?? null,
+        targetAge: stats.targetAge ?? null,
+        remainingDays: stats.remainingDays ?? null,
+        daysToCompletion: requestedDays,
+        liveBirds: birdCountOnDate(batch, todayDate),
+        feedConsumedKg,
+        feedSpentValue,
+        feedSpendKnown,
+        remainingFeedRequirementKg: completeFeedRequirement ? estimate.projected : null,
+        knownRemainingFeedKg: estimate.knownProjected ?? 0,
+        remainingFeedCost: completeFeedCost ? stageCost.cost : null,
+        allocatedFeedRemainingKg,
+        additionalFeedRequiredKg: completeFeedRequirement
+          ? Math.max(0, estimate.projected - allocatedFeedRemainingKg)
+          : null,
+        missingDays: estimate.missingDays || [],
+        missingCostStages: stageCost.missingStages || [],
+        forecastDays: estimate.forecastDays ?? 0,
+        dailyRows: estimate.dailyRows || [],
+        adjustedDays: requestedDays !== defaultDays
+      };
+    },
     calculateBirdSaleAmount,
     getSellingPriceAtDate
   };
@@ -1993,11 +2050,12 @@
     return {available:true,dailyRows,missingDays,fromAge:basis.initialAgeDays,targetAge:stats.targetAge};
   }
 
-  function estimateBatchFeedRange(batch, days, includeToday) {
+  function estimateBatchFeedRange(batch, days, includeToday, allowBeyondTarget=false) {
     const stats=calculate(batch);
     const unavailable={batch,birds:birdCountOnDate(batch,today()),projected:null,knownProjected:0,forecastDays:0,missingDays:[],dailyRows:[],stats};
     if(stats.age==null||stats.targetAge==null||stats.remainingDays==null)return unavailable;
-    const daysAhead=Math.min(Math.max(0,Math.floor(Number(days)||0)),stats.remainingDays);
+    const requestedDays=Math.min(3650,Math.max(0,Math.floor(Number(days)||0)));
+    const daysAhead=allowBeyondTarget?requestedDays:Math.min(Math.max(0,Math.floor(Number(days)||0)),stats.remainingDays);
     const todayDate=today();
     const includesCurrentDay=includeToday===true&&stats.age<=stats.targetAge;
     const forecastDays=daysAhead+(includesCurrentDay?1:0);

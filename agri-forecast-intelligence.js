@@ -341,20 +341,80 @@
     return insights;
   }
 
-  function svgChart(model, horizon) {
-    const points = model.points || [];
-    if (!points.length) return `<div class="afi-chart-empty">No dated purchase history is available for this ingredient.</div>`;
-    const history = points.slice(-10);
-    const future = model.forecastPrice == null ? [] : [{day:history[history.length-1].day+horizon,price:model.forecastPrice}];
-    const values = [...history,...future].map(p=>p.price);
-    const min = Math.min(...values), max = Math.max(...values);
-    const spread = Math.max(1,max-min);
-    const x = i => 30 + (i/Math.max(1,history.length+future.length-1))*540;
-    const y = v => 140 - ((v-min)/spread)*105;
-    const histPath = history.map((p,i)=>`${i?"L":"M"}${x(i)},${y(p.price)}`).join(" ");
-    const forecastPath = future.length ? `M${x(history.length-1)},${y(history[history.length-1].price)} L${x(history.length)},${y(future[0].price)}` : "";
-    const dots = history.map((p,i)=>`<circle cx="${x(i)}" cy="${y(p.price)}" r="3.5" fill="currentColor"><title>${esc(p.date)}: ${money(p.price)}/kg</title></circle>`).join("");
-    return `<svg class="afi-chart" viewBox="0 0 600 170" role="img" aria-label="Recorded ingredient landed prices and forecast"><line x1="30" y1="140" x2="570" y2="140" stroke="currentColor" opacity=".18"/><line x1="30" y1="35" x2="570" y2="35" stroke="currentColor" opacity=".12"/><path d="${histPath}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>${dots}<path d="${forecastPath}" fill="none" stroke="#8B5CF6" stroke-width="3" stroke-dasharray="7 6" stroke-linecap="round"/><text x="30" y="160" font-size="10" fill="currentColor">Oldest record</text><text x="570" y="160" font-size="10" text-anchor="end" fill="currentColor">${horizon} days ahead</text></svg>`;
+  const farmSnapshotDaysDraft = new Map();
+
+  function renderFarmSnapshot() {
+    const host = $("#afiFarmSnapshotResults");
+    const batchSelect = $("#afiFarmSnapshotBatch");
+    const daysInput = $("#afiFarmSnapshotDays");
+    const dashboard = window.FratelAgriPredictDashboard;
+    if (!host || !batchSelect || !dashboard?.getFarmSnapshot) return;
+    const batches = readBroilerBatches().filter(batch => {
+      const status = String(batch.status || "active").toLowerCase();
+      return batch.active !== false && !["completed","closed","harvested","inactive"].includes(status);
+    });
+    if (!batches.length) {
+      batchSelect.innerHTML = '<option value="">No active batches</option>';
+      host.innerHTML = '<div class="afi-flock-empty">Create or activate a broiler batch to see feed requirements through completion.</div>';
+      return;
+    }
+    const previous = batchSelect.value;
+    const mainSelected = $("#batchSelect")?.value;
+    const selectedId = batches.some(batch => String(batch.id) === String(previous))
+      ? previous
+      : batches.some(batch => String(batch.id) === String(mainSelected))
+        ? String(mainSelected)
+        : String(batches[0].id);
+    const options = batches.map(batch => `<option value="${esc(batch.id)}">${esc(batch.name || "Unnamed batch")}</option>`).join("");
+    if (batchSelect.innerHTML !== options) batchSelect.innerHTML = options;
+    batchSelect.value = selectedId;
+    const baseline = dashboard.getFarmSnapshot(selectedId, null);
+    if (!baseline) {
+      host.innerHTML = '<div class="afi-flock-empty">The selected batch could not be read. Refresh the page and try again.</div>';
+      return;
+    }
+    if (!farmSnapshotDaysDraft.has(selectedId)) {
+      farmSnapshotDaysDraft.set(selectedId, Math.max(0, Number(baseline.remainingDays) || 0));
+    }
+    const defaultDays = Math.max(0, Number(baseline.remainingDays) || 0);
+    const storedDays = Math.min(3650, Math.max(0, Math.floor(Number(farmSnapshotDaysDraft.get(selectedId)) || 0)));
+    farmSnapshotDaysDraft.set(selectedId, storedDays);
+    if (daysInput) {
+      daysInput.max = "3650";
+      if (daysInput.value !== String(storedDays)) daysInput.value = String(storedDays);
+    }
+    const snapshot = dashboard.getFarmSnapshot(selectedId, storedDays);
+    if (!snapshot) {
+      host.innerHTML = '<div class="afi-flock-empty">Feed requirements are unavailable for this batch.</div>';
+      return;
+    }
+    const value = (result, unit = "") => result == null ? "Not available" : `${fmt(result)}${unit}`;
+    const metrics = [
+      ["Live birds now", fmt(snapshot.liveBirds), "After recorded additions, mortality and sales"],
+      ["Days to completion", fmt(snapshot.daysToCompletion), snapshot.adjustedDays ? "Farmer-adjusted planning period" : "Based on the saved target harvest age"],
+      ["Feed consumed to date", value(snapshot.feedConsumedKg," kg"), "Recorded feed use across this batch"],
+      ["Feed still required", value(snapshot.remainingFeedRequirementKg," kg"), "Today’s remaining ration plus the selected days ahead"],
+      ["Allocated feed remaining", value(snapshot.allocatedFeedRemainingKg," kg"), "Feed allocated to this batch and not yet consumed"],
+      ["Additional feed required", value(snapshot.additionalFeedRequiredKg," kg"), "Requirement less this batch’s unused allocated feed"],
+      ["Recorded feed value used", snapshot.feedSpentValue == null ? "Not available" : money(snapshot.feedSpentValue), snapshot.feedSpendKnown ? "Valued from recorded formula costs" : "Some feed records have no cost basis"],
+      ["Estimated remaining feed cost", snapshot.remainingFeedCost == null ? "Incomplete" : money(snapshot.remainingFeedCost), "Uses the saved formula cost/kg for each feed stage"]
+    ];
+    host.innerHTML =
+      '<div class="afi-farm-snapshot-grid">' +
+      metrics.map(item => `<div class="afi-farm-snapshot-metric"><small>${esc(item[0])}</small><strong>${esc(item[1])}</strong><small>${esc(item[2])}</small></div>`).join("") +
+      '</div>' +
+      `<p class="afi-farm-snapshot-meta"><strong>${esc(snapshot.batchName)}</strong> · Current flock age: ${snapshot.currentAge == null ? "Not available" : `Day ${fmt(snapshot.currentAge)}`} · Target age: ${snapshot.targetAge == null ? "Not available" : `Day ${fmt(snapshot.targetAge)}`} .</p>` +
+      (snapshot.missingDays.length
+        ? `<div class="afi-farm-snapshot-note afi-farm-snapshot-alert">Complete the daily intake variables for flock day(s) ${esc(snapshot.missingDays.slice(0,16).join(", "))}${snapshot.missingDays.length>16?"…":""}. The missing days are not guessed, so the full remaining feed and cost are shown as incomplete.</div>`
+        : snapshot.missingCostStages.length
+          ? `<div class="afi-farm-snapshot-note afi-farm-snapshot-alert">Feed quantity is calculated, but save an active formula with a valid cost per kg for: ${esc(snapshot.missingCostStages.join(", "))}.</div>`
+          : '<div class="afi-farm-snapshot-note">This snapshot recalculates when you change the completion days or when the saved intake curve, live-bird count or feed-consumption records change. Today’s recorded feed consumption is deducted from today’s requirement. Past feed use is shown separately above; future mortality is not assumed.</div>');
+    if (storedDays !== defaultDays) {
+      const note = document.createElement("p");
+      note.className = "afi-farm-snapshot-meta";
+      note.textContent = "You changed the planning period from the batch's current target. This is a planning scenario; it does not change the batch harvest target or saved records.";
+      host.append(note);
+    }
   }
 
   function renderContent() {
@@ -405,6 +465,8 @@
     set("#afiStockHorizonLabel",`${horizonInfo.label} · feed need`);
     set("#afiHorizonResolved",horizonInfo.resolved);
 
+    renderFarmSnapshot();
+
     const flockOutlook = $("#afiFlockOutlook");
     if (flockOutlook) {
       if (production.batches.length) {
@@ -420,15 +482,7 @@
       }
     }
 
-    const summary = $("#afiPriceSummary");
-    if(summary) {
-      if(chosen) {
-        const change = chosen.forecastPrice!=null && chosen.latestPrice!=null ? chosen.forecastPrice-chosen.latestPrice : null;
-        const changePct = change!=null && chosen.latestPrice>0 ? change/chosen.latestPrice*100 : null;
-        summary.innerHTML = `<div class="afi-price-kpis"><div><small>Latest landed cost</small><strong>${chosen.latestPrice==null?"Not recorded":money(chosen.latestPrice)+"/kg"}</strong></div><div><small>Forecast landed cost</small><strong>${chosen.forecastPrice==null?"Insufficient data":money(chosen.forecastPrice)+"/kg"}</strong></div><div><small>Projected movement</small><strong>${changePct==null?"—":`${changePct>=0?"+":""}${fmt(changePct)}%`}</strong></div><div><small>Data support</small><strong>${esc(chosen.confidence)}</strong></div></div><p class="afi-method-note">Method: ordinary least-squares trend across dated landed-cost observations, projected forward from the latest recorded price. ${esc(chosen.status)}</p>`;
-      } else summary.innerHTML='<p class="afi-empty">Add ingredient records in Feed Management to begin price intelligence.</p>';
-    }
-    const chart = $("#afiPriceChart"); if(chart) chart.innerHTML = chosen ? svgChart(chosen,horizon) : '<div class="afi-chart-empty">No ingredient selected.</div>';
+    renderFarmSnapshot();
 
     const formulaBody = $("#afiFormulaRows");
     if(formulaBody) formulaBody.innerHTML = formulaModels.length ? formulaModels.map(m=>`<tr><td><strong>${esc(m.formula.name)}</strong><small>${esc(m.formula.stage||"Feed formula")}</small></td><td>${m.baselineCost==null?"Missing ingredient prices":`${money(m.baselineCost)} / batch mix`}</td><td>${m.projectedCost==null?"Not available":`${money(m.projectedCost)} / batch mix`}</td><td>${m.projectedCostPerKg==null?"Not available":`${money(m.projectedCostPerKg)} / kg`}</td><td>${m.supportedItems}/${m.items.length} ingredients trend-supported</td></tr>`).join("") : '<tr><td colspan="5" class="afi-empty">No active feed formulations are recorded.</td></tr>';
@@ -563,6 +617,8 @@
       renderContent();
     } catch (error) {
       console.error("Forecast intelligence render failed:", error);
+      const snapshotHost = $("#afiFarmSnapshotResults");
+      if (snapshotHost) snapshotHost.innerHTML = `<div class="afi-flock-empty">Farm Snapshot could not be refreshed: ${esc(error.message || "Unexpected data format")}. Your saved records have not been changed.</div>`;
       const productionBody = $("#afiProductionRows");
       if (productionBody) productionBody.innerHTML = `<tr><td colspan="7" class="afi-empty">Batch data could not be displayed: ${esc(error.message || "Unexpected data format")}. Your saved records have not been changed.</td></tr>`;
       const financeBody = $("#afiFinancialRows");
@@ -574,6 +630,15 @@
     $("#afiHorizonAmount")?.addEventListener("input",render);
     $("#afiHorizonUnit")?.addEventListener("change",render);
     $("#afiIngredient")?.addEventListener("change",render);
+    $("#afiFarmSnapshotBatch")?.addEventListener("change",event=>{
+      farmSnapshotDaysDraft.delete(String(event.target.value));
+      render();
+    });
+    $("#afiFarmSnapshotDays")?.addEventListener("input",event=>{
+      const batchId=String($("#afiFarmSnapshotBatch")?.value||"");
+      if(batchId) farmSnapshotDaysDraft.set(batchId,Math.min(3650,Math.max(0,Math.floor(Number(event.target.value)||0))));
+      render();
+    });
     $("#afiSimPrice")?.addEventListener("input",event=>{event.target.dataset.scenarioEdited="true";render();});
     $("#afiSimReset")?.addEventListener("click",()=>{
       const input=$("#afiSimPrice");
