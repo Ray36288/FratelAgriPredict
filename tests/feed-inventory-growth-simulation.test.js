@@ -56,7 +56,7 @@ test("Variables shows four formula-derived cost-per-kg values instead of one man
   assert.match(html, /option value="brooding"/);
   assert.doesNotMatch(html, /id="feedPriceAssumption"/);
   assert.match(dashboard, /function formulaForIntakeStage\(stageId\)/);
-  assert.match(dashboard, /normaliseFormulaStage\(formula\.stage\)===stageId/);
+  assert.match(dashboard, /normaliseFormulaStage\\(formula\\.stage\\|\\|formula\\.productionStage\\|\\|formula\\.feedStage\\)===wanted/);
   assert.match(dashboard, /<th>Formula size<\/th>/);
   assert.match(dashboard, /<th>Total formula cost \(UGX\)<\/th>/);
   assert.match(dashboard, /<th>Cost per kg \(UGX\/kg\)<\/th>/);
