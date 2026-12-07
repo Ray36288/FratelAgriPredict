@@ -72,7 +72,7 @@ test("Predictions uses the supplied daily intake curve instead of stage-average 
   assert.match(dashboard, /name:"Brooding",startDay:1,endDay:7/);
   assert.match(dashboard, /name:"Starter",startDay:8,endDay:14/);
   assert.match(dashboard, /name:"Grower",startDay:15,endDay:21/);
-  assert.match(dashboard, /name:"Finisher",startDay:22,endDay:50/);
+  assert.match(dashboard, /name:"Finisher",startDay:22,endDay:null/);
   assert.match(dashboard, /rangeLabel:"Days 1–7"/);
   assert.match(dashboard, /rangeLabel:"Days 8–14"/);
   assert.match(dashboard, /rangeLabel:"Days 15–21"/);
@@ -80,6 +80,12 @@ test("Predictions uses the supplied daily intake curve instead of stage-average 
   assert.match(dashboard, /stage==="prestarter"\|\|stage==="pre-starter"\?"brooding":stage/);
   assert.match(dashboard, /const intake=profile\[age-1\]/);
   assert.match(dashboard, /const feedKg=birds\*intake/);
+  assert.match(dashboard, /const stage=feedStageForAge\(age\)/);
+  assert.match(dashboard, /function feedStageForAge\(age\)/);
+  assert.match(dashboard, /stage\.endDay==null\|\|flockAge<=stage\.endDay/);
+  assert.match(dashboard, /const alive = birdCountOnDate\(batch, today\(\)\)/);
+  assert.match(dashboard, /const currentLiveBirds=birdCountOnDate\(batch,today\(\)\)/);
+  assert.match(dashboard, /grossSales = currentLiveBirds \* expectedPrice/);
   assert.doesNotMatch(dashboard, /feedStandardDefaults|dailyFeedStandard|editable Starter, Grower and Finisher planning standards/);
   assert.match(dashboard, /Farmer's target average weight/);
   assert.match(html, /id="predictedHarvestNote"/);
@@ -89,12 +95,13 @@ test("Predictions uses the supplied daily intake curve instead of stage-average 
 
 test("50-day intake profile starts empty and uses only farmer-entered values", () => {
   assert.doesNotMatch(dashboard, /DEFAULT_DAILY_FEED_INTAKE_KG_PER_BIRD/);
-  assert.match(dashboard, /return Array\(50\)\.fill\(null\)/);
+  assert.match(dashboard, /Math\.max\(50,targetAge,saved\.length\)/);
+  assert.match(dashboard, /endDay:null,rangeLabel:"Day 22 onward"/);
   assert.match(dashboard, /value==null\|\|value===""\)return null/);
   assert.match(dashboard, /name:"Brooding",startDay:1,endDay:7/);
   assert.match(dashboard, /name:"Starter",startDay:8,endDay:14/);
   assert.match(dashboard, /name:"Grower",startDay:15,endDay:21/);
-  assert.match(dashboard, /name:"Finisher",startDay:22,endDay:50/);
+  assert.match(dashboard, /name:"Finisher",startDay:22,endDay:null/);
 });
 
 test("daily intake edits are batch-specific, saved, and forecast for each future bird-day", () => {
@@ -105,9 +112,9 @@ test("daily intake edits are batch-specific, saved, and forecast for each future
   assert.match(dashboard, /batch\.dailyFeedIntakeKgPerBird=profile/);
   assert.match(dashboard, /await saveData\(\)/);
   assert.match(dashboard, /function birdCountOnDate\(batch, date\)/);
-  assert.match(dashboard, /const todaySerial=dateSerial\(today\(\)\)/);
-  assert.match(dashboard, /Use the same live-bird balance shown by the batch dashboard/);
-  assert.match(dashboard, /serial<=todaySerial/);
+  assert.match(dashboard, /const alive = birdCountOnDate\(batch, today\(\)\)/);
+  assert.match(dashboard, /serial>targetSerial/);
+  assert.match(dashboard, /direction=String\(record.direction\|\|""\)\.trim\(\)\.toLowerCase\(\)/);
   assert.match(dashboard, /getFeedForecast: \(batchId, days\)/);
   assert.match(dashboard, /function estimateBatchFeed\(batch, days\)/);
   assert.match(dashboard, /missingDays.push\(age\)/);
