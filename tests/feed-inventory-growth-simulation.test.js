@@ -245,3 +245,11 @@ test("Batch Allocation shows finished-feed stock and caps the requested quantity
   assert.match(feedUI, /quantityInput\.setCustomValidity\(validityMessage\)/);
   assert.match(feedEngine, /Only \$\{quantity\(availableStock\)\} kg of \$\{formula\.name\} is available in finished-feed store/);
 });
+
+test("formula stage matching accepts stage/feed suffixes and shows all lifecycle stages in cost requirement", () => {
+  assert.match(dashboard, /stage=stage\.replace\(/);
+  assert.match(dashboard, /\(stage\|feed\|formula\)\$/);
+  assert.match(dashboard, /const byStage=Object\.fromEntries\(FEED_INTAKE_STAGES\.map/);
+  assert.match(dashboard, /feedKg>0&&\(!formula\|\|costPerKg==null\)/);
+  assert.match(dashboard, /const stageId=normaliseFormulaStage\(row\.stageId\)/);
+});
