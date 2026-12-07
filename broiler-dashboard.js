@@ -1979,8 +1979,8 @@
 
   function estimateBatchLifecycleFeed(batch) {
     const stats=calculate(batch), basis=flockDateBasis(batch);
-    if(!basis||stats.targetAge==null||basis.initialAgeDays>stats.targetAge)
-      return {available:false,reason:"A saved flock start age and target harvest age are required.",dailyRows:[],missingDays:[]};
+    if(!basis||!basis.ageConfirmed||stats.targetAge==null||basis.initialAgeDays>stats.targetAge)
+      return {available:false,reason:"Record the actual initial age at placement in Batch Information before calculating the full-cycle feed requirement. The legacy hatch date alone cannot confirm how much feed was required on this farm.",dailyRows:[],missingDays:[]};
     const profile=feedIntakeProfile(batch),dailyRows=[],missingDays=[];
     for(let age=basis.initialAgeDays;age<=stats.targetAge;age++){
       const intake=profile[age-1];
