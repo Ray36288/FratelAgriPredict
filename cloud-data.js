@@ -244,7 +244,9 @@
         targetAgeDays: saved.targetAgeDays ?? saved.target_age_days ?? null,
         notes: saved.notes || row.notes || "",
         records: Array.isArray(saved.records) ? saved.records : [],
-        priceChanges: Array.isArray(saved.priceChanges) ? saved.priceChanges : []
+        priceChanges: Array.isArray(saved.priceChanges) ? saved.priceChanges : [],
+        dailyFeedIntakeKgPerBird: Array.isArray(saved.dailyFeedIntakeKgPerBird)
+          ? saved.dailyFeedIntakeKgPerBird : []
       };
     });
   }
@@ -293,9 +295,18 @@
     const { data, error } = await client()
       .from("livestock_batches")
       .upsert(payload, { onConflict: "id" })
-      .select("id")
+      .select("id,metadata")
       .single();
     if (error) throw error;
+
+    // Confirm that Supabase returned the saved intake curve, not just a local UI update.
+    if (Array.isArray(batch.dailyFeedIntakeKgPerBird)) {
+      const persistedIntake = data?.metadata?.appBatch?.dailyFeedIntakeKgPerBird;
+      if (!Array.isArray(persistedIntake) ||
+          JSON.stringify(persistedIntake) !== JSON.stringify(batch.dailyFeedIntakeKgPerBird)) {
+        throw new Error("Supabase did not confirm the daily feed intake values in the saved batch record.");
+      }
+    }
 
     const recordRows = (Array.isArray(batch.records) ? batch.records : []).map(record => {
       const quantity = Number(record.quantity || 0);
