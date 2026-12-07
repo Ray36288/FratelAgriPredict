@@ -1265,7 +1265,7 @@
             </div>
             <div class="feed-intake-intro">
               <h3>Feed formula costs by stage</h3>
-              <p>Costs are read from the latest active saved formula for each stage. Update the formula in Feed Management to change its cost per kg.</p>
+              <p>Each stage shows the active formula used in Predictions, its recipe batch size, total ingredient cost and calculated cost per kg. Formula cost per kg = total ingredient cost ÷ total formula kg. Update the saved formula or ingredient prices in Feed Management to refresh these values.</p>
               <div id="feedStageFormulaCosts" class="table-container">
                 <p class="empty-message">Loading active feed formula costs…</p>
               </div>
@@ -1342,10 +1342,28 @@
               <small id="predictedFeedNote">Calculated from daily intake per bird, projected live birds and the automatically calculated harvest date.</small>
             </article>
 
+            <article class="prediction-card">
+              <span class="prediction-label">Feed cost required to reach harvest</span>
+              <strong id="predictedFeedCost">Not available</strong>
+              <small id="predictedFeedCostNote">Calculated from projected feed quantities and the cost per kg of each stage formula.</small>
+            </article>
+
           </div>
 
 
 
+
+          <article class="content-panel">
+            <div class="panel-heading">
+              <div>
+                <h2>Feed cost required by stage</h2>
+                <p>Projected feed quantity × the active formula cost per kg for each stage. The stage costs are added to calculate the total feed budget to harvest.</p>
+              </div>
+            </div>
+            <div id="predictedFeedCostBreakdown" class="table-container">
+              <p class="empty-message">The stage-by-stage feed cost calculation will appear when a complete intake forecast is available.</p>
+            </div>
+          </article>
 
           <article class="content-panel">
             <div class="panel-heading">
