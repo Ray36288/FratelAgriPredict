@@ -31,7 +31,7 @@ test("price simulation uses active formula costs for each intake stage", () => {
   assert.match(dashboard, /function estimateStageFeedCost\(dailyRows\)/);
   assert.match(dashboard, /function formulaCostPerKg\(formula\)/);
   assert.match(dashboard, /byStage:Object\.values\(byStage\)/);
-  assert.match(dashboard, /Stage feed cost = projected feed kg for that stage/);
+  assert.match(dashboard, /const lineCost=feedKg\*\(costPerKg\?\?0\)/);
   assert.match(dashboard, /Number\(formula\?\.costPerKg\)/);
   assert.match(dashboard, /agripredict:feed-data-updated/);
   assert.match(dashboard, /function estimateBatchFeed\(batch, days\)/);
@@ -264,7 +264,8 @@ test("Predictions separates full-cycle feed requirement from remaining future fe
   assert.match(dashboard,/function estimateBatchLifecycleFeed\(batch\)/);
   assert.match(dashboard,/const lifecycleCost=estimateStageFeedCost/);
   assert.match(html,/id="predictedFeedLifecycleBreakdown"/);
-  assert.match(dashboard,/Missing days are not filled with assumptions/);
+  assert.match(dashboard,/lifecycleEstimate\.missingDays\.length/);
+  assert.match(dashboard,/Missing daily intake on flock day/);
 });
 
 
