@@ -165,3 +165,10 @@ test("harvest-date preview refreshes for both typed edits and native date-picker
   assert.match(dashboardJS,/updateCalculatedHatchDatePreview\(\);\s*\n\s*try \{/);
   assert.match(dashboard,/Calculated harvest date:<\/strong> <span id="calculatedTargetHarvestDate"/);
 });
+
+
+test("the Feed Management public forecast remains tomorrow-forward while Predictions includes today's balance",()=>{
+  assert.match(dashboardJS,/function estimateBatchFeed\(batch, days\)\s*\{\s*return estimateBatchFeedRange\(batch,days,false\)/);
+  assert.match(dashboardJS,/function estimateBatchFeedFromToday\(batch, days\)/);
+  assert.match(dashboardJS,/consumedFeedKg=offset===0\?todayFeedConsumed:0/);
+});

@@ -1993,27 +1993,54 @@
     return {available:true,dailyRows,missingDays,fromAge:basis.initialAgeDays,targetAge:stats.targetAge};
   }
 
-  function estimateBatchFeed(batch, days) {
+  function estimateBatchFeedRange(batch, days, includeToday) {
     const stats=calculate(batch);
-    const unavailable={batch,birds:birdCountOnDate(batch,today()),projected:null,knownProjected:0,forecastDays:0,missingDays:[],stats};
+    const unavailable={batch,birds:birdCountOnDate(batch,today()),projected:null,knownProjected:0,forecastDays:0,missingDays:[],dailyRows:[],stats};
     if(stats.age==null||stats.targetAge==null||stats.remainingDays==null)return unavailable;
-    const forecastDays=Math.min(Math.max(0,Math.floor(Number(days)||0)),stats.remainingDays);
+    const daysAhead=Math.min(Math.max(0,Math.floor(Number(days)||0)),stats.remainingDays);
+    const todayDate=today();
+    const includesCurrentDay=includeToday===true&&stats.age<=stats.targetAge;
+    const forecastDays=daysAhead+(includesCurrentDay?1:0);
     const profile=feedIntakeProfile(batch);
-    const missingDays=[];
-    const dailyRows=[];
+    const missingDays=[],dailyRows=[];
+    const todayFeedConsumed=includesCurrentDay
+      ? getRecords(batch).filter(record=>record.type==="feed"&&isoDate(record.date)===todayDate)
+          .reduce((sum,record)=>sum+Math.max(0,number(record.quantity)),0)
+      : 0;
     let projected=0;
-    for(let offset=1;offset<=forecastDays;offset++){
+    const firstOffset=includesCurrentDay?0:1;
+    for(let offset=firstOffset;offset<=daysAhead;offset++){
       const age=stats.age+offset;
       const intake=profile[age-1];
       if(!Number.isFinite(intake)||intake<=0){missingDays.push(age);continue;}
-      const forecastDate=addDaysToISODate(today(),offset);
+      const forecastDate=offset===0?todayDate:addDaysToISODate(todayDate,offset);
       const birds=birdCountOnDate(batch,forecastDate);
-      const feedKg=birds*intake;
+      const dailyRequirementKg=birds*intake;
+      const consumedFeedKg=offset===0?todayFeedConsumed:0;
+      const feedKg=Math.max(0,dailyRequirementKg-consumedFeedKg);
       projected+=feedKg;
       const stage=feedStageForAge(age);
-      dailyRows.push({date:forecastDate,age,birds,intakeKgPerBird:intake,feedKg,stageId:stage?.id||"",stage:stage?.name||"Beyond supplied profile"});
+      dailyRows.push({
+        date:forecastDate,age,birds,intakeKgPerBird:intake,
+        dailyRequirementKg,consumedFeedKg,feedKg,
+        stageId:stage?.id||"",stage:stage?.name||"Beyond supplied profile"
+      });
     }
-    return {batch,birds:birdCountOnDate(batch,today()),projected:missingDays.length?null:projected,knownProjected:projected,forecastDays,dailyRows,missingDays,stats};
+    return {
+      batch,birds:birdCountOnDate(batch,todayDate),
+      projected:missingDays.length?null:projected,
+      knownProjected:projected,forecastDays,dailyRows,missingDays,stats
+    };
+  }
+
+  // Feed Management requests a number of days ahead, so keep that API
+  // tomorrow-forward. Predictions uses the separate today-forward range.
+  function estimateBatchFeed(batch, days) {
+    return estimateBatchFeedRange(batch,days,false);
+  }
+
+  function estimateBatchFeedFromToday(batch, days) {
+    return estimateBatchFeedRange(batch,days,true);
   }
 
   function updateFeedIntakeForecast(batch) {
@@ -2023,7 +2050,7 @@
       return null;
     }
     const stats=calculate(batch);
-    const estimate=estimateBatchFeed(batch,Math.max(0,stats.remainingDays??0));
+    const estimate=estimateBatchFeedFromToday(batch,Math.max(0,stats.remainingDays??0));
     const stageCost=estimateStageFeedCost(estimate.dailyRows||[]);
     const lifecycleEstimate=estimateBatchLifecycleFeed(batch);
     const lifecycleCost=estimateStageFeedCost(lifecycleEstimate.dailyRows||[]);
@@ -2048,7 +2075,7 @@
       return estimate;
     }
     $("#predictedFeed").textContent=formatNumber(estimate.projected)+" kg";
-    $("#predictedFeedNote").textContent="Calculated day by day from the saved intake curve and projected live birds for "+estimate.forecastDays+" remaining day"+(estimate.forecastDays===1?"":"s")+".";
+    $("#predictedFeedNote").textContent="Includes today’s remaining ration and each subsequent day through target harvest. Today’s requirement is reduced by feed already recorded as consumed today.";
     if(predictedCost)predictedCost.textContent=stageCost.cost==null?"Not available":money(stageCost.cost);
     if(predictedCostNote)predictedCostNote.textContent=stageCost.cost==null
       ? "Cannot complete the total until an active formula with a valid cost per kg is saved for: "+stageCost.missingStages.join(", ")+"."
@@ -2057,11 +2084,11 @@
       const currentBirds=birdCountOnDate(batch,today());
       output.innerHTML=
         '<div class="simulation-results-grid">'+
-          '<div class="simulation-result"><span>Future feed to target harvest</span><strong>'+formatNumber(estimate.projected)+' kg</strong></div>'+
+          '<div class="simulation-result"><span>Feed still required from today</span><strong>'+formatNumber(estimate.projected)+' kg</strong></div>'+
           '<div class="simulation-result"><span>Birds currently accounted for</span><strong>'+formatNumber(currentBirds)+'</strong></div>'+
-          '<div class="simulation-result"><span>Remaining forecast days</span><strong>'+estimate.forecastDays+'</strong></div>'+
+          '<div class="simulation-result"><span>Days counted (including today)</span><strong>'+estimate.forecastDays+'</strong></div>'+
         '</div>'+
-        '<p class="form-help">Daily requirement = live birds on that date × the entered kg per bird per day. Recorded additions, sales and mortality dated during the forecast are applied. No future mortality is invented.</p>';
+        '<p class="form-help">Daily requirement = live birds on that date × the entered kg per bird per day. Today’s recorded feed consumption is deducted from today’s daily requirement. Dated additions, sales and mortality are applied; future mortality is not assumed.</p>';
     }
     return estimate;
   }

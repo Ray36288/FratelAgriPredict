@@ -34,7 +34,7 @@ test("price simulation uses active formula costs for each intake stage", () => {
   assert.match(dashboard, /const lineCost=feedKg\*\(costPerKg\?\?0\)/);
   assert.match(dashboard, /Number\(formula\?\.costPerKg\)/);
   assert.match(dashboard, /agripredict:feed-data-updated/);
-  assert.match(dashboard, /function estimateBatchFeed\(batch, days\)/);
+  assert.match(dashboard, /function estimateBatchFeed\(batch, days\)/);\n  assert.match(dashboard, /function estimateBatchFeedFromToday\(batch, days\)/);
 });
 
 test("growth progress is based on the latest valid measured weight against target weight", () => {
@@ -79,7 +79,7 @@ test("Predictions uses the supplied daily intake curve instead of stage-average 
   assert.match(dashboard, /rangeLabel:"Day 22 onward"/);
   assert.match(dashboard, /stage==="prestarter"\|\|stage==="pre-starter"\?"brooding":stage/);
   assert.match(dashboard, /const intake=profile\[age-1\]/);
-  assert.match(dashboard, /const feedKg=birds\*intake/);
+  assert.match(dashboard, /const dailyRequirementKg=birds\*intake/);
   assert.match(dashboard, /const stage=feedStageForAge\(age\)/);
   assert.match(dashboard, /function feedStageForAge\(age\)/);
   assert.match(dashboard, /stage\.endDay==null\|\|flockAge<=stage\.endDay/);
@@ -288,4 +288,18 @@ test("Feed formulation is organised as a guided four-step workflow",()=>{
   assert.match(html,/Saved feed formulas/);
   assert.match(html,/option value="finisher">Finisher · Day 22 onward/);
   assert.match(feedUI,/formulaSavedCount/);
+});
+
+
+test("Predictions includes today's outstanding ration and subtracts recorded consumption for today",()=>{
+  assert.match(dashboard,/estimateBatchFeedFromToday\(batch,Math\.max\(0,stats\.remainingDays\?\?0\)\)/);
+  assert.match(dashboard,/getRecords\(batch\)\.filter\(record=>record\.type==="feed"&&isoDate\(record\.date\)===todayDate\)/);
+  assert.match(dashboard,/const feedKg=Math\.max\(0,dailyRequirementKg-consumedFeedKg\)/);
+  assert.match(dashboard,/Days counted \(including today\)/);
+  assert.match(html,/Feed already recorded as consumed today is deducted/);
+});
+
+test("Feed Management keeps its forecast horizon tomorrow-forward",()=>{
+  assert.match(dashboard,/function estimateBatchFeed\(batch, days\)\s*\{\s*return estimateBatchFeedRange\(batch,days,false\)/);
+  assert.match(dashboard,/function estimateBatchFeedFromToday\(batch, days\)\s*\{\s*return estimateBatchFeedRange\(batch,days,true\)/);
 });
