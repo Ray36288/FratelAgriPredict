@@ -17,11 +17,12 @@ test("the standalone Feed Planner is removed from the Broiler dashboard",()=>{
 
 test("Predictions provides an empty editable 50-day intake profile in four stages",()=>{
   assert.doesNotMatch(dashboardJS,/DEFAULT_DAILY_FEED_INTAKE_KG_PER_BIRD/);
-  assert.match(dashboardJS,/return Array\(50\)\.fill\(null\)/);
+  assert.match(dashboardJS,/Math\.max\(50,targetAge,saved\.length\)/);
+  assert.match(dashboardJS,/endDay:null,rangeLabel:"Day 22 onward"/);
   assert.match(dashboardJS,/name:"Brooding",startDay:1,endDay:7/);
   assert.match(dashboardJS,/name:"Starter",startDay:8,endDay:14/);
   assert.match(dashboardJS,/name:"Grower",startDay:15,endDay:21/);
-  assert.match(dashboardJS,/name:"Finisher",startDay:22,endDay:50/);
+  assert.match(dashboardJS,/name:"Finisher",startDay:22,endDay:null/);
   assert.match(dashboard,/Daily feed intake variables/);
   assert.match(dashboard,/id="feedIntakeStages"/);
   assert.match(dashboard,/Clear intake values/);
@@ -52,6 +53,9 @@ test("future requirement is summed day by day from intake per bird and live bird
   assert.match(dashboardJS,/function estimateBatchFeed\(batch, days\)/);
   assert.match(dashboardJS,/const intake=profile\[age-1\]/);
   assert.match(dashboardJS,/const feedKg=birds\*intake/);
+  assert.match(dashboardJS,/const stage=feedStageForAge\(age\)/);
+  assert.match(dashboardJS,/const alive = birdCountOnDate\(batch, today\(\)\)/);
+  assert.match(dashboardJS,/const currentLiveBirds=birdCountOnDate\(batch,today\(\)\)/);
   assert.match(dashboardJS,/missingDays\.push\(age\)/);
   assert.match(dashboardJS,/stats\.remainingDays/);
   assert.doesNotMatch(dashboardJS,/feedStandardDefaults|dailyFeedStandard|forecastScope|farmFeedForecastPeriod/);
