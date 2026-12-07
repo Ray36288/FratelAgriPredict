@@ -1846,15 +1846,28 @@
       .sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")))[0]||null;
   }
 
+  function formulaCostPerKg(formula) {
+    if(!formula)return null;
+    const savedCost=Number(formula.costPerKg);
+    if(Number.isFinite(savedCost)&&savedCost>=0)return savedCost;
+    const totalCost=Number(formula.totalCost);
+    const totalWeight=Number(formula.totalWeight);
+    return Number.isFinite(totalCost)&&totalCost>=0&&Number.isFinite(totalWeight)&&totalWeight>0
+      ? totalCost/totalWeight
+      : null;
+  }
+
   function renderFeedStageFormulaCosts() {
     const host=$("#feedStageFormulaCosts");
     if(!host)return;
     const rows=FEED_INTAKE_STAGES.map(stage=>{
       const formula=formulaForIntakeStage(stage.id);
-      const cost=Number(formula?.costPerKg);
-      return '<tr><td>'+stage.name+'</td><td>'+(formula?escapeHTML(formula.name):'No active formula')+'</td><td>'+(formula&&Number.isFinite(cost)&&cost>0?money(cost):'Not available')+'</td></tr>';
+      const cost=formulaCostPerKg(formula);
+      const weight=Number(formula?.totalWeight);
+      const totalCost=Number(formula?.totalCost);
+      return '<tr><td>'+stage.name+'</td><td>'+(formula?escapeHTML(formula.name):'No active formula')+'</td><td>'+(formula&&Number.isFinite(weight)&&weight>0?formatNumber(weight)+' kg':'Not available')+'</td><td>'+(formula&&Number.isFinite(totalCost)&&totalCost>=0?money(totalCost):'Not available')+'</td><td>'+(cost!=null?money(cost):'Not available')+'</td></tr>';
     });
-    host.innerHTML='<table><thead><tr><th>Feed stage</th><th>Active formula</th><th>Cost per kg</th></tr></thead><tbody>'+rows.join("")+'</tbody></table>';
+    host.innerHTML='<table><thead><tr><th>Feed stage</th><th>Active formula used in prediction</th><th>Formula size</th><th>Total formula cost (UGX)</th><th>Cost per kg (UGX/kg)</th></tr></thead><tbody>'+rows.join("")+'</tbody></table>';
   }
 
   function estimateStageFeedCost(dailyRows) {
@@ -1863,18 +1876,34 @@
     const byStage={};
     (Array.isArray(dailyRows)?dailyRows:[]).forEach(row=>{
       const stageId=row.stageId;
+      const stage=FEED_INTAKE_STAGES.find(item=>item.id===stageId);
       const formula=formulaForIntakeStage(stageId);
-      const cost=Number(formula?.costPerKg);
-      if(!formula||!Number.isFinite(cost)||cost<=0){
-        const stage=FEED_INTAKE_STAGES.find(item=>item.id===stageId);
+      const costPerKg=formulaCostPerKg(formula);
+      const feedKg=Math.max(0,number(row.feedKg));
+      const summary=byStage[stageId]||(byStage[stageId]={
+        stage:stage?.name||row.stage||stageId||"Unknown stage",
+        formulaName:formula?.name||"No active formula",
+        feedKg:0,
+        costPerKg,
+        cost:0
+      });
+      summary.feedKg+=feedKg;
+      if(!formula||costPerKg==null){
         missingStages.add(stage?.name||stageId||"Unknown stage");
+        summary.cost=null;
         return;
       }
-      const lineCost=Math.max(0,number(row.feedKg))*cost;
-      total+=lineCost;
-      byStage[stageId]=(byStage[stageId]||0)+lineCost;
+      if(summary.cost!=null){
+        const lineCost=feedKg*costPerKg;
+        summary.cost+=lineCost;
+        total+=lineCost;
+      }
     });
-    return {cost:missingStages.size?null:total,missingStages:[...missingStages],byStage};
+    return {
+      cost:missingStages.size?null:total,
+      missingStages:[...missingStages],
+      byStage:Object.values(byStage)
+    };
   }
 
   function feedIntakeProfile(batch) {
@@ -1971,26 +2000,40 @@
     const stats=calculate(batch);
     const estimate=estimateBatchFeed(batch,Math.max(0,stats.remainingDays??0));
     const stageCost=estimateStageFeedCost(estimate.dailyRows||[]);
+    const predictedCost=$("#predictedFeedCost");
+    const predictedCostNote=$("#predictedFeedCostNote");
+    const costBreakdown=$("#predictedFeedCostBreakdown");
     if(estimate.projected==null){
       const missing=estimate.missingDays?.length
         ? "Daily intake is missing for flock day"+(estimate.missingDays.length===1?" ":"s ")+estimate.missingDays.slice(0,12).join(", ")+(estimate.missingDays.length>12?"…":"")+"."
         : "A valid saved flock date and target harvest date are needed.";
       $("#predictedFeed").textContent="Not available";
       $("#predictedFeedNote").textContent=missing+" Complete the daily intake curve through the target harvest age.";
+      if(predictedCost)predictedCost.textContent="Not available";
+      if(predictedCostNote)predictedCostNote.textContent="A complete daily feed forecast is required before the cost can be calculated.";
+      if(costBreakdown)costBreakdown.innerHTML='<p class="empty-message">'+escapeHTML(missing)+'</p>';
       if(output)output.innerHTML='<p class="empty-message">'+escapeHTML(missing)+'</p>';
       return estimate;
     }
     $("#predictedFeed").textContent=formatNumber(estimate.projected)+" kg";
-    const costText=stageCost.cost!=null
-      ? " Using the active formula cost for each stage, the indicative feed budget is "+money(stageCost.cost)+"."
-      : " Feed budget is unavailable until an active formula with a cost/kg is saved for: "+stageCost.missingStages.join(", ")+".";
-    $("#predictedFeedNote").textContent="Calculated day by day from the saved intake curve and projected live birds for "+estimate.forecastDays+" remaining day"+(estimate.forecastDays===1?"":"s")+"."+costText;
+    $("#predictedFeedNote").textContent="Calculated day by day from the saved intake curve and projected live birds for "+estimate.forecastDays+" remaining day"+(estimate.forecastDays===1?"":"s")+".";
+    if(predictedCost)predictedCost.textContent=stageCost.cost==null?"Not available":money(stageCost.cost);
+    if(predictedCostNote)predictedCostNote.textContent=stageCost.cost==null
+      ? "Cannot complete the total until an active formula with a valid cost per kg is saved for: "+stageCost.missingStages.join(", ")+"."
+      : "Estimated cost of the remaining feed to target harvest, using the saved formula cost per kg for each stage.";
+    if(costBreakdown){
+      const breakdownRows=stageCost.byStage.map(item=>
+        '<tr><td>'+escapeHTML(item.stage)+'</td><td>'+formatNumber(item.feedKg)+' kg</td><td>'+escapeHTML(item.formulaName)+'</td><td>'+(item.costPerKg==null?"Not available":money(item.costPerKg))+'</td><td>'+(item.cost==null?"Not available":money(item.cost))+'</td></tr>'
+      ).join("");
+      costBreakdown.innerHTML=stageCost.byStage.length
+        ? '<table><thead><tr><th>Feed stage</th><th>Feed required</th><th>Active formula</th><th>Cost per kg (UGX)</th><th>Stage feed cost (UGX)</th></tr></thead><tbody>'+breakdownRows+'</tbody><tfoot><tr><th colspan="4">Total feed cost required to reach harvest</th><th>'+(stageCost.cost==null?"Incomplete":money(stageCost.cost))+'</th></tr></tfoot></table><p class="form-help">Stage feed cost = projected feed kg for that stage × its active formula cost per kg. The total adds all forecast stages together.</p>'
+        : '<p class="empty-message">No future feed is required before the target harvest age.</p>';
+    }
     if(output){
       const currentBirds=birdCountOnDate(batch,today());
       output.innerHTML=
         '<div class="simulation-results-grid">'+
           '<div class="simulation-result"><span>Future feed to target harvest</span><strong>'+formatNumber(estimate.projected)+' kg</strong></div>'+
-          '<div class="simulation-result"><span>Formula-based feed budget</span><strong>'+(stageCost.cost==null?"Formula needed":money(stageCost.cost))+'</strong></div>'+
           '<div class="simulation-result"><span>Birds currently accounted for</span><strong>'+formatNumber(currentBirds)+'</strong></div>'+
           '<div class="simulation-result"><span>Remaining forecast days</span><strong>'+estimate.forecastDays+'</strong></div>'+
         '</div>'+
@@ -2169,7 +2212,9 @@
     $(`#${id}`)?.addEventListener("change", renderLivePriceSimulation);
   });
   document.addEventListener("agripredict:feed-data-updated",()=>{
-    if($('[data-page="variables"]')?.classList.contains("active"))renderFeedIntakeProfile(getBatch());
+    const batch=getBatch();
+    if($('[data-page="variables"]')?.classList.contains("active"))renderFeedIntakeProfile(batch);
+    else if($('[data-page="predictions"]')?.classList.contains("active"))updateFeedIntakeForecast(batch);
     renderLivePriceSimulation();
   });
   document.addEventListener("agripredict:broiler-data-updated", renderLivePriceSimulation);
