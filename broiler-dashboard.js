@@ -1849,7 +1849,7 @@
   function formulaCostPerKg(formula) {
     if(!formula)return null;
     const rawSavedCost=formula.costPerKg;
-    const savedCost=rawSavedCost==null||rawSavedCost===""?NaN:Number(rawSavedCost);
+    const savedCost=rawSavedCost==null||rawSavedCost===""?NaN:Number(formula?.costPerKg);
     if(Number.isFinite(savedCost)&&savedCost>=0)return savedCost;
     const rawTotalCost=formula.totalCost;
     const rawTotalWeight=formula.totalWeight;
