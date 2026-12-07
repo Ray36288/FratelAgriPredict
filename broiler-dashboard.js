@@ -2095,7 +2095,7 @@
   let feedIntakeAutoSaveTimer=null;
 
   function invalidFeedIntakeInput() {
-    return $("[data-feed-intake-day]").find(input=>{
+    return Array.from(document.querySelectorAll("[data-feed-intake-day]")).find(input=>{
       const raw=String(input.value||"").trim();
       if(raw==="")return false;
       const value=Number(raw);
