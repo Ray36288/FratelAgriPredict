@@ -1848,12 +1848,28 @@
 
   function formulaCostPerKg(formula) {
     if(!formula)return null;
-    const savedCost=Number(formula?.costPerKg);
+    const rawSavedCost=formula.costPerKg;
+    const savedCost=rawSavedCost==null||rawSavedCost===""?NaN:Number(rawSavedCost);
     if(Number.isFinite(savedCost)&&savedCost>=0)return savedCost;
-    const totalCost=Number(formula.totalCost);
-    const totalWeight=Number(formula.totalWeight);
+    const rawTotalCost=formula.totalCost;
+    const rawTotalWeight=formula.totalWeight;
+    const totalCost=rawTotalCost==null||rawTotalCost===""?NaN:Number(rawTotalCost);
+    const totalWeight=rawTotalWeight==null||rawTotalWeight===""?NaN:Number(rawTotalWeight);
     return Number.isFinite(totalCost)&&totalCost>=0&&Number.isFinite(totalWeight)&&totalWeight>0
       ? totalCost/totalWeight
+      : null;
+  }
+
+  function formulaTotalCost(formula) {
+    if(!formula)return null;
+    const rawTotalCost=formula.totalCost;
+    const totalCost=rawTotalCost==null||rawTotalCost===""?NaN:Number(rawTotalCost);
+    if(Number.isFinite(totalCost)&&totalCost>=0)return totalCost;
+    const rawTotalWeight=formula.totalWeight;
+    const totalWeight=rawTotalWeight==null||rawTotalWeight===""?NaN:Number(rawTotalWeight);
+    const costPerKg=formulaCostPerKg(formula);
+    return costPerKg!=null&&Number.isFinite(totalWeight)&&totalWeight>0
+      ? costPerKg*totalWeight
       : null;
   }
 
@@ -1864,8 +1880,8 @@
       const formula=formulaForIntakeStage(stage.id);
       const cost=formulaCostPerKg(formula);
       const weight=Number(formula?.totalWeight);
-      const totalCost=Number(formula?.totalCost);
-      return '<tr><td>'+stage.name+'</td><td>'+(formula?escapeHTML(formula.name):'No active formula')+'</td><td>'+(formula&&Number.isFinite(weight)&&weight>0?formatNumber(weight)+' kg':'Not available')+'</td><td>'+(formula&&Number.isFinite(totalCost)&&totalCost>=0?money(totalCost):'Not available')+'</td><td>'+(cost!=null?money(cost):'Not available')+'</td></tr>';
+      const totalCost=formulaTotalCost(formula);
+      return '<tr><td>'+stage.name+'</td><td>'+(formula?escapeHTML(formula.name):'No active formula')+'</td><td>'+(formula&&Number.isFinite(weight)&&weight>0?formatNumber(weight)+' kg':'Not available')+'</td><td>'+(totalCost!=null?money(totalCost):'Not available')+'</td><td>'+(cost!=null?money(cost):'Not available')+'</td></tr>';
     });
     host.innerHTML='<table><thead><tr><th>Feed stage</th><th>Active formula used in prediction</th><th>Formula size</th><th>Total formula cost (UGX)</th><th>Cost per kg (UGX/kg)</th></tr></thead><tbody>'+rows.join("")+'</tbody></table>';
   }
