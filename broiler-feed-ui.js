@@ -499,7 +499,10 @@
         editingFormulaId=formula.id;
         draftFormulaItems=(formula.items||[]).map(x=>({ingredientId:x.ingredientId,name:x.name,quantity:n(x.quantity),unitPrice:n(APP.getIngredient(x.ingredientId)?.currentPrice??x.unitPrice)}));
         if($("#formulaName"))$("#formulaName").value=formula.name||"";
-        if($("#formulaStage"))$("#formulaStage").value=formula.stage||"";
+        if($("#formulaStage")){
+          const savedStage=String(formula.stage||"").trim().toLowerCase().replace(/[\s_]+/g,"-");
+          $("#formulaStage").value=savedStage==="pre-starter"||savedStage==="prestarter"?"brooding":formula.stage||"";
+        }
         if($("#formulaTargetWeight"))$("#formulaTargetWeight").value=formula.targetWeight||formula.totalWeight||"";
         if($("#formulaNotes"))$("#formulaNotes").value=formula.notes||"";
         renderDraftFormula();notify(`Editing ${formula.name}. Save Formula to create a new version.`);return;
