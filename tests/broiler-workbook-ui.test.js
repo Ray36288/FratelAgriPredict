@@ -90,7 +90,7 @@ test("Feed Management forecast and scenarios reuse the same batch intake curve",
 test("feed requirements stop at the saved target and missing intake is not silently replaced",()=>{
   assert.match(dashboardJS,/Math\.min\(Math\.max\(0,Math\.floor\(Number\(days\)\|\|0\)\),stats\.remainingDays\)/);
   assert.match(dashboardJS,/projected:missingDays\.length\?null:projected/);
-  assert.match(dashboardJS,/Complete the daily intake curve through the target harvest age/);
+  assert.match(dashboardJS,/Enter daily intake values through the target harvest age/);
   assert.match(feedEngine,/Missing intake values are not estimated/);
 });
 
