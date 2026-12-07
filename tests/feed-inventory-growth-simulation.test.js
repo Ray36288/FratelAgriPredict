@@ -86,6 +86,9 @@ test("daily intake edits are batch-specific, saved, and forecast for each future
   assert.match(dashboard, /batch\.dailyFeedIntakeKgPerBird=profile/);
   assert.match(dashboard, /await saveData\(\)/);
   assert.match(dashboard, /function birdCountOnDate\(batch, date\)/);
+  assert.match(dashboard, /const todaySerial=dateSerial\(today\(\)\)/);
+  assert.match(dashboard, /Use the same live-bird balance shown by the batch dashboard/);
+  assert.match(dashboard, /serial<=todaySerial/);
   assert.match(dashboard, /getFeedForecast: \(batchId, days\)/);
   assert.match(dashboard, /function estimateBatchFeed\(batch, days\)/);
   assert.match(dashboard, /missingDays.push\(age\)/);
