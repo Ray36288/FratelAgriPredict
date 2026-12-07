@@ -18,10 +18,10 @@ test("the standalone Feed Planner is removed from the Broiler dashboard",()=>{
 test("Predictions provides an empty editable 50-day intake profile in four stages",()=>{
   assert.doesNotMatch(dashboardJS,/DEFAULT_DAILY_FEED_INTAKE_KG_PER_BIRD/);
   assert.match(dashboardJS,/return Array\(50\)\.fill\(null\)/);
-  assert.match(dashboardJS,/name:"Pre-starter",startDay:1,endDay:3/);
-  assert.match(dashboardJS,/name:"Starter",startDay:4,endDay:14/);
-  assert.match(dashboardJS,/name:"Grower",startDay:15,endDay:28/);
-  assert.match(dashboardJS,/name:"Finisher",startDay:29,endDay:50/);
+  assert.match(dashboardJS,/name:"Brooding",startDay:1,endDay:7/);
+  assert.match(dashboardJS,/name:"Starter",startDay:8,endDay:14/);
+  assert.match(dashboardJS,/name:"Grower",startDay:15,endDay:21/);
+  assert.match(dashboardJS,/name:"Finisher",startDay:22,endDay:50/);
   assert.match(dashboard,/Daily feed intake variables/);
   assert.match(dashboard,/id="feedIntakeStages"/);
   assert.match(dashboard,/Clear intake values/);
