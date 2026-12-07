@@ -34,7 +34,8 @@ test("price simulation uses active formula costs for each intake stage", () => {
   assert.match(dashboard, /const lineCost=feedKg\*\(costPerKg\?\?0\)/);
   assert.match(dashboard, /Number\(formula\?\.costPerKg\)/);
   assert.match(dashboard, /agripredict:feed-data-updated/);
-  assert.match(dashboard, /function estimateBatchFeed\(batch, days\)/);\n  assert.match(dashboard, /function estimateBatchFeedFromToday\(batch, days\)/);
+  assert.match(dashboard, /function estimateBatchFeed\(batch, days\)/);
+  assert.match(dashboard, /function estimateBatchFeedFromToday\(batch, days\)/);
 });
 
 test("growth progress is based on the latest valid measured weight against target weight", () => {
