@@ -1848,7 +1848,7 @@
 
   function formulaCostPerKg(formula) {
     if(!formula)return null;
-    const savedCost=Number(formula.costPerKg);
+    const savedCost=Number(formula?.costPerKg);
     if(Number.isFinite(savedCost)&&savedCost>=0)return savedCost;
     const totalCost=Number(formula.totalCost);
     const totalWeight=Number(formula.totalWeight);
