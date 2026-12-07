@@ -52,7 +52,6 @@ test("Variables shows four formula-derived cost-per-kg values instead of one man
   assert.match(html, /id="feedStageFormulaCosts"/);
   assert.match(html, /id="predictedFeedCost"/);
   assert.match(html, /Feed cost required to reach harvest/);
-  assert.match(html, /id="predictedFeedCostBreakdown"/);
   assert.match(html, /option value="brooding"/);
   assert.doesNotMatch(html, /id="feedPriceAssumption"/);
   assert.match(dashboard, /function formulaForIntakeStage\(stageId\)/);
@@ -266,4 +265,13 @@ test("Predictions separates full-cycle feed requirement from remaining future fe
   assert.match(dashboard,/const lifecycleCost=estimateStageFeedCost/);
   assert.match(html,/id="predictedFeedLifecycleBreakdown"/);
   assert.match(dashboard,/Missing days are not filled with assumptions/);
+});
+
+
+test("Predictions no longer renders the separate Feed cost required by stage section",()=>{
+  assert.doesNotMatch(html, /Feed cost required by stage/);
+  assert.doesNotMatch(html, /predictedFeedCostBreakdown/);
+  assert.match(html, /id="predictedFeedLifecycleBreakdown"/);
+  assert.match(html, /id="predictedFeedCost"/);
+  assert.match(dashboard, /const stageCost=estimateStageFeedCost\(estimate\.dailyRows\|\|\[\]\)/);
 });

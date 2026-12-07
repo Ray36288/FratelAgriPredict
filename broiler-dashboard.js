@@ -2036,7 +2036,6 @@
     }
     const predictedCost=$("#predictedFeedCost");
     const predictedCostNote=$("#predictedFeedCostNote");
-    const costBreakdown=$("#predictedFeedCostBreakdown");
     if(estimate.projected==null){
       const missing=estimate.missingDays?.length
         ? "Daily intake is missing for flock day"+(estimate.missingDays.length===1?" ":"s ")+estimate.missingDays.slice(0,12).join(", ")+(estimate.missingDays.length>12?"…":"")+"."
@@ -2045,10 +2044,6 @@
       $("#predictedFeedNote").textContent=missing+" Enter daily intake values through the target harvest age. The Finisher stage continues from Day 22 onward.";
       if(predictedCost)predictedCost.textContent="Not available";
       if(predictedCostNote)predictedCostNote.textContent="A complete daily feed forecast is required before the cost can be calculated.";
-      if(costBreakdown){
-        const rows=stageCost.byStage.map(item=>'<tr><td>'+escapeHTML(item.stage)+'</td><td>'+formatNumber(item.feedKg)+' kg</td><td>'+escapeHTML(item.formulaName)+'</td><td>'+(item.costPerKg==null?"Not available":money(item.costPerKg))+'</td><td>'+(item.cost==null?"Not available":money(item.cost))+'</td></tr>').join("");
-        costBreakdown.innerHTML='<table><thead><tr><th>Feed stage</th><th>Known future feed</th><th>Active formula</th><th>Cost per kg (UGX)</th><th>Known stage cost (UGX)</th></tr></thead><tbody>'+rows+'</tbody></table><p class="form-help">'+escapeHTML(missing)+' Missing days are not filled with assumptions.</p>';
-      }
       if(output)output.innerHTML='<p class="empty-message">'+escapeHTML(missing)+'</p>';
       return estimate;
     }
@@ -2058,14 +2053,6 @@
     if(predictedCostNote)predictedCostNote.textContent=stageCost.cost==null
       ? "Cannot complete the total until an active formula with a valid cost per kg is saved for: "+stageCost.missingStages.join(", ")+"."
       : "Estimated cost of the remaining feed to target harvest, using the saved formula cost per kg for each stage.";
-    if(costBreakdown){
-      const breakdownRows=stageCost.byStage.map(item=>
-        '<tr><td>'+escapeHTML(item.stage)+'</td><td>'+formatNumber(item.feedKg)+' kg</td><td>'+escapeHTML(item.formulaName)+'</td><td>'+(item.costPerKg==null?"Not available":money(item.costPerKg))+'</td><td>'+(item.cost==null?"Not available":money(item.cost))+'</td></tr>'
-      ).join("");
-      costBreakdown.innerHTML=stageCost.byStage.length
-        ? '<table><thead><tr><th>Feed stage</th><th>Feed required</th><th>Active formula</th><th>Cost per kg (UGX)</th><th>Stage feed cost (UGX)</th></tr></thead><tbody>'+breakdownRows+'</tbody><tfoot><tr><th colspan="4">Total feed cost required to reach harvest</th><th>'+(stageCost.cost==null?"Incomplete":money(stageCost.cost))+'</th></tr></tfoot></table><p class="form-help">Stage feed cost = projected feed kg for that stage × its active formula cost per kg. The total adds all forecast stages together.</p>'
-        : '<p class="empty-message">No future feed is required before the target harvest age.</p>';
-    }
     if(output){
       const currentBirds=birdCountOnDate(batch,today());
       output.innerHTML=
