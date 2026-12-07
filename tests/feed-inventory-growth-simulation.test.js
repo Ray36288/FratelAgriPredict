@@ -30,7 +30,6 @@ test("price simulation uses active formula costs for each intake stage", () => {
   assert.match(dashboard, /function estimateStageFeedCost\(dailyRows\)/);
   assert.match(dashboard, /function formulaCostPerKg\(formula\)/);
   assert.match(dashboard, /byStage:Object\.values\(byStage\)/);
-  assert.match(dashboard, /Feed cost required to reach harvest/);
   assert.match(dashboard, /Stage feed cost = projected feed kg for that stage/);
   assert.match(dashboard, /Number\(formula\?\.costPerKg\)/);
   assert.match(dashboard, /agripredict:feed-data-updated/);
@@ -51,6 +50,7 @@ test("initial-weight growth rate uses elapsed days to the actual measurement dat
 test("Variables shows four formula-derived cost-per-kg values instead of one manual price", () => {
   assert.match(html, /id="feedStageFormulaCosts"/);
   assert.match(html, /id="predictedFeedCost"/);
+  assert.match(html, /Feed cost required to reach harvest/);
   assert.match(html, /id="predictedFeedCostBreakdown"/);
   assert.match(html, /option value="pre-starter"/);
   assert.doesNotMatch(html, /id="feedPriceAssumption"/);
