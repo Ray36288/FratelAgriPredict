@@ -63,6 +63,11 @@ test("Variables shows four formula-derived cost-per-kg values instead of one man
 });
 
 
+test("legacy pre-starter formulas map to Brooding and remain editable", () => {
+  assert.match(dashboard, /stage==="prestarter"\|\|stage==="pre-starter"\?"brooding":stage/);
+  assert.match(feedUI, /savedStage==="pre-starter"\|\|savedStage==="prestarter"\?"brooding":formula\.stage\|\|""/);
+});
+
 test("Predictions uses the supplied daily intake curve instead of stage-average assumptions", () => {
   assert.match(dashboard, /name:"Brooding",startDay:1,endDay:7/);
   assert.match(dashboard, /name:"Starter",startDay:8,endDay:14/);
