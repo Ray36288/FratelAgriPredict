@@ -2110,27 +2110,28 @@
       clearTimeout(feedIntakeAutoSaveTimer);
       feedIntakeAutoSaveTimer=null;
     }
-    const invalid=invalidFeedIntakeInput();
-    if(invalid){
-      $("#feedIntakeProfileStatus").textContent="Day "+invalid.dataset.feedIntakeDay+" must be between 0.001 and 1 kg per bird per day. Correct it before saving.";
-      return false;
-    }
-    // Keep the farmer's entered values and preserve unfilled days as null.
-    // Predictions will continue to mark forecasts with missing days as incomplete.
-    batch.dailyFeedIntakeKgPerBird=feedIntakeProfile(batch);
     const batchId=batch.id;
-    $("#feedIntakeProfileStatus").textContent=automatic?"Saving daily intake values…":"Saving intake curve…";
     try{
+      const invalid=invalidFeedIntakeInput();
+      if(invalid){
+        $("#feedIntakeProfileStatus").textContent="Day "+invalid.dataset.feedIntakeDay+" must be between 0.001 and 1 kg per bird per day. Correct it before saving.";
+        return false;
+      }
+      // Keep the farmer's entered values and preserve unfilled days as null.
+      // Predictions will mark forecasts with missing days as incomplete.
+      batch.dailyFeedIntakeKgPerBird=feedIntakeProfile(batch);
+      $("#feedIntakeProfileStatus").textContent=automatic?"Saving daily intake values to the cloud…":"Saving intake curve to the cloud…";
       await saveData();
       if(getBatch()?.id===batchId){
         $("#feedIntakeProfileStatus").textContent=automatic
-          ?"Daily intake values saved automatically to this batch."
-          :"Daily intake curve saved to this batch.";
+          ?"Daily intake values saved to Supabase."
+          :"Daily intake curve saved to Supabase.";
       }
       return true;
     }catch(error){
+      console.error("Daily feed intake cloud save failed:",error);
       if(getBatch()?.id===batchId){
-        $("#feedIntakeProfileStatus").textContent=(automatic?"Auto-save failed: ":"Save failed: ")+(error.message||"Please try again.")+" Use Save intake curve to retry.";
+        $("#feedIntakeProfileStatus").textContent="Cloud save failed: "+(error.message||"Please check your connection and try Save intake curve again.");
       }
       return false;
     }
