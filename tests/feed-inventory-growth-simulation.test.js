@@ -115,6 +115,10 @@ test("Variables uses the live batch bird count and recalculates grams and flock 
   assert.match(dashboard, /flockCell\.textContent=Number\.isFinite\(intake\)/);
   assert.match(dashboard, /Live birds \(automatic\)/);
   assert.match(dashboard, /Daily feed for live flock \(kg\)/);
+  assert.match(dashboard, /Cost per day \(UGX\)/);
+  assert.match(dashboard, /data-feed-intake-daily-cost=/);
+  assert.match(dashboard, /const dailyCost=flockDailyKg==null\|\|costPerKg==null\?null:flockDailyKg\*costPerKg/);
+  assert.match(dashboard, /dailyCostCell\.textContent=raw===""\?"—":dailyCost==null\?"Not available":money\(dailyCost\)/);
   assert.doesNotMatch(html, /3-day feed for 1,000 birds/);
 });
 
