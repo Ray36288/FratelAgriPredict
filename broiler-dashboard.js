@@ -1898,17 +1898,44 @@
 
   function birdCountOnDate(batch, date) {
     const targetSerial=dateSerial(date);
-    if(targetSerial==null)return 0;
-    let birds=Math.max(0,number(batch?.initialBirds));
-    getRecords(batch).forEach(record=>{
-      const type=String(record.type||"").toLowerCase();
-      if(!["addition","mortality","sale","transfer"].includes(type))return;
-      const serial=dateSerial(record.date);
-      if(serial==null||serial>targetSerial)return;
-      const quantity=Math.max(0,number(record.quantity));
-      if(type==="addition"||(type==="transfer"&&record.direction==="in"))birds+=quantity;
-      else if(type==="mortality"||type==="sale"||(type==="transfer"&&record.direction==="out"))birds-=quantity;
-    });
+    if(!batch||targetSerial==null)return 0;
+    const todaySerial=dateSerial(today());
+    const records=getRecords(batch);
+    // Use the same live-bird balance shown by the batch dashboard for today.
+    // This ensures Variables never falls back to the opening flock size.
+    let birds;
+    if(targetSerial>=todaySerial){
+      const currentRecords=records.filter(record=>{
+        const serial=dateSerial(record.date);
+        return serial!=null&&serial<=todaySerial;
+      });
+      birds=Math.max(0,number(batch.initialBirds));
+      currentRecords.forEach(record=>{
+        const type=String(record.type||"").toLowerCase();
+        const quantity=Math.max(0,number(record.quantity));
+        if(type==="addition"||(type==="transfer"&&record.direction==="in"))birds+=quantity;
+        else if(type==="mortality"||type==="sale"||(type==="transfer"&&record.direction==="out"))birds-=quantity;
+      });
+      // Include dated flock movements occurring after today and up to the forecast date.
+      records.forEach(record=>{
+        const serial=dateSerial(record.date);
+        if(serial==null||serial<=todaySerial||serial>targetSerial)return;
+        const type=String(record.type||"").toLowerCase();
+        const quantity=Math.max(0,number(record.quantity));
+        if(type==="addition"||(type==="transfer"&&record.direction==="in"))birds+=quantity;
+        else if(type==="mortality"||type==="sale"||(type==="transfer"&&record.direction==="out"))birds-=quantity;
+      });
+    }else{
+      birds=Math.max(0,number(batch.initialBirds));
+      records.forEach(record=>{
+        const serial=dateSerial(record.date);
+        if(serial==null||serial>targetSerial)return;
+        const type=String(record.type||"").toLowerCase();
+        const quantity=Math.max(0,number(record.quantity));
+        if(type==="addition"||(type==="transfer"&&record.direction==="in"))birds+=quantity;
+        else if(type==="mortality"||type==="sale"||(type==="transfer"&&record.direction==="out"))birds-=quantity;
+      });
+    }
     return Math.max(0,birds);
   }
 
