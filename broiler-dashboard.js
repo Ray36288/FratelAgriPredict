@@ -2092,17 +2092,20 @@
         const intake=profile[day-1];
         const grams=intake==null?null:intake*1000;
         const flockDailyKg=intake==null?null:intake*liveBirds;
+        const costPerKg=formulaCostPerKg(formulaForIntakeStage(stage.id));
+        const dailyCost=flockDailyKg==null||costPerKg==null?null:flockDailyKg*costPerKg;
         rows.push('<tr>'+
           '<td>Day '+day+'</td>'+
           '<td><input type="number" min="0.001" max="1" step="0.001" inputmode="decimal" data-feed-intake-day="'+day+'" aria-label="Day '+day+' daily intake kg per bird" value="'+(intake==null?"":feedRateText(intake))+'"></td>'+
           '<td data-feed-intake-grams="'+day+'">'+(grams==null?"—":formatNumber(grams)+' g')+'</td>'+
           '<td>'+formatNumber(liveBirds)+'</td>'+
           '<td data-feed-intake-flock-kg="'+day+'">'+(flockDailyKg==null?"—":formatNumber(flockDailyKg)+' kg')+'</td>'+
+          '<td data-feed-intake-daily-cost="'+day+'">'+(intake==null?"—":dailyCost==null?"Not available":money(dailyCost))+'</td>'+
         '</tr>');
       }
       return '<details class="feed-intake-stage" '+(stageIndex===0?"open":"")+'>'+
         '<summary><strong>'+stage.name+'</strong><span>Days '+stage.startDay+'–'+stage.endDay+'</span></summary>'+
-        '<div class="table-container"><table><thead><tr><th>Flock age</th><th>Daily intake (kg/bird)</th><th>Equivalent (g/bird/day)</th><th>Live birds (automatic)</th><th>Daily feed for live flock (kg)</th></tr></thead><tbody>'+rows.join("")+'</tbody></table></div>'+
+        '<div class="table-container"><table><thead><tr><th>Flock age</th><th>Daily intake (kg/bird)</th><th>Equivalent (g/bird/day)</th><th>Live birds (automatic)</th><th>Daily feed for live flock (kg)</th><th>Cost per day (UGX)</th></tr></thead><tbody>'+rows.join("")+'</tbody></table></div>'+
       '</details>';
     }).join("");
     $("#feedIntakeProfileStatus").textContent=Array.isArray(batch.dailyFeedIntakeKgPerBird) && batch.dailyFeedIntakeKgPerBird.length
@@ -2154,9 +2157,15 @@
     const gramsCell=$('[data-feed-intake-grams="'+day+'"]');
     if(gramsCell)gramsCell.textContent=Number.isFinite(intake)&&intake>0?formatNumber(intake*1000)+" g":"—";
     const flockCell=$('[data-feed-intake-flock-kg="'+day+'"]');
+    const dailyCostCell=$('[data-feed-intake-daily-cost="'+day+'"]');
     const liveBirds=birdCountOnDate(batch,today());
-    if(flockCell)flockCell.textContent=Number.isFinite(intake)&&intake>0?formatNumber(intake*liveBirds)+" kg":"—";
-    $("#feedIntakeProfileStatus").textContent="Unsaved intake edit. Gram equivalent and daily flock requirement are recalculated automatically. Press Save intake curve to store it with this batch.";
+    const flockDailyKg=Number.isFinite(intake)&&intake>0?intake*liveBirds:null;
+    if(flockCell)flockCell.textContent=flockDailyKg==null?"—":formatNumber(flockDailyKg)+" kg";
+    const stage=FEED_INTAKE_STAGES.find(item=>day>=item.startDay&&day<=item.endDay);
+    const costPerKg=formulaCostPerKg(formulaForIntakeStage(stage?.id));
+    const dailyCost=flockDailyKg==null||costPerKg==null?null:flockDailyKg*costPerKg;
+    if(dailyCostCell)dailyCostCell.textContent=raw===""?"—":dailyCost==null?"Not available":money(dailyCost);
+    $("#feedIntakeProfileStatus").textContent="Unsaved intake edit. Gram equivalent, daily flock requirement and cost per day are recalculated automatically. Press Save intake curve to store it with this batch.";
     updateFeedIntakeForecast(batch);
     renderLivePriceSimulation();
   });
