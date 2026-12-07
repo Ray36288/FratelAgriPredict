@@ -52,7 +52,7 @@ test("Variables shows four formula-derived cost-per-kg values instead of one man
   assert.match(html, /id="predictedFeedCost"/);
   assert.match(html, /Feed cost required to reach harvest/);
   assert.match(html, /id="predictedFeedCostBreakdown"/);
-  assert.match(html, /option value="pre-starter"/);
+  assert.match(html, /option value="brooding"/);
   assert.doesNotMatch(html, /id="feedPriceAssumption"/);
   assert.match(dashboard, /function formulaForIntakeStage\(stageId\)/);
   assert.match(dashboard, /normaliseFormulaStage\(formula\.stage\)===stageId/);
@@ -64,10 +64,10 @@ test("Variables shows four formula-derived cost-per-kg values instead of one man
 
 
 test("Predictions uses the supplied daily intake curve instead of stage-average assumptions", () => {
-  assert.match(dashboard, /name:"Pre-starter",startDay:1,endDay:3/);
-  assert.match(dashboard, /name:"Starter",startDay:4,endDay:14/);
-  assert.match(dashboard, /name:"Grower",startDay:15,endDay:28/);
-  assert.match(dashboard, /name:"Finisher",startDay:29,endDay:50/);
+  assert.match(dashboard, /name:"Brooding",startDay:1,endDay:7/);
+  assert.match(dashboard, /name:"Starter",startDay:8,endDay:14/);
+  assert.match(dashboard, /name:"Grower",startDay:15,endDay:21/);
+  assert.match(dashboard, /name:"Finisher",startDay:22,endDay:50/);
   assert.match(dashboard, /const intake=profile\[age-1\]/);
   assert.match(dashboard, /const feedKg=birds\*intake/);
   assert.doesNotMatch(dashboard, /feedStandardDefaults|dailyFeedStandard|editable Starter, Grower and Finisher planning standards/);
@@ -81,10 +81,10 @@ test("50-day intake profile starts empty and uses only farmer-entered values", (
   assert.doesNotMatch(dashboard, /DEFAULT_DAILY_FEED_INTAKE_KG_PER_BIRD/);
   assert.match(dashboard, /return Array\(50\)\.fill\(null\)/);
   assert.match(dashboard, /value==null\|\|value===""\)return null/);
-  assert.match(dashboard, /name:"Pre-starter",startDay:1,endDay:3/);
-  assert.match(dashboard, /name:"Starter",startDay:4,endDay:14/);
-  assert.match(dashboard, /name:"Grower",startDay:15,endDay:28/);
-  assert.match(dashboard, /name:"Finisher",startDay:29,endDay:50/);
+  assert.match(dashboard, /name:"Brooding",startDay:1,endDay:7/);
+  assert.match(dashboard, /name:"Starter",startDay:8,endDay:14/);
+  assert.match(dashboard, /name:"Grower",startDay:15,endDay:21/);
+  assert.match(dashboard, /name:"Finisher",startDay:22,endDay:50/);
 });
 
 test("daily intake edits are batch-specific, saved, and forecast for each future bird-day", () => {
