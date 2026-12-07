@@ -147,7 +147,7 @@
         record.type === "feed" && isoDate(record.date) && isoDate(record.date) <= todayDate
       );
       const feedConsumedKg = feedRecords.reduce((sum, record) => sum + Math.max(0, number(record.quantity)), 0);
-      const feedSpendKnown = feedRecords.every(record =>
+      const feedSpendKnown = feedRecords.length > 0 && feedRecords.every(record =>
         number(record.totalCost) > 0 || number(record.unitPrice) > 0
       );
       const feedSpentValue = feedSpendKnown

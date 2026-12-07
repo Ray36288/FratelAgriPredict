@@ -482,8 +482,6 @@
       }
     }
 
-    renderFarmSnapshot();
-
     const formulaBody = $("#afiFormulaRows");
     if(formulaBody) formulaBody.innerHTML = formulaModels.length ? formulaModels.map(m=>`<tr><td><strong>${esc(m.formula.name)}</strong><small>${esc(m.formula.stage||"Feed formula")}</small></td><td>${m.baselineCost==null?"Missing ingredient prices":`${money(m.baselineCost)} / batch mix`}</td><td>${m.projectedCost==null?"Not available":`${money(m.projectedCost)} / batch mix`}</td><td>${m.projectedCostPerKg==null?"Not available":`${money(m.projectedCostPerKg)} / kg`}</td><td>${m.supportedItems}/${m.items.length} ingredients trend-supported</td></tr>`).join("") : '<tr><td colspan="5" class="afi-empty">No active feed formulations are recorded.</td></tr>';
 
