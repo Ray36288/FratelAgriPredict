@@ -319,7 +319,8 @@
     const totalCosts = chickCost + expenses + feedCost + healthCost;
 
     const initialBirds = number(batch.initialBirds);
-    const alive = Math.max(0, initialBirds - mortality - sold);
+    // Use the dated flock balance everywhere so additions and transfers are included.
+    const alive = birdCountOnDate(batch, today());
 
     const survival = initialBirds > 0
       ? (alive / initialBirds) * 100
@@ -1182,13 +1183,7 @@
       ? ""
       : stats.targetAge != null && stats.age >= stats.targetAge
         ? "harvest"
-        : stats.age <= 7
-          ? "brooding"
-          : stats.age <= 14
-            ? "starter"
-            : stats.age <= 21
-              ? "grower"
-              : "finisher";
+        : feedStageForAge(stats.age)?.id || "";
     $$("#lifecycleStages [data-lifecycle-stage]").forEach(stage => {
       const isCurrent = stage.dataset.lifecycleStage === activeLifecycleBand;
       stage.classList.toggle("is-current", isCurrent);
@@ -1238,11 +1233,8 @@
 
   function lifecycleStage(age) {
     if (age == null) return "Hatch date needed";
-    if (age < 1) return "Age not available";
-    if (age <= 7) return "Brooding (age guide)";
-    if (age <= 14) return "Starter (age guide)";
-    if (age <= 21) return "Grower (age guide)";
-    return "Finisher (age guide)";
+    const stage=feedStageForAge(age);
+    return stage ? stage.name+" (age guide)" : "Age not available";
   }
 
   /* =======================================================
@@ -1562,9 +1554,10 @@
     $("#predictedHarvestNote").textContent = harvestDate
       ? `Automatically calculated from placement date, initial age at placement (Day ${batch.initialAgeDays || 1}) and target harvest age (Day ${stats.targetAge}).`
       : "Check that placement date, initial age at placement and target harvest age are valid.";
-    $("#predictedBirds").textContent = `${formatNumber(stats.alive)} birds`;
+    const currentLiveBirds=birdCountOnDate(batch,today());
+    $("#predictedBirds").textContent = `${formatNumber(currentLiveBirds)} birds`;
     $("#predictedBirdsNote").textContent =
-      `Opening flock: ${formatNumber(batch.initialBirds)} birds, less ${formatNumber(stats.mortality)} recorded deaths and ${formatNumber(stats.sold)} recorded sales. This is the current count; future losses are not assumed.`;
+      `Live flock balance as of ${formatDate(today())}: opening birds plus recorded additions and incoming transfers, less mortality, sales and outgoing transfers dated up to today. Future losses are not assumed.`;
 
     const weightLabel = $("#predictedWeightLabel");
     if (stats.latestWeight) {
@@ -1618,9 +1611,9 @@
     const targetWeightKg = number(batch.targetWeight);
     let grossSales = null;
     if (expectedPrice > 0 && priceBasis === "bird") {
-      grossSales = stats.alive * expectedPrice;
+      grossSales = currentLiveBirds * expectedPrice;
     } else if (expectedPrice > 0 && priceBasis === "kg" && targetWeightKg > 0) {
-      grossSales = stats.alive * targetWeightKg * expectedPrice;
+      grossSales = currentLiveBirds * targetWeightKg * expectedPrice;
     }
     $("#predictedGrossSales").textContent =
       grossSales == null ? "Not set" : money(grossSales);
@@ -1628,7 +1621,7 @@
       ? priceBasis === "kg"
         ? "Enter an expected selling price per kg and a target average weight in batch settings."
         : "Enter the expected selling price per bird in batch settings."
-      : `Setup-based gross sales scenario: ${formatNumber(stats.alive)} birds × ${money(expectedPrice)} per ${priceBasis === "kg" ? "kg at " + formatNumber(targetWeightKg) + " kg target weight" : "bird"}. Assumes no further mortality or sales; excludes costs.`;
+      : `Setup-based gross sales scenario: ${formatNumber(currentLiveBirds)} live birds × ${money(expectedPrice)} per ${priceBasis === "kg" ? "kg at " + formatNumber(targetWeightKg) + " kg target weight" : "bird"}. Assumes no further mortality or sales; excludes costs.`;
 
     updateFeedIntakeForecast(batch);
 
@@ -1829,8 +1822,16 @@
     {id:"brooding",name:"Brooding",startDay:1,endDay:7,rangeLabel:"Days 1–7"},
     {id:"starter",name:"Starter",startDay:8,endDay:14,rangeLabel:"Days 8–14"},
     {id:"grower",name:"Grower",startDay:15,endDay:21,rangeLabel:"Days 15–21"},
-    {id:"finisher",name:"Finisher",startDay:22,endDay:50,rangeLabel:"Day 22 onward"}
+    {id:"finisher",name:"Finisher",startDay:22,endDay:null,rangeLabel:"Day 22 onward"}
   ];
+
+  function feedStageForAge(age) {
+    const flockAge=Number(age);
+    if(!Number.isInteger(flockAge)||flockAge<1)return null;
+    return FEED_INTAKE_STAGES.find(stage=>
+      flockAge>=stage.startDay&&(stage.endDay==null||flockAge<=stage.endDay)
+    )||null;
+  }
 
   function normaliseFormulaStage(value) {
     const stage=String(value||"").trim().toLowerCase().replace(/[\s_]+/g,"-").replace(/-+/g,"-");
@@ -1923,11 +1924,13 @@
   }
 
   function feedIntakeProfile(batch) {
-    const saved = batch?.dailyFeedIntakeKgPerBird;
-    if (!Array.isArray(saved) || saved.length === 0) {
-      return Array(50).fill(null);
-    }
-    return Array.from({length:50},(_,index)=>{
+    const saved=Array.isArray(batch?.dailyFeedIntakeKgPerBird)
+      ? batch.dailyFeedIntakeKgPerBird
+      : [];
+    const rawTargetAge=Number(batch?.targetAgeDays);
+    const targetAge=Number.isInteger(rawTargetAge)&&rawTargetAge>0?rawTargetAge:50;
+    const profileLength=Math.max(50,targetAge,saved.length);
+    return Array.from({length:profileLength},(_,index)=>{
       const value=saved[index];
       if(value==null||value==="")return null;
       const parsed=Number(value);
@@ -1944,43 +1947,16 @@
   function birdCountOnDate(batch, date) {
     const targetSerial=dateSerial(date);
     if(!batch||targetSerial==null)return 0;
-    const todaySerial=dateSerial(today());
-    const records=getRecords(batch);
-    // Use the same live-bird balance shown by the batch dashboard for today.
-    // This ensures Variables never falls back to the opening flock size.
-    let birds;
-    if(targetSerial>=todaySerial){
-      const currentRecords=records.filter(record=>{
-        const serial=dateSerial(record.date);
-        return serial!=null&&serial<=todaySerial;
-      });
-      birds=Math.max(0,number(batch.initialBirds));
-      currentRecords.forEach(record=>{
-        const type=String(record.type||"").toLowerCase();
-        const quantity=Math.max(0,number(record.quantity));
-        if(type==="addition"||(type==="transfer"&&record.direction==="in"))birds+=quantity;
-        else if(type==="mortality"||type==="sale"||(type==="transfer"&&record.direction==="out"))birds-=quantity;
-      });
-      // Include dated flock movements occurring after today and up to the forecast date.
-      records.forEach(record=>{
-        const serial=dateSerial(record.date);
-        if(serial==null||serial<=todaySerial||serial>targetSerial)return;
-        const type=String(record.type||"").toLowerCase();
-        const quantity=Math.max(0,number(record.quantity));
-        if(type==="addition"||(type==="transfer"&&record.direction==="in"))birds+=quantity;
-        else if(type==="mortality"||type==="sale"||(type==="transfer"&&record.direction==="out"))birds-=quantity;
-      });
-    }else{
-      birds=Math.max(0,number(batch.initialBirds));
-      records.forEach(record=>{
-        const serial=dateSerial(record.date);
-        if(serial==null||serial>targetSerial)return;
-        const type=String(record.type||"").toLowerCase();
-        const quantity=Math.max(0,number(record.quantity));
-        if(type==="addition"||(type==="transfer"&&record.direction==="in"))birds+=quantity;
-        else if(type==="mortality"||type==="sale"||(type==="transfer"&&record.direction==="out"))birds-=quantity;
-      });
-    }
+    let birds=Math.max(0,number(batch.initialBirds));
+    getRecords(batch).forEach(record=>{
+      const serial=dateSerial(record.date);
+      if(serial==null||serial>targetSerial)return;
+      const type=String(record.type||"").trim().toLowerCase();
+      const direction=String(record.direction||"").trim().toLowerCase();
+      const quantity=Math.max(0,number(record.quantity));
+      if(type==="addition"||(type==="transfer"&&direction==="in"))birds+=quantity;
+      else if(type==="mortality"||type==="sale"||(type==="transfer"&&direction==="out"))birds-=quantity;
+    });
     return Math.max(0,birds);
   }
 
@@ -2001,7 +1977,7 @@
       const birds=birdCountOnDate(batch,forecastDate);
       const feedKg=birds*intake;
       projected+=feedKg;
-      const stage=FEED_INTAKE_STAGES.find(item=>age>=item.startDay&&age<=item.endDay)||null;
+      const stage=feedStageForAge(age);
       dailyRows.push({date:forecastDate,age,birds,intakeKgPerBird:intake,feedKg,stageId:stage?.id||"",stage:stage?.name||"Beyond supplied profile"});
     }
     return {batch,birds:birdCountOnDate(batch,today()),projected:missingDays.length?null:projected,knownProjected:projected,forecastDays,dailyRows,missingDays,stats};
@@ -2024,7 +2000,7 @@
         ? "Daily intake is missing for flock day"+(estimate.missingDays.length===1?" ":"s ")+estimate.missingDays.slice(0,12).join(", ")+(estimate.missingDays.length>12?"…":"")+"."
         : "A valid saved flock date and target harvest date are needed.";
       $("#predictedFeed").textContent="Not available";
-      $("#predictedFeedNote").textContent=missing+" Complete the daily intake curve through the target harvest age.";
+      $("#predictedFeedNote").textContent=missing+" Enter daily intake values through the target harvest age. The Finisher stage continues from Day 22 onward.";
       if(predictedCost)predictedCost.textContent="Not available";
       if(predictedCostNote)predictedCostNote.textContent="A complete daily feed forecast is required before the cost can be calculated.";
       if(costBreakdown)costBreakdown.innerHTML='<p class="empty-message">'+escapeHTML(missing)+'</p>';
@@ -2088,7 +2064,7 @@
     renderFeedStageFormulaCosts();
     host.innerHTML=FEED_INTAKE_STAGES.map((stage,stageIndex)=>{
       const rows=[];
-      for(let day=stage.startDay;day<=stage.endDay;day++){
+      for(let day=stage.startDay;day<=Math.min(stage.endDay??profile.length,profile.length);day++){
         const intake=profile[day-1];
         const grams=intake==null?null:intake*1000;
         const flockDailyKg=intake==null?null:intake*liveBirds;
@@ -2137,7 +2113,7 @@
   $("#resetFeedIntakeProfileBtn")?.addEventListener("click",()=>{
     const batch=getBatch();
     if(!batch)return;
-    batch.dailyFeedIntakeKgPerBird=Array(50).fill(null);
+    batch.dailyFeedIntakeKgPerBird=Array(feedIntakeProfile(batch).length).fill(null);
     renderFeedIntakeProfile(batch);
     $("#feedIntakeProfileStatus").textContent="All intake values cleared. Enter actual daily intake values and save the curve.";
   });
@@ -2148,7 +2124,7 @@
     const batch=getBatch();
     if(!batch)return;
     const day=Number(input.dataset.feedIntakeDay);
-    if(!Number.isInteger(day)||day<1||day>50)return;
+    if(!Number.isInteger(day)||day<1||day>feedIntakeProfile(batch).length)return;
     const profile=feedIntakeProfile(batch);
     const raw=String(input.value||"").trim();
     profile[day-1]=raw===""?null:Number(raw);
@@ -2161,7 +2137,7 @@
     const liveBirds=birdCountOnDate(batch,today());
     const flockDailyKg=Number.isFinite(intake)&&intake>0?intake*liveBirds:null;
     if(flockCell)flockCell.textContent=flockDailyKg==null?"—":formatNumber(flockDailyKg)+" kg";
-    const stage=FEED_INTAKE_STAGES.find(item=>day>=item.startDay&&day<=item.endDay);
+    const stage=feedStageForAge(day);
     const costPerKg=formulaCostPerKg(formulaForIntakeStage(stage?.id));
     const dailyCost=flockDailyKg==null||costPerKg==null?null:flockDailyKg*costPerKg;
     if(dailyCostCell)dailyCostCell.textContent=raw===""?"—":dailyCost==null?"Not available":money(dailyCost);
