@@ -121,6 +121,17 @@ test("daily intake edits are batch-specific, saved, and forecast for each future
   assert.match(dashboard, /Math\.min\(Math\.max\(0,Math\.floor\(Number\(days\)\|\|0\)\),stats\.remainingDays\)/);
 });
 
+test("daily intake values auto-save and incomplete curves can be saved without inventing missing days", () => {
+  assert.match(dashboard, /function invalidFeedIntakeInput\(\)/);
+  assert.match(dashboard, /function persistFeedIntakeProfile\(automatic=false\)/);
+  assert.match(dashboard, /if\(raw===""\)return false/);
+  assert.match(dashboard, /batch\.dailyFeedIntakeKgPerBird=feedIntakeProfile\(batch\)/);
+  assert.match(dashboard, /feedIntakeAutoSaveTimer=setTimeout\(\(\)=>\{void persistFeedIntakeProfile\(true\);\},900\)/);
+  assert.match(dashboard, /scheduleFeedIntakeAutoSave\(\)/);
+  assert.doesNotMatch(dashboard, /const invalid=profile\.findIndex\(value=>!Number\.isFinite\(value\)\|\|value<=0\)/);
+  assert.match(dashboard, /blank days stay unfilled/);
+});
+
 test("Variables uses the live batch bird count and recalculates grams and flock feed as intake changes", () => {
   assert.match(dashboard, /const liveBirds=birdCountOnDate\(batch,today\(\)\)/);
   assert.match(html, /id="feedIntakeLiveBirds"/);
