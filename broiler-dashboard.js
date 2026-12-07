@@ -1171,9 +1171,9 @@
         : "the placement date; initial age at placement is not confirmed";
     $("#stageHint").textContent = stats.age == null
       ? "Enter the placement date and initial age at placement in Batch Information to calculate flock age."
-      : displayedStage.includes("(age guide)")
-        ? `Flock age is ${stats.age} days from ${ageBasisLabel}. This is a general age-based stage guide; assign a weekly farm feed formula to show the actual feeding stage.`
-        : `Flock age is ${stats.age} days from ${ageBasisLabel}. The stage follows the farm's assigned weekly feed formula.`;
+      : displayedStage === "Harvest"
+        ? `The flock is at its target harvest age of Day ${stats.age} (age counted from ${ageBasisLabel}).`
+        : `Flock age is Day ${stats.age} from ${ageBasisLabel}. ${displayedStage} is the active stage; Predictions uses its daily intake values and active formula cost per kg.`;
 
     const targetDate = targetHarvestDate(batch, stats.targetAge);
     $("#targetDate").textContent = targetDate ? formatDate(targetDate) : "Not set";
@@ -1231,10 +1231,12 @@
     window.FratelBroilerOverviewAnalytics?.render?.();
   }
 
-  function lifecycleStage(age) {
+  function lifecycleStage(age,batch) {
     if (age == null) return "Hatch date needed";
+    const rawTargetAge=Number(batch?.targetAgeDays);
+    if(Number.isInteger(rawTargetAge)&&rawTargetAge>0&&age>=rawTargetAge)return "Harvest";
     const stage=feedStageForAge(age);
-    return stage ? stage.name+" (age guide)" : "Age not available";
+    return stage ? stage.name : "Age not available";
   }
 
   /* =======================================================
@@ -2095,7 +2097,7 @@
     if(!batch){notify("Select a broiler batch first.");return;}
     const profile=feedIntakeProfile(batch);
     const invalid=profile.findIndex(value=>!Number.isFinite(value)||value<=0);
-    if(invalid>=0){notify("Enter a positive daily intake for Day "+(invalid+1)+" before saving the 50-day curve.");return;}
+    if(invalid>=0){notify("Enter a positive daily intake for Day "+(invalid+1)+" before saving the curve through Day "+profile.length+".");return;}
     batch.dailyFeedIntakeKgPerBird=profile;
     const button=$("#saveFeedIntakeProfileBtn");
     if(button)button.disabled=true;
