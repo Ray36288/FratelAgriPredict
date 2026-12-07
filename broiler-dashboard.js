@@ -1836,8 +1836,10 @@
   }
 
   function normaliseFormulaStage(value) {
-    const stage=String(value||"").trim().toLowerCase().replace(/[\s_]+/g,"-").replace(/-+/g,"-");
-    // Legacy formulas saved as Pre-starter now serve the Brooding stage.
+    let stage=String(value||"").trim().toLowerCase().replace(/[\s_]+/g,"-").replace(/-+/g,"-");
+    // Accept stage labels saved by older formula editors, e.g. "Finisher Stage".
+    stage=stage.replace(/-(stage|feed|formula)$/,"");
+    // Legacy pre-starter formulas now serve the Brooding stage.
     return stage==="prestarter"||stage==="pre-starter"?"brooding":stage;
   }
 
@@ -1892,9 +1894,20 @@
   function estimateStageFeedCost(dailyRows) {
     let total=0;
     const missingStages=new Set();
-    const byStage={};
+    // Keep all four lifecycle stages visible, even when a stage has no
+    // remaining forecast days for the currently selected flock.
+    const byStage=Object.fromEntries(FEED_INTAKE_STAGES.map(stage=>{
+      const formula=formulaForIntakeStage(stage.id);
+      return [stage.id,{
+        stage:stage.name,
+        formulaName:formula?.name||"No active formula",
+        feedKg:0,
+        costPerKg:formulaCostPerKg(formula),
+        cost:0
+      }];
+    }));
     (Array.isArray(dailyRows)?dailyRows:[]).forEach(row=>{
-      const stageId=row.stageId;
+      const stageId=normaliseFormulaStage(row.stageId);
       const stage=FEED_INTAKE_STAGES.find(item=>item.id===stageId);
       const formula=formulaForIntakeStage(stageId);
       const costPerKg=formulaCostPerKg(formula);
@@ -1902,18 +1915,16 @@
       const summary=byStage[stageId]||(byStage[stageId]={
         stage:stage?.name||row.stage||stageId||"Unknown stage",
         formulaName:formula?.name||"No active formula",
-        feedKg:0,
-        costPerKg,
-        cost:0
+        feedKg:0,costPerKg,cost:0
       });
       summary.feedKg+=feedKg;
-      if(!formula||costPerKg==null){
+      if(feedKg>0&&(!formula||costPerKg==null)){
         missingStages.add(stage?.name||stageId||"Unknown stage");
         summary.cost=null;
         return;
       }
       if(summary.cost!=null){
-        const lineCost=feedKg*costPerKg;
+        const lineCost=feedKg*(costPerKg??0);
         summary.cost+=lineCost;
         total+=lineCost;
       }
