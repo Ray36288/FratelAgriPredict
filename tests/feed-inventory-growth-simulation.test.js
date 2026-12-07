@@ -123,7 +123,7 @@ test("daily intake edits are batch-specific, saved, and forecast for each future
 });
 
 test("daily intake auto-save scans the full input list before reaching Supabase", () => {
-  assert.match(dashboard, /return \$\$\("\[data-feed-intake-day\]"\)\.find\(input=>/);
+  assert.match(dashboard, /return Array\.from\(document\.querySelectorAll\("\[data-feed-intake-day\]"\)\)\.find\(input=>/);
   assert.doesNotMatch(dashboard, /return \$\("\[data-feed-intake-day\]"\)\.find\(input=>/);
   assert.match(dashboard, /Cloud save failed:/);
 });
