@@ -64,7 +64,11 @@ test("Variables derives daily flock requirement from live birds and refreshes gr
   assert.match(dashboardJS,/data-feed-intake-grams=/);
   assert.match(dashboardJS,/data-feed-intake-flock-kg=/);
   assert.match(dashboardJS,/gramsCell\.textContent=Number\.isFinite\(intake\)/);
-  assert.match(dashboardJS,/flockCell\.textContent=Number\.isFinite\(intake\)/);
+  assert.match(dashboardJS,/flockCell\.textContent=flockDailyKg==null\?"—":formatNumber\(flockDailyKg\)\+" kg"/);
+  assert.match(dashboardJS,/dailyCostCell\.textContent=raw===""\?"—":dailyCost==null\?"Not available":money\(dailyCost\)/);
+  assert.match(dashboardJS,/Cost per day \(UGX\)/);
+  assert.match(dashboardJS,/data-feed-intake-daily-cost=/);
+  assert.match(dashboardJS,/flockDailyKg\*costPerKg/);
   assert.match(dashboardJS,/Live birds \(automatic\)/);
   assert.match(dashboardJS,/Daily feed for live flock \(kg\)/);
 });
