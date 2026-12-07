@@ -2087,28 +2087,66 @@
       '</details>';
     }).join("");
     $("#feedIntakeProfileStatus").textContent=Array.isArray(batch.dailyFeedIntakeKgPerBird) && batch.dailyFeedIntakeKgPerBird.length
-      ?"Saved batch intake values loaded. Edits are not saved until you press Save intake curve."
-      :"No intake values have been entered for this batch. Enter actual daily intake values; no sample figures are applied.";
+      ?"Saved batch intake values loaded. New edits are saved automatically; blank days stay unfilled."
+      :"No intake values have been entered for this batch. Enter actual daily values; they save automatically and blank days remain unfilled.";
     updateFeedIntakeForecast(batch);
   }
 
-  $("#saveFeedIntakeProfileBtn")?.addEventListener("click",async()=>{
+  let feedIntakeAutoSaveTimer=null;
+
+  function invalidFeedIntakeInput() {
+    return $("[data-feed-intake-day]").find(input=>{
+      const raw=String(input.value||"").trim();
+      if(raw==="")return false;
+      const value=Number(raw);
+      return !Number.isFinite(value)||value<0.001||value>1;
+    })||null;
+  }
+
+  async function persistFeedIntakeProfile(automatic=false) {
     const batch=getBatch();
-    if(!batch){notify("Select a broiler batch first.");return;}
-    const profile=feedIntakeProfile(batch);
-    const invalid=profile.findIndex(value=>!Number.isFinite(value)||value<=0);
-    if(invalid>=0){notify("Enter a positive daily intake for Day "+(invalid+1)+" before saving the curve through Day "+profile.length+".");return;}
-    batch.dailyFeedIntakeKgPerBird=profile;
+    if(!batch)return false;
+    if(feedIntakeAutoSaveTimer){
+      clearTimeout(feedIntakeAutoSaveTimer);
+      feedIntakeAutoSaveTimer=null;
+    }
+    const invalid=invalidFeedIntakeInput();
+    if(invalid){
+      $("#feedIntakeProfileStatus").textContent="Day "+invalid.dataset.feedIntakeDay+" must be between 0.001 and 1 kg per bird per day. Correct it before saving.";
+      return false;
+    }
+    // Keep the farmer's entered values and preserve unfilled days as null.
+    // Predictions will continue to mark forecasts with missing days as incomplete.
+    batch.dailyFeedIntakeKgPerBird=feedIntakeProfile(batch);
+    const batchId=batch.id;
+    $("#feedIntakeProfileStatus").textContent=automatic?"Saving daily intake values…":"Saving intake curve…";
+    try{
+      await saveData();
+      if(getBatch()?.id===batchId){
+        $("#feedIntakeProfileStatus").textContent=automatic
+          ?"Daily intake values saved automatically to this batch."
+          :"Daily intake curve saved to this batch.";
+      }
+      return true;
+    }catch(error){
+      if(getBatch()?.id===batchId){
+        $("#feedIntakeProfileStatus").textContent=(automatic?"Auto-save failed: ":"Save failed: ")+(error.message||"Please try again.")+" Use Save intake curve to retry.";
+      }
+      return false;
+    }
+  }
+
+  function scheduleFeedIntakeAutoSave() {
+    if(feedIntakeAutoSaveTimer)clearTimeout(feedIntakeAutoSaveTimer);
+    feedIntakeAutoSaveTimer=setTimeout(()=>{void persistFeedIntakeProfile(true);},900);
+  }
+
+  $("#saveFeedIntakeProfileBtn")?.addEventListener("click",async()=>{
     const button=$("#saveFeedIntakeProfileBtn");
     if(button)button.disabled=true;
     try{
-      await saveData();
-      $("#feedIntakeProfileStatus").textContent="Daily intake curve saved to this batch.";
-      renderFeedIntakeProfile(batch);
-      $("#feedIntakeProfileStatus").textContent="Daily intake curve saved to this batch.";
-      notify("Daily feed intake curve saved.");
-    }catch(error){
-      $("#feedIntakeProfileStatus").textContent="Save failed: "+(error.message||"Please try again.");
+      const saved=await persistFeedIntakeProfile(false);
+      if(saved)notify("Daily feed intake curve saved.");
     }finally{if(button)button.disabled=false;}
   });
 
@@ -2146,6 +2184,7 @@
     $("#feedIntakeProfileStatus").textContent="Unsaved intake edit. Gram equivalent, daily flock requirement and cost per day are recalculated automatically. Press Save intake curve to store it with this batch.";
     updateFeedIntakeForecast(batch);
     renderLivePriceSimulation();
+    scheduleFeedIntakeAutoSave();
   });
 
   $("#batchSelect")?.addEventListener("change",()=>{const batch=getBatch();if(!batch)return;if($('[data-page="variables"]')?.classList.contains("active"))renderFeedIntakeProfile(batch);else updateFeedIntakeForecast(batch);});
