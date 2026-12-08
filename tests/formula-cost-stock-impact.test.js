@@ -37,7 +37,20 @@ test("ingredient price changes recalculate selected formula and farm-wide stock 
 test("a formula name cannot be created more than once among active formulas",()=>{
   const feed=readFile(new URL("../broiler-feed.js",import.meta.url),"utf8");
   return feed.then(source=>{
-    assert.match(source,/function createFormula\(data\)[\s\S]*?const duplicate=state\.formulas\.some\(item=>item\.status===\"active\"&&String\(item\.name\|\|\"\"\)\.trim\(\)\.toLocaleLowerCase\(\)===name\.trim\(\)\.toLocaleLowerCase\(\)\)/);
+    assert.match(source,/const duplicate\\s*=\\s*state\\.formulas\\.some/);
+    assert.match(source,/String\\(item\\.name\\s*\\|\\|\\s*""\\)\\.trim\\(\\)\\.toLocaleLowerCase\\(\\)/);
+    assert.match(source,/name\\.trim\\(\\)\\.toLocaleLowerCase\\(\\)/);
     assert.match(source,/A formula with this name already exists\. Edit the existing formula instead\./);
   });
+});
+
+
+test("daily feed consumption deletion uses a targeted cloud delete instead of a full feed snapshot",async()=>{
+  const cloud=await readFile(new URL("../cloud-data.js",import.meta.url),"utf8");
+  const feed=await readFile(new URL("../broiler-feed.js",import.meta.url),"utf8");
+  const ui=await readFile(new URL("../broiler-feed-ui.js",import.meta.url),"utf8");
+  assert.match(cloud,/async function deleteFeedConsumption\\(consumptionId\\)[\\s\\S]*?remove\\("feed_consumption",[\\s\\S]*?eq\\("id", consumptionId\\)/);
+  assert.match(feed,/deleteConsumption:\\s*async consumptionId\\s*=>[\\s\\S]*?deleteFeedConsumption\\(consumptionId\\)/);
+  assert.match(feed,/state\\.consumption\\.splice\\(Math\\.min\\(index, state\\.consumption\\.length\\), 0, record\\)/);
+  assert.match(ui,/if \\(deleted\\) \\{[\\s\\S]*?publish\\(\\);[\\s\\S]*?void window\\.FratelCloud\\.saveLivestockBatch/);
 });

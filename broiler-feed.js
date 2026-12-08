@@ -1302,7 +1302,7 @@
     if (index < 0) throw new Error("Daily feed consumption record not found.");
     const record = state.consumption[index];
     state.consumption.splice(index, 1);
-    return { id: record.id, batchId: record.batchId, allocationId: record.allocationId, quantity: record.quantity };
+    return { ...record, id: record.id, batchId: record.batchId, allocationId: record.allocationId, quantity: record.quantity };
   }
 
   function allocationRemaining(allocation) {
@@ -1697,7 +1697,29 @@
     deleteAllocation: persistAfter(deleteAllocation),
     recordConsumption: persistAfter(recordConsumption),
     updateConsumption: persistAfter(updateConsumption),
-    deleteConsumption: persistAfter(deleteConsumption),
+    deleteConsumption: async consumptionId => {
+      if (cloudHydrationPromise) await cloudHydrationPromise;
+      else if (!state.ownerId) await hydrateFromCloud();
+      await cloudSaveQueue.catch(() => {});
+      const index = state.consumption.findIndex(item => item.id === consumptionId && item.type === "feed");
+      if (index < 0) throw new Error("Daily feed consumption record not found.");
+      const record = { ...state.consumption[index] };
+      const deleted = deleteConsumption(consumptionId);
+      try {
+        if (window.FratelCloud && typeof window.FratelCloud.deleteFeedConsumption === "function") {
+          await window.FratelCloud.deleteFeedConsumption(consumptionId);
+        } else {
+          await saveState();
+        }
+      } catch (error) {
+        state.consumption.splice(Math.min(index, state.consumption.length), 0, record);
+        throw error;
+      }
+      document.dispatchEvent(new CustomEvent("agripredict:feed-data-updated", {
+        detail: { operation: "deleteConsumption" }
+      }));
+      return deleted;
+    },
     allocationRemaining,
     recordMortality: persistAfter(recordMortality),
     birdsAliveOnDate,
