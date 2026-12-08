@@ -377,23 +377,14 @@
       }
     }
     if (!window.FratelCloud) { publish(); return false; }
-    if (deleted) {
-      // The feed ledger is authoritative. Publish immediately; a stale batch
-      // mirror is ignored by readers once its canonical ledger row is deleted.
-      publish();
-      void window.FratelCloud.saveLivestockBatch(batch, "broiler").then(saved => {
-        batch.cloudId = saved.cloudId;
-      }).catch(error => {
-        console.warn("Feed deletion is saved; its convenience batch mirror will be reconciled on a later sync:", error);
-      });
-      return true;
-    }
     try {
       const saved = await window.FratelCloud.saveLivestockBatch(batch, "broiler");
       batch.cloudId = saved.cloudId;
       publish();
       return true;
     } catch (error) {
+      // The feed ledger is authoritative; dashboard readers merge it even when
+      // the convenience mirror cannot be written during a temporary outage.
       console.warn("Feed ledger saved, but its batch history mirror needs a later retry:", error);
       publish();
       return false;

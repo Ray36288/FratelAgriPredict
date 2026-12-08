@@ -34,23 +34,25 @@ test("ingredient price changes recalculate selected formula and farm-wide stock 
   assert.match(intelligence,/formulaPriceOverrides\.clear\(\)/);
 });
 
-test("a formula name cannot be created more than once among active formulas",()=>{
-  const feed=readFile(new URL("../broiler-feed.js",import.meta.url),"utf8");
-  return feed.then(source=>{
-    assert.match(source,/const duplicate\\s*=\\s*state\\.formulas\\.some/);
-    assert.match(source,/String\\(item\\.name\\s*\\|\\|\\s*""\\)\\.trim\\(\\)\\.toLocaleLowerCase\\(\\)/);
-    assert.match(source,/name\\.trim\\(\\)\\.toLocaleLowerCase\\(\\)/);
-    assert.match(source,/A formula with this name already exists\. Edit the existing formula instead\./);
-  });
+test("a formula name cannot be created more than once among active formulas",async()=>{
+  const feed=await readFile(new URL("../broiler-feed.js",import.meta.url),"utf8");
+  assert.ok(feed.includes("const duplicate = state.formulas.some(item =>"));
+  assert.ok(feed.includes('item.status === "active"'));
+  assert.ok(feed.includes('String(item.name || "").trim().toLocaleLowerCase()'));
+  assert.ok(feed.includes("name.trim().toLocaleLowerCase()"));
+  assert.ok(feed.includes("A formula with this name already exists. Edit the existing formula instead."));
 });
-
 
 test("daily feed consumption deletion uses a targeted cloud delete instead of a full feed snapshot",async()=>{
   const cloud=await readFile(new URL("../cloud-data.js",import.meta.url),"utf8");
   const feed=await readFile(new URL("../broiler-feed.js",import.meta.url),"utf8");
   const ui=await readFile(new URL("../broiler-feed-ui.js",import.meta.url),"utf8");
-  assert.match(cloud,/async function deleteFeedConsumption\\(consumptionId\\)[\\s\\S]*?remove\\("feed_consumption",[\\s\\S]*?eq\\("id", consumptionId\\)/);
-  assert.match(feed,/deleteConsumption:\\s*async consumptionId\\s*=>[\\s\\S]*?deleteFeedConsumption\\(consumptionId\\)/);
-  assert.match(feed,/state\\.consumption\\.splice\\(Math\\.min\\(index, state\\.consumption\\.length\\), 0, record\\)/);
-  assert.match(ui,/if \\(deleted\\) \\{[\\s\\S]*?publish\\(\\);[\\s\\S]*?void window\\.FratelCloud\\.saveLivestockBatch/);
+  assert.ok(cloud.includes("async function deleteFeedConsumption(consumptionId)"));
+  assert.ok(cloud.includes('remove("feed_consumption", query =>'));
+  assert.ok(cloud.includes('query.eq("id", consumptionId).eq("enterprise_id", enterprise.id)'));
+  assert.ok(feed.includes("deleteConsumption: async consumptionId =>"));
+  assert.ok(feed.includes("deleteFeedConsumption(consumptionId)"));
+  assert.ok(feed.includes("state.consumption.splice(Math.min(index, state.consumption.length), 0, record);"));
+  assert.ok(ui.includes("if (deleted) {"));
+  assert.ok(ui.includes("void window.FratelCloud.saveLivestockBatch(batch, \"broiler\")"));
 });
