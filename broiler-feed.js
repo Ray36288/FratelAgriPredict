@@ -796,6 +796,11 @@
 
   function createFormula(data) {
     const name = assertText(data.name, "Formula name");
+    const duplicate = state.formulas.some(item =>
+      item.status === "active" &&
+      String(item.name || "").trim().toLocaleLowerCase() === name.trim().toLocaleLowerCase()
+    );
+    if (duplicate) throw new Error("A formula with this name already exists. Edit the existing formula instead.");
 
     const calculated = calculateFormula(data.items);
     assertFormulaStockAvailable(calculated.items);

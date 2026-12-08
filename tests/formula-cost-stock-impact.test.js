@@ -33,3 +33,11 @@ test("ingredient price changes recalculate selected formula and farm-wide stock 
   assert.match(intelligence,/renderFormulaImpactOutputs\(latestFormulaImpactContext\)/);
   assert.match(intelligence,/formulaPriceOverrides\.clear\(\)/);
 });
+
+test("a formula name cannot be created more than once among active formulas",()=>{
+  const feed=readFile(new URL("../broiler-feed.js",import.meta.url),"utf8");
+  return feed.then(source=>{
+    assert.match(source,/function createFormula\(data\)[\s\S]*?const duplicate=state\.formulas\.some\(item=>item\.status===\"active\"&&String\(item\.name\|\|\"\"\)\.trim\(\)\.toLocaleLowerCase\(\)===name\.trim\(\)\.toLocaleLowerCase\(\)\)/);
+    assert.match(source,/A formula with this name already exists\. Edit the existing formula instead\./);
+  });
+});
