@@ -235,7 +235,7 @@ async function init(){
   const param=new URLSearchParams(location.search).get("batch");selected=param&&batches.some(x=>x.id===param)?param:"";
   render();$("#pigConnectionStatus").textContent="Connected to your authenticated farm account";$("#pigConnectionStatus").dataset.kind="success";
  }catch(err){
-  $("#pigContent").innerHTML='<div class="pig-load-error"><h2>Unable to load Piggery records</h2><p>'+esc(err.message||"Sign in and check your internet connection.")+'</p><a class="pig-btn pig-btn-primary" href="auth.html">Sign in to AgriPredict</a></div>';
+  $("#pigContent").innerHTML='<div class="pig-load-error"><h2>Unable to load Piggery records</h2><p>'+esc(err.message||"Sign in and check your internet connection.")+'</p><a class="pig-btn pig-btn-primary" href="auth.html">Sign in to FratelAgriPredict</a></div>';
   $("#pigConnectionStatus").textContent="Not connected";$("#pigConnectionStatus").dataset.kind="error";
  }
 }

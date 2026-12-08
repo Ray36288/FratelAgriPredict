@@ -1,4 +1,4 @@
-/* Fratel-AgriPredict Layers Enterprise
+/* FratelAgriPredict Layers Enterprise
  * Farmer-owned records are stored in Supabase row public.layer_enterprise_data.
  * Browser code uses only the public publishable key from supabase-config.js.
  */
@@ -258,7 +258,7 @@
     $('operatingLabel').textContent=!score?'Awaiting records':score.score===null?'Insufficient evidence':score.score>=90?'Operating well':score.score>=75?'Needs attention':'Action required';
     $('operatingLabel').className=`tag ${score?.score===null?'warning':score?.score>=90?'good':'warning'}`;
     $('scoreExplanation').textContent=!b?'Create a batch and enter performance targets to calculate a farm operating score.':!score?'No live batch data is available.':score.score===null?'Not enough evidence is available yet. At least 60% of weighted indicators must have valid records before a score is displayed.':`Farm-wide weighted performance across these live batch stages: ${score.stageSummary}. Missing indicators are excluded and shown in data coverage.`;
-    $('scoreBasis').textContent='Proposed Fratel-AgriPredict diagnostic; not an official breed certification.';
+    $('scoreBasis').textContent='Proposed FratelAgriPredict diagnostic; not an official breed certification.';
     $('scoreBreakdown').innerHTML=score?.components.length?score.components.map(c=>`<div class="score-item"><span>${esc(STAGE_LABELS[c.key])}</span><b>${Math.round(c.value)}%</b></div>`).join(''):'';
     $('activeBatchSummary').innerHTML=b?`<div class="stock-row"><span>${esc(b.name)}</span><b>${ageDays(b)} days · ${esc(stageForAge(ageDays(b)).name)}</b></div><div class="stock-row"><span>Birds alive</span><b>${liveBirds(b).toLocaleString('en-UG')}</b></div><div class="stock-row"><span>Expected harvest / end</span><b>${fmtDate(b.harvestDate||isoPlusDays(b.arrivalDate,730))}</b></div><div class="stock-row"><span>Capacity utilisation</span><b>${num(b.capacity)>0?`${(liveBirds(b)/num(b.capacity)*100).toFixed(1)}%`:'Not set'}</b></div>`:'No layer batch has been created yet.';
     const stocks=new Map(); finishedStock().forEach(p=>{const f=state.formulas.find(x=>x.id===p.formulaId);const name=f?.name||'Archived formula';stocks.set(name,(stocks.get(name)||0)+p.availableKg);});

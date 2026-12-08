@@ -4,17 +4,19 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#123b2b">
-  <meta name="description" content="AgriPredict administrator console for farmer accounts, agricultural projects, enrolments and farm monitoring.">
-  <title>Administrator Dashboard | AgriPredict</title>
+  <meta name="description" content="FratelAgriPredict administrator console for farmer accounts, agricultural projects, enrolments and farm monitoring.">
+  <title>Administrator Dashboard | FratelAgriPredict</title>
   <link rel="stylesheet" href="admin-dashboard.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="supabase-config.js" defer></script>
   <script src="admin-dashboard.js" defer></script>
+  <link rel="icon" type="image/webp" href="images/fratel-farm-logo.webp">
+  <link rel="stylesheet" href="fratel-brand.css">
 </head>
 <body>
   <div class="app-shell">
     <aside class="sidebar" id="adminSidebar">
-      <a class="brand" href="index.html" aria-label="AgriPredict home">
+      <a class="brand" href="index.html" aria-label="FratelAgriPredict home">
         <span class="brand-mark">🌱</span>
         <span class="brand-name">Agri<span>Predict</span><small>ADMINISTRATION</small></span>
       </a>
@@ -59,7 +61,7 @@
 
         <section class="view active-view" id="view-overview">
           <div class="welcome-banner">
-            <div><span class="banner-kicker">AGRIPREDICT MANAGEMENT</span><h2>Good day, <span id="welcomeAdminName">Administrator</span>.</h2><p>Here is the current picture of farmers, projects and recorded farm activity across the platform.</p></div>
+            <div><span class="banner-kicker">FRATELAGRIPREDICT MANAGEMENT</span><h2>Good day, <span id="welcomeAdminName">Administrator</span>.</h2><p>Here is the current picture of farmers, projects and recorded farm activity across the platform.</p></div>
             <div class="banner-art" aria-hidden="true">🌾</div>
           </div>
           <div class="metric-grid">
@@ -118,7 +120,7 @@
           <div class="table-panel"><div class="table-wrap"><table><thead><tr><th>WHEN</th><th>ADMINISTRATOR</th><th>ACTION</th><th>TABLE</th><th>RECORD ID</th><th>DETAIL</th></tr></thead><tbody id="auditTable"><tr><td colspan="6" class="table-empty">Loading audit history…</td></tr></tbody></table></div></div>
         </section>
 
-        <footer class="page-footer"><span>© <span id="footerYear"></span> Fratel-AgriPredict</span><span>Administrator workspace · Secure database access</span></footer>
+        <footer class="page-footer"><span>© <span id="footerYear"></span> Fratel-FratelAgriPredict</span><span>Administrator workspace · Secure database access</span></footer>
       </div>
     </main>
   </div>

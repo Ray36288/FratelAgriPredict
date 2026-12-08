@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="AgriPredict farmer dashboard. Manage agricultural enterprises, monitor whole-farm inventory and expenses, and explore data-led forecasts.">
+  <meta name="description" content="FratelAgriPredict farmer dashboard. Manage agricultural enterprises, monitor whole-farm inventory and expenses, and explore data-led forecasts.">
   <meta name="theme-color" content="#22C55E">
-  <title>Farmer Dashboard | AgriPredict</title>
+  <title>Farmer Dashboard | FratelAgriPredict</title>
   <link rel="stylesheet" href="dashboard-fresh.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="supabase-config.js" defer></script>
@@ -13,12 +13,14 @@
   <script src="farm-portfolio.js?v=20261204-1" defer></script>
   <script src="farm-dashboard-charts.js?v=20261204-1" defer></script>
   <script src="app.js?v=project-enrollment-controls-1" defer></script>
+  <link rel="icon" type="image/webp" href="images/fratel-farm-logo.webp">
+  <link rel="stylesheet" href="fratel-brand.css">
 </head>
 <body class="dashboard-page">
 <div class="dashboard-layout">
   <aside class="dashboard-sidebar" id="dashboardSidebar" aria-label="Dashboard sidebar">
     <div class="sidebar-brand">
-      <a href="index.html" class="brand-logo" aria-label="AgriPredict homepage"><span class="brand-icon">🌱</span><span>Agri<span class="brand-highlight">Predict</span></span></a>
+      <a href="index.html" class="brand-logo" aria-label="FratelAgriPredict homepage"><span class="brand-icon">🌱</span><span>Agri<span class="brand-highlight">Predict</span></span></a>
       <button class="sidebar-close" id="sidebarClose" type="button" aria-label="Close navigation">&times;</button>
     </div>
     <div class="sidebar-user">
@@ -36,7 +38,7 @@
       <a href="#profile" class="sidebar-link" data-section="profile"><span class="nav-icon">♙</span><span>My Profile</span></a>
     </nav>
     <div class="sidebar-footer">
-      <div class="sidebar-footer-message"><span>🌿</span><p>Grow smarter with AgriPredict.</p></div>
+      <div class="sidebar-footer-message"><span>🌿</span><p>Grow smarter with FratelAgriPredict.</p></div>
       <button type="button" id="logoutButton" class="sidebar-logout"><span>↪</span><span>Sign Out</span></button>
     </div>
   </aside>
@@ -181,7 +183,7 @@
         <div class="profile-container"><div class="profile-picture-section"><div class="profile-avatar" id="profileAvatar"><img id="profileImage" src="" alt="Your profile picture" hidden><span id="profileAvatarInitial">U</span></div><div class="profile-picture-info"><h3>Profile Picture</h3><p>Add a picture to personalise your farmer account.</p><label for="profilePictureUpload" class="profile-upload-button">Upload Picture</label><input type="file" id="profilePictureUpload" accept="image/png,image/jpeg,image/webp" hidden></div></div><div class="profile-details"><div class="profile-field"><label>Full Name</label><p id="profileFullName">Not available</p></div><div class="profile-field"><label>Username</label><p id="profileUsername">Not available</p></div><div class="profile-field"><label>Email Address</label><p id="profileEmail">Not available</p></div><div class="profile-field"><label>Phone Number</label><p id="profilePhone">Not available</p></div><div class="profile-field"><label>Account Type</label><p>Farmer</p></div></div></div>
       </section>
     </div>
-    <footer class="dashboard-footer"><p>&copy; <span id="dashboardYear"></span> AgriPredict. All rights reserved.</p><span>Empowering smarter agriculture.</span></footer>
+    <footer class="dashboard-footer"><p>&copy; <span id="dashboardYear"></span> FratelAgriPredict. All rights reserved.</p><span>Empowering smarter agriculture.</span></footer>
   </main>
 </div>
 <div class="sidebar-overlay" id="sidebarOverlay" aria-hidden="true"></div>

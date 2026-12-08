@@ -2768,7 +2768,7 @@ function renderPriceSimulation() {
       <!DOCTYPE html>
       <html>
       <head>
-        <title>AgriPredict Batch Report</title>
+        <title>FratelAgriPredict Batch Report</title>
         <style>
           body{font-family:Arial,sans-serif;padding:35px;color:#26352c}
           h1{color:#176b43}
@@ -2778,7 +2778,7 @@ function renderPriceSimulation() {
         </style>
       </head>
       <body>
-        <h1>AgriPredict</h1>
+        <h1>FratelAgriPredict</h1>
         <h2>Broiler batch report</h2>
         <p>Generated: ${formatDate(today())}</p>
         <table>
@@ -2816,7 +2816,7 @@ function renderPriceSimulation() {
   $("#profileBtn")?.addEventListener("click", () => {
     const batch=getBatch();
     const details=batch?`${batch.name} · ${formatNumber(calculate(batch).alive)} birds currently alive`:"No active batch selected";
-    notify(`${details}. Your broiler records are linked to your signed-in AgriPredict account.`);
+    notify(`${details}. Your broiler records are linked to your signed-in FratelAgriPredict account.`);
   });
 
   window.addEventListener("agripredict:broiler-data-updated", () => {

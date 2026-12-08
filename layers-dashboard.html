@@ -4,18 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#123b2b">
-  <meta name="description" content="Fratel-AgriPredict layer enterprise management, feed planning, inventory, costs and forecasts.">
-  <title>Layers Dashboard | Fratel-AgriPredict</title>
+  <meta name="description" content="FratelAgriPredict layer enterprise management, feed planning, inventory, costs and forecasts.">
+  <title>Layers Dashboard | FratelAgriPredict</title>
   <link rel="stylesheet" href="layers-dashboard.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="supabase-config.js" defer></script>
   <script src="layers-dashboard.js" defer></script>
+  <link rel="icon" type="image/webp" href="images/fratel-farm-logo.webp">
+  <link rel="stylesheet" href="fratel-brand.css">
 </head>
 <body>
   <div class="loading-screen" id="loadingScreen"><div class="spinner"></div><p>Connecting to your layer enterprise…</p></div>
   <div class="app-shell" id="appShell" hidden>
     <aside class="sidebar" id="sidebar">
-      <a class="brand" href="dashboard.html"><span class="brand-icon">🌱</span><span><b>Fratel-AgriPredict</b><small>LAYERS ENTERPRISE</small></span></a>
+      <a class="brand fratel-product-brand" href="dashboard.html"><img class="fratel-farm-logo" src="images/fratel-farm-logo.webp" alt="Fratel-Farm Agribusiness Limited"><span class="fratel-product-name">FratelAgriPredict<small>LAYERS ENTERPRISE</small></span></a>
       <div class="farmer-chip"><span class="avatar" id="farmerAvatar">F</span><span><b id="farmerName">Farmer</b><small>Layer management</small></span></div>
       <nav class="navigation" aria-label="Layers navigation">
         <span class="nav-caption">FARM WORKSPACE</span>
@@ -173,7 +175,7 @@
           <div class="report-grid"><article class="report-card"><span>Registered batches</span><strong id="reportBatches">0</strong></article><article class="report-card"><span>Feed formulas</span><strong id="reportFormulas">0</strong></article><article class="report-card"><span>Feed production lots</span><strong id="reportLots">0</strong></article><article class="report-card"><span>Farm records</span><strong id="reportRecords">0</strong></article></div>
           <div class="panel"><div class="panel-head"><div><h3>Export farm data</h3><p>CSV exports can be opened in Excel. They contain only this signed-in farmer's records.</p></div></div><div class="export-grid"><button class="btn btn-light" data-export="batches">Export batches</button><button class="btn btn-light" data-export="formulas">Export formulas</button><button class="btn btn-light" data-export="production">Export feed production</button><button class="btn btn-light" data-export="records">Export farm records</button><button class="btn btn-light" data-export="expenses">Export expenditure</button></div></div>
         </section>
-        <footer class="page-footer"><span>© <span id="footerYear"></span> Fratel-AgriPredict</span><span>Layer enterprise · Your saved farm records</span></footer>
+        <footer class="page-footer"><span>© <span id="footerYear"></span> FratelAgriPredict</span><span>Layer enterprise · Your saved farm records</span></footer>
       </div>
     </main>
   </div>

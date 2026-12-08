@@ -1,0 +1,66 @@
+/* Shared FratelAgriPredict identity and supplied Fratel-Farm company logo. */
+.fratel-product-brand {
+  align-items: center;
+  gap: 10px;
+  text-decoration: none !important;
+  min-width: 0;
+}
+.fratel-product-brand .fratel-farm-logo {
+  display: block;
+  flex: 0 0 auto;
+  width: 68px;
+  height: 56px;
+  object-fit: contain;
+  background: #fff;
+  border: 1px solid rgba(18, 59, 43, .10);
+  border-radius: 4px;
+}
+.fratel-product-brand .fratel-product-name {
+  display: block;
+  color: inherit !important;
+  font-size: clamp(13px, 1.12rem, 19px);
+  font-weight: 900;
+  line-height: 1.12;
+  letter-spacing: -.045em;
+  white-space: normal;
+}
+.fratel-product-brand .fratel-product-name small {
+  display: block;
+  color: inherit;
+  opacity: .72;
+  margin-top: 4px;
+  font-size: 9px;
+  font-weight: 750;
+  line-height: 1.25;
+  letter-spacing: .10em;
+}
+.main-header .fratel-product-brand { display: inline-flex !important; }
+.main-header .fratel-farm-logo { width: 72px; height: 60px; }
+.footer-brand .fratel-product-brand { display: inline-flex !important; }
+.footer-brand .fratel-farm-logo { width: 86px; height: 71px; }
+.brand-panel .fratel-farm-logo { width: 132px; height: 110px; }
+.brand-panel .fratel-product-name { font-size: 20px; }
+.mobile-brand .fratel-farm-logo { width: 92px; height: 76px; }
+.mobile-brand .fratel-product-name { font-size: 17px; }
+.dashboard-sidebar .fratel-farm-logo { width: 70px; height: 58px; }
+.dashboard-sidebar .fratel-product-name { font-size: 16px; }
+.admin-sidebar .fratel-farm-logo,
+.sidebar .brand.fratel-product-brand .fratel-farm-logo { width: 70px; height: 58px; }
+.setup-header .fratel-farm-logo,
+.app-header .fratel-farm-logo { width: 66px; height: 55px; }
+.poultry-sidebar .brand.fratel-product-brand { display: flex; }
+.poultry-sidebar .fratel-farm-logo { width: 70px; height: 58px; }
+.fratel-product-brand:focus-visible { outline: 3px solid #8bd6a5; outline-offset: 4px; border-radius: 5px; }
+@media (max-width: 700px) {
+  .main-header .fratel-farm-logo { width: 60px; height: 50px; }
+  .footer-brand .fratel-farm-logo { width: 72px; height: 60px; }
+  .brand-panel .fratel-farm-logo { width: 104px; height: 87px; }
+  .dashboard-sidebar .fratel-farm-logo,
+  .admin-sidebar .fratel-farm-logo,
+  .sidebar .brand.fratel-product-brand .fratel-farm-logo,
+  .poultry-sidebar .fratel-farm-logo { width: 60px; height: 50px; }
+  .setup-header .fratel-farm-logo,
+  .app-header .fratel-farm-logo { width: 58px; height: 48px; }
+  .fratel-product-brand { gap: 8px; }
+  .fratel-product-brand .fratel-product-name { font-size: 14px; }
+}

@@ -17,7 +17,7 @@
         if (initialized) return;
         initialized = true;
 
-        console.log("AgriPredict: Initializing...");
+        console.log("FratelAgriPredict: Initializing...");
 
         safelyInitialize("Slideshow", initializeSlideshow);
         safelyInitialize("Statistics", initializeStatistics);
@@ -26,7 +26,7 @@
         safelyInitialize("Authentication", initializeAuth);
         safelyInitialize("Dashboard", initializeDashboard);
 
-        console.log("AgriPredict: Initialization complete.");
+        console.log("FratelAgriPredict: Initialization complete.");
     }
 
     function safelyInitialize(name, callback) {
@@ -36,14 +36,14 @@
             if (result instanceof Promise) {
                 result.catch(error => {
                     console.error(
-                        `AgriPredict ${name} initialization failed:`,
+                        `FratelAgriPredict ${name} initialization failed:`,
                         error
                     );
                 });
             }
         } catch (error) {
             console.error(
-                `AgriPredict ${name} initialization failed:`,
+                `FratelAgriPredict ${name} initialization failed:`,
                 error
             );
         }
@@ -67,7 +67,7 @@
     function getSupabase() {
         if (!window.supabaseClient) {
             console.error(
-                "AgriPredict: Supabase client is unavailable. " +
+                "FratelAgriPredict: Supabase client is unavailable. " +
                 "Check supabase-config.js."
             );
 
@@ -1668,7 +1668,7 @@ function openFarmerProject(project) {
     ===================================================== */
 
     function showDashboardMessage(message) {
-        console.warn("AgriPredict:", message);
+        console.warn("FratelAgriPredict:", message);
 
         const container = document.getElementById(
             "dashboardMessage"

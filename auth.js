@@ -255,7 +255,7 @@ function showView(view) {
         case "register":
             heading.textContent = "Create your account";
             subheading.textContent =
-                "Join Fratel-AgriPredict and manage your farm smarter.";
+                "Join FratelAgriPredict and manage your farm smarter.";
             break;
 
         case "recovery":

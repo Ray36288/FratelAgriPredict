@@ -65,7 +65,7 @@
   }
 
   function fail(error, fallback = 'The operation could not be completed.') {
-    console.error('[AgriPredict admin]', error);
+    console.error('[FratelAgriPredict admin]', error);
     const message = error?.message || fallback;
     toast(message, 'error');
   }
@@ -660,7 +660,7 @@
       $('connectionLabel').textContent = 'Could not load administrator data';
       $('connectionLabel').parentElement.classList.add('error');
       showNotice(error?.message || 'Unable to load the administrator dashboard. Check your Supabase migration and administrator permissions.', 'error');
-      console.error('[AgriPredict admin startup]', error);
+      console.error('[FratelAgriPredict admin startup]', error);
     }
   }
 
