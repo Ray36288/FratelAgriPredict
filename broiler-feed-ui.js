@@ -378,14 +378,10 @@
     }
     if (!window.FratelCloud) { publish(); return false; }
     if (deleted) {
-      // The feed ledger is authoritative. Publish immediately; a stale batch
-      // mirror is ignored by readers once its canonical ledger row is deleted.
-      publish();
-      void window.FratelCloud.saveLivestockBatch(batch, "broiler").then(saved => {
-        batch.cloudId = saved.cloudId;
-      }).catch(error => {
-        console.warn("Feed deletion is saved; its convenience batch mirror will be reconciled on a later sync:", error);
-      });
+      // The feed-consumption ledger is authoritative. Do not rewrite the full
+      // livestock batch or broadcast a farm-wide refresh for a single deletion.
+      // The feed UI refreshes locally after the targeted ledger DELETE succeeds.
+      window.dispatchEvent(new CustomEvent("agripredict:broiler-data-updated"));
       return true;
     }
     try {
