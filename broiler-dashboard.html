@@ -1205,21 +1205,49 @@
           </article>
 
 
+
           <article class="content-panel afi-panel afi-simulation-panel">
-            <div class="panel-heading afi-panel-heading"><div><span class="eyebrow">02 · REAL-TIME WHAT-IF ANALYSIS</span><h2>Ingredient price simulation</h2><p>Change the selected ingredient price and see affected formulations recalculate as you type. This is a temporary scenario; actual purchase records are not changed.</p></div><label class="afi-select-label">Ingredient<select id="afiIngredient"><option value="">Loading ingredients…</option></select></label></div>
-            <div class="afi-sim-input-row">
-              <label for="afiSimPrice">Simulated landed price (UGX/kg)<input id="afiSimPrice" type="number" min="0" step="any" inputmode="decimal" placeholder="Enter a scenario price"></label>
-              <button type="button" class="afi-reset-button" id="afiSimReset">Reset to latest price</button>
-              <div class="afi-sim-price-reference"><small>Latest recorded</small><strong id="afiSimCurrentPrice">—</strong><small>Model forecast</small><strong id="afiSimModelPrice">—</strong></div>
+            <div class="panel-heading afi-panel-heading">
+              <div>
+                <span class="eyebrow">02 · FORMULA COST & STOCK IMPACT</span>
+                <h2>Formula cost and stock value</h2>
+                <p>Select a formula, review its recipe weight and available quantity, then edit ingredient prices to see the effect on that formula and the combined farm total.</p>
+              </div>
+              <label class="afi-select-label">Select formula
+                <select id="afiImpactFormula"><option value="">Loading formulas…</option></select>
+              </label>
             </div>
-            <div class="afi-sim-metrics">
-              <div class="afi-sim-metric green"><small>Simulated price</small><strong id="afiSimEnteredPrice">—</strong></div>
-              <div class="afi-sim-metric amber"><small>Vs model forecast</small><strong id="afiSimPriceDelta">—</strong></div>
-              <div class="afi-sim-metric blue"><small>Remaining feed-cost impact</small><strong id="afiSimFeedCostImpact">—</strong></div>
-              <div class="afi-sim-metric violet"><small>Indicative margin effect</small><strong id="afiSimProfitImpact">—</strong></div>
+            <div class="afi-formula-impact-section">
+              <h3>Selected formula</h3>
+              <div id="afiFormulaImpactMetrics" class="afi-formula-impact-grid"><div class="afi-flock-empty">Loading formula cost and stock…</div></div>
             </div>
-            <div class="afi-sim-explanation" id="afiSimImpactNote">Select an ingredient and enter a simulated price to see its impact.</div>
-            <div class="table-scroll"><table class="afi-table afi-sim-table"><thead><tr><th>Feed formulation</th><th>Trend forecast cost/kg</th><th>Simulated cost/kg</th><th>Difference/kg</th></tr></thead><tbody id="afiSimulationFormulaRows"><tr><td colspan="4">Waiting for formulations…</td></tr></tbody></table></div>
+            <div class="afi-formula-impact-section">
+              <div class="afi-formula-impact-subheading">
+                <div><h3>Farm total across formulas</h3><p>Includes feed in store and feed allocated to batches but not yet consumed.</p></div>
+                <button type="button" class="afi-reset-button" id="afiFormulaImpactReset">Reset price changes</button>
+              </div>
+              <div id="afiFormulaPortfolioMetrics" class="afi-formula-impact-grid"><div class="afi-flock-empty">Calculating formula totals…</div></div>
+            </div>
+            <div class="afi-formula-impact-section">
+              <h3>Ingredient prices in the selected formula</h3>
+              <p class="afi-method-note">Edit a proposed landed price per kg. The change is temporary and is applied to every saved formula that uses that ingredient. It does not update the ingredient catalogue, purchases or formula records.</p>
+              <div class="table-scroll">
+                <table class="afi-table afi-formula-ingredient-table">
+                  <thead><tr><th>Ingredient</th><th>Recipe quantity</th><th>Current landed price/kg</th><th>Scenario price/kg</th><th>Scenario ingredient cost</th></tr></thead>
+                  <tbody id="afiFormulaIngredientRows"><tr><td colspan="5">Select a saved formula.</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="afi-formula-impact-section">
+              <h3>Quantity and value by formula</h3>
+              <div class="table-scroll">
+                <table class="afi-table afi-formula-stock-table">
+                  <thead><tr><th>Formula</th><th>Recipe mix weight</th><th>In store</th><th>Allocated, unused</th><th>Total available</th><th>Current cost/kg</th><th>Scenario cost/kg</th><th>Current stock value</th><th>Scenario stock value</th><th>Value change</th></tr></thead>
+                  <tbody id="afiFormulaStockRows"><tr><td colspan="10">Loading feed formula stock…</td></tr></tbody>
+                </table>
+              </div>
+              <p class="afi-method-note">Available quantity is calculated from finished-feed stock movements plus unconsumed allocations. Recipe mix weight is the sum of the ingredients in one saved formula. Stock value is an indicative valuation using the selected ingredient prices, not the historic amount paid for each production batch.</p>
+            </div>
           </article>
 
           <article class="content-panel afi-panel afi-stock-panel">

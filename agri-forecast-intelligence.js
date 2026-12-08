@@ -341,7 +341,168 @@
     return insights;
   }
 
+
   const farmSnapshotDaysDraft = new Map();
+  const formulaPriceOverrides = new Map();
+  let selectedImpactFormulaId = "";
+  let latestFormulaImpactContext = null;
+  let latestFormulaImpactData = null;
+
+  function formulaInventoryBalance(formulaId) {
+    const state = FEED?.state || {};
+    const unallocatedKg = Math.max(0, Number(FEED?.finishedStock?.(formulaId)) || 0);
+    const allocations = (Array.isArray(state.allocations) ? state.allocations : [])
+      .filter(allocation => allocation && allocation.formulaId === formulaId);
+    const allocatedKg = allocations.reduce((sum, allocation) => {
+      if (typeof FEED?.allocationRemaining === "function") {
+        return sum + Math.max(0, Number(FEED.allocationRemaining(allocation)) || 0);
+      }
+      const used = (Array.isArray(state.consumption) ? state.consumption : [])
+        .filter(row => row && row.allocationId === allocation.id && ["feed","transfer_out"].includes(row.type))
+        .reduce((total,row) => total + Math.max(0,Number(row.quantity)||0),0);
+      return sum + Math.max(0,(Number(allocation.quantity)||0)-used);
+    },0);
+    return {unallocatedKg,allocatedKg,availableKg:unallocatedKg+allocatedKg};
+  }
+
+  function formulaCostAtPrices(model, overrides) {
+    const items = Array.isArray(model?.items) ? model.items : [];
+    const weight = Number(model?.totalWeight) || 0;
+    const currentSupported = weight > 0 && items.length > 0 &&
+      items.every(item => item.priceAvailable && Number(item.latestUnitPrice) > 0);
+    const scenarioSupported = weight > 0 && items.length > 0 &&
+      items.every(item => {
+        const price = overrides.has(item.ingredientId) ? Number(overrides.get(item.ingredientId)) : Number(item.latestUnitPrice);
+        return item.priceAvailable && Number.isFinite(price) && price >= 0;
+      });
+    const currentMixCost = currentSupported
+      ? items.reduce((sum,item)=>sum+Number(item.quantity)*Number(item.latestUnitPrice),0)
+      : null;
+    const scenarioMixCost = scenarioSupported
+      ? items.reduce((sum,item)=>{
+          const price = overrides.has(item.ingredientId) ? Number(overrides.get(item.ingredientId)) : Number(item.latestUnitPrice);
+          return sum+Number(item.quantity)*price;
+        },0)
+      : null;
+    return {
+      recipeWeightKg:weight,
+      currentMixCost,
+      scenarioMixCost,
+      currentCostPerKg:currentMixCost==null?null:currentMixCost/weight,
+      scenarioCostPerKg:scenarioMixCost==null?null:scenarioMixCost/weight,
+      currentSupported,
+      scenarioSupported
+    };
+  }
+
+  function buildFormulaImpactData(formulaModels) {
+    const rows = formulaModels.map(model => {
+      const balance = formulaInventoryBalance(model.formula.id);
+      const cost = formulaCostAtPrices(model,formulaPriceOverrides);
+      const currentStockValue = cost.currentCostPerKg==null
+        ? (balance.availableKg<=0?0:null)
+        : balance.availableKg*cost.currentCostPerKg;
+      const scenarioStockValue = cost.scenarioCostPerKg==null
+        ? (balance.availableKg<=0?0:null)
+        : balance.availableKg*cost.scenarioCostPerKg;
+      return {
+        id:model.formula.id,
+        name:model.formula.name||"Unnamed formula",
+        status:model.formula.status||"active",
+        ...balance,
+        ...cost,
+        currentStockValue,
+        scenarioStockValue,
+        valueChange:currentStockValue==null||scenarioStockValue==null?null:scenarioStockValue-currentStockValue,
+        items:model.items
+      };
+    });
+    const totalStockKg = rows.reduce((sum,row)=>sum+row.availableKg,0);
+    const currentComplete = rows.every(row=>row.availableKg<=0||row.currentStockValue!=null);
+    const scenarioComplete = rows.every(row=>row.availableKg<=0||row.scenarioStockValue!=null);
+    const currentTotalValue = currentComplete ? rows.reduce((sum,row)=>sum+Number(row.currentStockValue||0),0) : null;
+    const scenarioTotalValue = scenarioComplete ? rows.reduce((sum,row)=>sum+Number(row.scenarioStockValue||0),0) : null;
+    return {
+      formulaCount:rows.length,
+      activeFormulaCount:rows.filter(row=>row.status==="active").length,
+      totalStockKg,
+      currentTotalValue,
+      scenarioTotalValue,
+      totalValueChange:currentTotalValue==null||scenarioTotalValue==null?null:scenarioTotalValue-currentTotalValue,
+      rows
+    };
+  }
+
+  function renderFormulaImpactOutputs(context) {
+    if(!context) return;
+    const data=context.data;
+    const selected=data.rows.find(row=>String(row.id)===String(context.selectedId));
+    const summary=$("#afiFormulaImpactMetrics");
+    const farmSummary=$("#afiFormulaPortfolioMetrics");
+    const stockRows=$("#afiFormulaStockRows");
+    const ingredientRows=$("#afiFormulaIngredientRows");
+    const value=(amount,suffix="")=>amount==null?"Not available":fmt(amount)+suffix;
+    const signedMoney=amount=>amount==null?"Not available":(amount>0?"+":amount<0?"−":"")+money(Math.abs(amount));
+    const metric=(label,main,note)=>'<div class="afi-formula-impact-metric"><small>'+esc(label)+'</small><strong>'+esc(main)+'</strong><small>'+esc(note)+'</small></div>';
+
+    if(summary) {
+      if(!selected) summary.innerHTML='<div class="afi-flock-empty">Select a saved formula to inspect its recipe and stock value.</div>';
+      else {
+        summary.innerHTML =
+          metric("Recipe mix weight",value(selected.recipeWeightKg," kg"),"Total weight of the saved ingredient recipe")+
+          metric("Formula cost per kg",selected.currentCostPerKg==null?"Not available":money(selected.currentCostPerKg),selected.scenarioCostPerKg==null?"Scenario cost not available":"After price edits: "+money(selected.scenarioCostPerKg)+"/kg")+
+          metric("Available formula quantity",value(selected.availableKg," kg"),fmt(selected.unallocatedKg)+" kg in store · "+fmt(selected.allocatedKg)+" kg allocated and unused")+
+          metric("Selected formula stock value",selected.currentStockValue==null?"Incomplete":money(selected.currentStockValue),selected.scenarioStockValue==null?"Scenario value incomplete":"Scenario: "+money(selected.scenarioStockValue)+" · Change: "+signedMoney(selected.valueChange));
+      }
+    }
+    if(farmSummary) {
+      farmSummary.innerHTML =
+        metric("Formula records",fmt(data.formulaCount),fmt(data.activeFormulaCount)+" active formula(s)")+
+        metric("Total available feed",value(data.totalStockKg," kg"),"In store plus allocated, not yet consumed")+
+        metric("Current total stock value",data.currentTotalValue==null?"Incomplete":money(data.currentTotalValue),"Using current recorded landed ingredient prices")+
+        metric("Revised total stock value",data.scenarioTotalValue==null?"Incomplete":money(data.scenarioTotalValue),"Farm-wide impact: "+signedMoney(data.totalValueChange));
+    }
+    if(stockRows) {
+      stockRows.innerHTML = data.rows.length ? data.rows.map(row=>{
+        const impactClass=row.valueChange==null?"":row.valueChange>0.005?"afi-cost-up":row.valueChange< -0.005?"afi-cost-down":"afi-cost-neutral";
+        return '<tr><td><strong>'+esc(row.name)+'</strong><small>'+(row.status==="active"?"Active formula":"Archived · stock remains")+'</small></td><td>'+value(row.recipeWeightKg," kg")+'</td><td>'+value(row.unallocatedKg," kg")+'</td><td>'+value(row.allocatedKg," kg")+'</td><td><strong>'+value(row.availableKg," kg")+'</strong></td><td>'+(row.currentCostPerKg==null?"Not available":money(row.currentCostPerKg)+"/kg")+'</td><td>'+(row.scenarioCostPerKg==null?"Not available":money(row.scenarioCostPerKg)+"/kg")+'</td><td>'+(row.currentStockValue==null?"Incomplete":money(row.currentStockValue))+'</td><td>'+(row.scenarioStockValue==null?"Incomplete":money(row.scenarioStockValue))+'</td><td class="'+impactClass+'">'+signedMoney(row.valueChange)+'</td></tr>';
+      }).join("") : '<tr><td colspan="10" class="afi-empty">No saved feed formulas are available.</td></tr>';
+    }
+    if(ingredientRows && selected) {
+      selected.items.forEach(item=>{
+        const cell=[...ingredientRows.querySelectorAll("[data-afi-scenario-cost]")].find(node=>node.dataset.afiScenarioCost===String(item.ingredientId));
+        if(cell) {
+          const price=formulaPriceOverrides.has(item.ingredientId)?Number(formulaPriceOverrides.get(item.ingredientId)):Number(item.latestUnitPrice);
+          cell.textContent=Number.isFinite(price)&&price>=0?money(Number(item.quantity)*price):"Price needed";
+        }
+      });
+    }
+  }
+
+  function renderFormulaCostImpact(formulas,formulaModels) {
+    const select=$("#afiImpactFormula");
+    if(!select) return null;
+    const previous=String(select.value||selectedImpactFormulaId||"");
+    const options=formulas.map(formula=>'<option value="'+esc(formula.id)+'">'+esc(formula.name||"Unnamed formula")+(formula.status==="active"?"":" · archived stock")+'</option>').join("");
+    if(select.innerHTML!==options) select.innerHTML=options||'<option value="">No saved formulas</option>';
+    selectedImpactFormulaId=formulas.some(formula=>String(formula.id)===previous)?previous:(formulas[0]?.id||"");
+    select.value=String(selectedImpactFormulaId);
+    const data=buildFormulaImpactData(formulaModels);
+    const selected=data.rows.find(row=>String(row.id)===String(selectedImpactFormulaId));
+    const ingredientRows=$("#afiFormulaIngredientRows");
+    if(ingredientRows) {
+      ingredientRows.innerHTML=selected?.items?.length ? selected.items.map(item=>{
+        const price=formulaPriceOverrides.has(item.ingredientId)?Number(formulaPriceOverrides.get(item.ingredientId)):Number(item.latestUnitPrice);
+        const priceText=Number.isFinite(price)&&price>=0?price.toFixed(2):"";
+        const basePrice=Number(item.latestUnitPrice);
+        return '<tr><td><strong>'+esc(item.name)+'</strong></td><td>'+fmt(item.quantity)+' kg</td><td>'+(item.priceAvailable?money(basePrice)+"/kg":"Not available")+'</td><td><input type="number" min="0" step="any" inputmode="decimal" aria-label="Scenario price per kg for '+esc(item.name)+'" data-afi-scenario-price="'+esc(item.ingredientId)+'" value="'+priceText+'" placeholder="Enter price"></td><td><strong data-afi-scenario-cost="'+esc(item.ingredientId)+'">'+(Number.isFinite(price)&&price>=0?money(Number(item.quantity)*price):"Price needed")+'</strong></td></tr>';
+      }).join("") : '<tr><td colspan="5" class="afi-empty">Select a formula with saved ingredients to edit its scenario prices.</td></tr>';
+    }
+    latestFormulaImpactData=data;
+    latestFormulaImpactContext={data,selectedId:selectedImpactFormulaId,models:formulaModels};
+    renderFormulaImpactOutputs(latestFormulaImpactContext);
+    return data;
+  }
 
   function renderFarmSnapshot() {
     const host = $("#afiFarmSnapshotResults");
@@ -424,37 +585,18 @@
     const ingredients = state.ingredients.filter(x=>x.active);
     const horizonInfo = horizonSettings();
     const horizon = horizonInfo.days;
-    const selectedId = $("#afiIngredient")?.value || ingredients[0]?.id || "";
     const priceModels = new Map(ingredients.map(i=>[i.id,forecastIngredient(i,horizon)]));
     const formulas = state.formulas.filter(f=>f.status==="active");
     const formulaModels = formulas.map(f=>getFormulaForecast(f,horizon,priceModels));
+    const inventoryFormulaRecords = state.formulas.filter(formula => {
+      if (formula.status === "active") return true;
+      return formulaInventoryBalance(formula.id).availableKg > 0.000001;
+    });
+    const inventoryFormulaModels = inventoryFormulaRecords.map(formula=>getFormulaForecast(formula,horizon,priceModels));
     const production = broilerProductionInsights(formulaModels,horizon);
     const pricePoints = [...priceModels.values()].reduce((s,m)=>s+m.points.length,0);
-    const selected = priceModels.get(selectedId) || [...priceModels.values()][0];
-
-    const ingredientSelect = $("#afiIngredient");
-    if (ingredientSelect) {
-      const previous = ingredientSelect.value;
-      ingredientSelect.innerHTML = ingredients.map(i=>`<option value="${esc(i.id)}">${esc(i.name)}</option>`).join("") || '<option value="">No ingredients recorded</option>';
-      if (ingredients.some(i=>i.id===previous)) ingredientSelect.value=previous;
-      else if (ingredients[0]) ingredientSelect.value=ingredients[0].id;
-    }
-    const chosen = priceModels.get(ingredientSelect?.value || selectedId) || selected;
-
-    const simInput = $("#afiSimPrice");
-    if (simInput && chosen) {
-      if (simInput.dataset.ingredientId !== String(chosen.ingredient.id)) {
-        simInput.dataset.ingredientId = String(chosen.ingredient.id);
-        simInput.dataset.scenarioEdited = "false";
-        simInput.value = Number(chosen.latestPrice ?? chosen.forecastPrice ?? 0).toFixed(2);
-      }
-    }
-    const simulatedPrice = Number(simInput?.value);
-    const hasSimulation = !!chosen && Number.isFinite(simulatedPrice) && simulatedPrice > 0;
-    const simulationModels = new Map(priceModels);
-    if (hasSimulation) simulationModels.set(chosen.ingredient.id, {...chosen, forecastPrice: simulatedPrice, confidence: "Farmer scenario", trend: "simulated"});
-    const simulationFormulaModels = formulas.map(f=>getFormulaForecast(f,horizon,simulationModels));
     const feedAvailabilityData = feedAvailability(horizon);
+    const formulaImpactData = renderFormulaCostImpact(inventoryFormulaRecords,inventoryFormulaModels);
 
     const set = (id,value) => { const el=$(id); if(el)el.textContent=value; };
     set("#afiIngredientCount",ingredients.length);
@@ -491,25 +633,7 @@
     const financeBody = $("#afiFinancialRows");
     if(financeBody) financeBody.innerHTML = production.batches.length ? production.batches.map(b=>`<tr><td><strong>${esc(b.name)}</strong><small>${fmt(b.birds)} birds · ${b.remainingAge} days to target age</small></td><td>${b.futureFeedCost==null?"Need 3+ linked feed-consumption days":money(b.futureFeedCost)}</td><td>${b.expectedRevenue==null?"Expected selling price not recorded":money(b.expectedRevenue)}</td><td>${b.projectedTotalCost==null?"Insufficient feed-cost history":money(b.projectedTotalCost)}</td><td>${b.projectedProfit==null?"Not enough data":money(b.projectedProfit)}</td></tr>`).join("") : '<tr><td colspan="5" class="afi-empty">No active batches are available for financial forecasting.</td></tr>';
 
-    const simulationRows = $("#afiSimulationFormulaRows");
-    if (simulationRows) simulationRows.innerHTML = simulationFormulaModels.length ? simulationFormulaModels.map((model,index)=>{
-      const base = formulaModels[index];
-      const delta = model.projectedCostPerKg!=null && base.projectedCostPerKg!=null ? model.projectedCostPerKg - base.projectedCostPerKg : null;
-      const klass = delta==null ? "afi-cost-neutral" : delta > 0.005 ? "afi-cost-up" : delta < -0.005 ? "afi-cost-down" : "afi-cost-neutral";
-      return `<tr><td><strong>${esc(model.formula.name)}</strong></td><td>${base.projectedCostPerKg==null?"Not available":`${money(base.projectedCostPerKg)}/kg`}</td><td>${model.projectedCostPerKg==null?"Not available":`${money(model.projectedCostPerKg)}/kg`}</td><td class="${klass}">${delta==null?"Need ingredient prices":`${delta>0?"+":""}${money(delta)}/kg`}</td></tr>`;
-    }).join("") : '<tr><td colspan="4" class="afi-empty">Save feed formulations to see how an ingredient price change affects each ration.</td></tr>';
-    const priceDelta = hasSimulation && chosen.forecastPrice != null ? simulatedPrice - chosen.forecastPrice : null;
-    set("#afiSimCurrentPrice",chosen?.latestPrice==null?"Not recorded":`${money(chosen.latestPrice)}/kg`);
-    set("#afiSimModelPrice",chosen?.forecastPrice==null?"Insufficient history":`${money(chosen.forecastPrice)}/kg`);
-    set("#afiSimEnteredPrice",hasSimulation?`${money(simulatedPrice)}/kg`:"Enter a valid price");
-    set("#afiSimPriceDelta",priceDelta==null?"—":`${priceDelta>0?"+":""}${money(priceDelta)}/kg`);
     const baseFeedCost = projectedFeedPurchaseCost(feedAvailabilityData,formulaModels);
-    const simFeedCost = hasSimulation ? projectedFeedPurchaseCost(feedAvailabilityData,simulationFormulaModels) : null;
-    const feedCostDelta = baseFeedCost!=null && simFeedCost!=null ? simFeedCost-baseFeedCost : null;
-    set("#afiSimFeedCostImpact",feedCostDelta==null?"Need linked feed history":`${feedCostDelta>0?"+":""}${money(feedCostDelta)}`);
-    set("#afiSimProfitImpact",feedCostDelta==null?"Not enough data":`${feedCostDelta>0?"−":"+"}${money(Math.abs(feedCostDelta))}`);
-    const impactNote = $("#afiSimImpactNote");
-    if(impactNote) impactNote.textContent = feedCostDelta==null ? "Feed-cost and margin impacts need at least three dated feed-consumption days linked to saved formulations." : feedCostDelta>0 ? "After subtracting finished feed and feed already allocated to batches, the simulated price raises the expected cost of feed still needing purchase. With revenue unchanged, the indicative margin falls by the same amount." : feedCostDelta<0 ? "After subtracting finished feed and feed already allocated to batches, the simulated price lowers the expected cost of feed still needing purchase. With revenue unchanged, the indicative margin improves by the same amount." : "Current finished-feed stock and allocations cover the supported feed requirement, or this price change does not alter the modelled purchase cost over the selected horizon.";
 
     const finishedRows = $("#afiFinishedStockRows");
     if(finishedRows) finishedRows.innerHTML = feedAvailabilityData.finished.length ? feedAvailabilityData.finished.map(row=>`<tr><td><strong>${esc(row.name)}</strong></td><td>${fmt(row.stock)} kg<small>${fmt(row.unallocatedStock)} kg unallocated · ${fmt(row.allocatedRemaining)} kg allocated</small></td><td>${row.dailyUse==null?"Need 3+ usage days":`${fmt(row.dailyUse)} kg/day`}</td><td>${row.coverDays==null?"Not enough usage history":`${fmt(row.coverDays)} days`}</td><td>${row.shortfall==null?"Not estimated":row.shortfall>0?`${fmt(row.shortfall)} kg short`:`Covered for ${horizon} days`}</td></tr>`).join("") : '<tr><td colspan="5" class="afi-empty">No active finished-feed formulations or stock records are available.</td></tr>';
@@ -535,13 +659,11 @@
     const confidenceScore = r2Values.length
       ? Math.max(0, Math.min(100, r2Values.reduce((sum, value) => sum + value, 0) / r2Values.length * 100))
       : null;
-    const scenarioEdited = simInput?.dataset.scenarioEdited === "true" && hasSimulation;
+    const formulaPriceChanges = [...formulaPriceOverrides.entries()].map(([ingredientId,price]) => ({
+      ingredientId, simulatedLandedPricePerKg: Number(price)
+    }));
     const scenarioResult = {
-      selectedIngredient: chosen ? {
-        id: chosen.ingredient.id, name: chosen.ingredient.name,
-        latestLandedPrice: chosen.latestPrice, modelForecastPrice: chosen.forecastPrice,
-        enteredPrice: scenarioEdited ? simulatedPrice : null
-      } : null,
+      formulaInventoryImpact: formulaImpactData,
       formulaForecasts: formulaModels.map(model => ({
         formulaId: model.formula.id, name: model.formula.name,
         baselineCostPerKg: model.baselineCost == null || !model.totalWeight ? null : model.baselineCost / model.totalWeight,
@@ -553,9 +675,7 @@
         projectedFeedCost: batch.futureFeedCost, expectedRevenue: batch.expectedRevenue,
         projectedProfit: batch.projectedProfit
       })),
-      feedPurchaseCost: baseFeedCost,
-      simulatedFeedPurchaseCost: scenarioEdited ? simFeedCost : null,
-      simulatedFeedCostChange: scenarioEdited ? feedCostDelta : null
+      feedPurchaseCost: baseFeedCost
     };
     latestForecastSnapshot = {
       horizonDays: horizon,
@@ -595,16 +715,10 @@
         }))
       },
       resultSnapshot: scenarioResult,
-      scenarios: scenarioEdited ? [{
-        name: `${chosen.ingredient.name} landed-price simulation`,
+      scenarios: formulaPriceChanges.length ? [{
+        name: "Formula ingredient price and stock valuation scenario",
         horizonDays: horizon,
-        inputChanges: {
-          ingredientId: chosen.ingredient.id,
-          ingredientName: chosen.ingredient.name,
-          baselineLandedPrice: chosen.latestPrice,
-          modelForecastPrice: chosen.forecastPrice,
-          simulatedLandedPrice: simulatedPrice
-        },
+        inputChanges: { ingredientPrices: formulaPriceChanges, selectedFormulaId: selectedImpactFormulaId },
         resultSnapshot: scenarioResult
       }] : []
     };
@@ -627,7 +741,32 @@
   function bind() {
     $("#afiHorizonAmount")?.addEventListener("input",render);
     $("#afiHorizonUnit")?.addEventListener("change",render);
-    $("#afiIngredient")?.addEventListener("change",render);
+    $("#afiImpactFormula")?.addEventListener("change",event=>{
+      selectedImpactFormulaId=String(event.target.value||"");
+      render();
+    });
+    document.addEventListener("input",event=>{
+      const input=event.target.closest("[data-afi-scenario-price]");
+      if(!input) return;
+      const ingredientId=String(input.dataset.afiScenarioPrice||"");
+      const raw=String(input.value??"").trim();
+      if(!ingredientId) return;
+      if(raw==="") formulaPriceOverrides.delete(ingredientId);
+      else {
+        const price=Number(raw);
+        if(Number.isFinite(price)&&price>=0) formulaPriceOverrides.set(ingredientId,price);
+      }
+      if(latestFormulaImpactContext) {
+        const data=buildFormulaImpactData(latestFormulaImpactContext.models);
+        latestFormulaImpactData=data;
+        latestFormulaImpactContext.data=data;
+        renderFormulaImpactOutputs(latestFormulaImpactContext);
+      }
+    });
+    $("#afiFormulaImpactReset")?.addEventListener("click",()=>{
+      formulaPriceOverrides.clear();
+      render();
+    });
     $("#afiFarmSnapshotBatch")?.addEventListener("change",event=>{
       farmSnapshotDaysDraft.delete(String(event.target.value));
       render();
@@ -635,19 +774,6 @@
     $("#afiFarmSnapshotDays")?.addEventListener("input",event=>{
       const batchId=String($("#afiFarmSnapshotBatch")?.value||"");
       if(batchId) farmSnapshotDaysDraft.set(batchId,Math.min(3650,Math.max(0,Math.floor(Number(event.target.value)||0))));
-      render();
-    });
-    $("#afiSimPrice")?.addEventListener("input",event=>{event.target.dataset.scenarioEdited="true";render();});
-    $("#afiSimReset")?.addEventListener("click",()=>{
-      const input=$("#afiSimPrice");
-      const selected=FEED?.state?.ingredients?.find(item=>item.id===$("#afiIngredient")?.value);
-      if(input && selected){
-        const latestModel=forecastIngredient(selected,horizonSettings().days);
-        const resetPrice=latestModel.latestPrice ?? Number(selected.currentPrice) ?? 0;
-        input.dataset.ingredientId=String(selected.id);
-        input.dataset.scenarioEdited="false";
-        input.value=Number(resetPrice).toFixed(2);
-      }
       render();
     });
     $("#afiRefresh")?.addEventListener("click",render);
@@ -659,7 +785,7 @@
         return;
       }
       try{
-        if(!latestForecastSnapshot)renderContent();
+        renderContent();
         if(!latestForecastSnapshot)throw new Error("Generate a forecast before saving.");
         if(status)status.textContent="Saving forecast to your farm account…";
         if(button)button.disabled=true;

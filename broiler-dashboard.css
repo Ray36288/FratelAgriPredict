@@ -4545,3 +4545,23 @@ select, input, textarea {
 .afi-farm-snapshot-alert{border-color:#e8c98b;background:#fffaf0;color:#76500d}
 @media(max-width:900px){.afi-farm-snapshot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.afi-farm-snapshot-controls{grid-template-columns:1fr;min-width:0;width:100%}.afi-farm-snapshot-grid{gap:7px}.afi-farm-snapshot-metric{padding:11px}.afi-farm-snapshot-metric strong{font-size:16px}}
+
+
+/* Formula cost and finished-feed stock valuation */
+.afi-formula-impact-section{margin-top:18px}
+.afi-formula-impact-section>h3,.afi-formula-impact-subheading h3{font-size:14px;margin:0 0 10px;color:var(--text,#14251d)}
+.afi-formula-impact-subheading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
+.afi-formula-impact-subheading p{font-size:11px;line-height:1.5;color:var(--muted,#64748b);margin:0}
+.afi-formula-impact-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.afi-formula-impact-metric{min-width:0;display:grid;gap:6px;align-content:start;padding:14px;border:1px solid var(--border,#e1e9e4);border-radius:12px;background:var(--surface-soft,#f6f8f7)}
+.afi-formula-impact-metric small{font-size:11px;line-height:1.4;color:var(--muted,#68786f)}
+.afi-formula-impact-metric strong{font-size:clamp(15px,1.6vw,21px);line-height:1.25;color:var(--text,#14251d);overflow-wrap:anywhere}
+.afi-formula-ingredient-table{min-width:700px}
+.afi-formula-ingredient-table input{width:130px;max-width:100%;padding:8px 9px;border:1px solid var(--border,#dbe5e0);border-radius:8px;background:var(--surface,#fff);color:var(--text,#14251d);font:inherit}
+.afi-formula-stock-table{min-width:1100px}
+.afi-formula-stock-table td strong{white-space:nowrap}
+.afi-cost-up{color:#b45309!important;font-weight:700}
+.afi-cost-down{color:#087d58!important;font-weight:700}
+.afi-cost-neutral{color:var(--muted,#64748b)!important}
+@media(max-width:900px){.afi-formula-impact-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.afi-formula-impact-subheading{align-items:flex-start;flex-direction:column}.afi-formula-impact-grid{gap:7px}.afi-formula-impact-metric{padding:11px}.afi-formula-impact-metric strong{font-size:16px}}
