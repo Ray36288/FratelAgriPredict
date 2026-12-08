@@ -17,7 +17,7 @@ test("formula price simulation is now selected-formula stock valuation",()=>{
 test("formula stock quantity includes in-store stock and unconsumed batch allocations",()=>{
   assert.match(intelligence,/function formulaInventoryBalance\(formulaId\)/);
   assert.match(intelligence,/FEED\?\.finishedStock\?\.\(formulaId\)/);
-  assert.match(intelligence,/FEED\?\.allocationRemaining\(allocation\)/);
+  assert.match(intelligence,/FEED\.allocationRemaining\(allocation\)/);
   assert.match(intelligence,/availableKg:unallocatedKg\+allocatedKg/);
 });
 
