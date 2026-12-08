@@ -53,6 +53,8 @@ test("daily feed consumption deletion uses a targeted cloud delete instead of a 
   assert.ok(feed.includes("deleteConsumption: async consumptionId =>"));
   assert.ok(feed.includes("deleteFeedConsumption(consumptionId)"));
   assert.ok(feed.includes("state.consumption.splice(Math.min(index, state.consumption.length), 0, record);"));
-  assert.ok(ui.includes("if (deleted) {"));
-  assert.ok(ui.includes("void window.FratelCloud.saveLivestockBatch(batch, \"broiler\")"));
+  const deletionBranch = ui.split("if (deleted) {")[1]?.split("return true;")[0] || "";
+  assert.ok(deletionBranch.includes('dispatchEvent(new CustomEvent("agripredict:broiler-data-updated"))'));
+  assert.ok(!deletionBranch.includes("saveLivestockBatch"));
+  assert.ok(!deletionBranch.includes("agripredict:farm-records-updated"));
 });
