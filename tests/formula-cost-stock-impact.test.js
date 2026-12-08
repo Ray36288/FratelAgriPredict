@@ -58,3 +58,18 @@ test("daily feed consumption deletion uses a targeted cloud delete instead of a 
   assert.ok(!deletionBranch.includes("saveLivestockBatch"));
   assert.ok(!deletionBranch.includes("agripredict:farm-records-updated"));
 });
+
+test("deleting an unused saved formula removes its cloud version and recipe lines",async()=>{
+  const cloud=await readFile(new URL("../cloud-data.js",import.meta.url),"utf8");
+  const feed=await readFile(new URL("../broiler-feed.js",import.meta.url),"utf8");
+  assert.match(cloud,/async function deleteFeedFormulaVersion\(formulaVersionId\)/);
+  assert.match(cloud,/remove\("feed_formula_items"/);
+  assert.match(cloud,/remove\("feed_formula_versions"/);
+  assert.match(cloud,/select\(tableName, "id".*feed_production/s);
+  assert.match(cloud,/deleteFeedFormulaVersion/);
+  assert.match(feed,/deleteFormula: async formulaId =>/);
+  assert.match(feed,/window\.FratelCloud\.deleteFeedFormulaVersion\(formulaId\)/);
+  assert.match(feed,/if \(hasDependencies\) \{/);
+  assert.doesNotMatch(feed,/deleteFormula: persistAfter\(deleteFormula\)/);
+});
+

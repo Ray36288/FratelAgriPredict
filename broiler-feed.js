@@ -1684,7 +1684,49 @@
     calculateFormula,
     createFormula: persistAfter(createFormula),
     reviseFormula: persistAfter(reviseFormula),
-    deleteFormula: persistAfter(deleteFormula),
+    deleteFormula: async formulaId => {
+      if (cloudHydrationPromise) await cloudHydrationPromise;
+      else if (!state.ownerId) await hydrateFromCloud();
+      await cloudSaveQueue.catch(() => {});
+      const formula = state.formulas.find(item => item.id === formulaId);
+      if (!formula) throw new Error("Formula not found.");
+      if (formula.status !== "active") throw new Error("Only the active formula can be deleted.");
+
+      const hasDependencies =
+        state.production.some(item => item.formulaId === formulaId) ||
+        state.allocations.some(item => item.formulaId === formulaId) ||
+        state.finishedMovements.some(item => item.formulaId === formulaId);
+
+      if (hasDependencies) {
+        const result = deleteFormula(formulaId);
+        await saveState();
+        document.dispatchEvent(new CustomEvent("agripredict:feed-data-updated", {
+          detail: { operation: "deleteFormula" }
+        }));
+        return result;
+      }
+
+      if (!window.FratelCloud || typeof window.FratelCloud.deleteFeedFormulaVersion !== "function") {
+        throw new Error("The secure formula-delete service is unavailable. Refresh the page and try again.");
+      }
+
+      const cloudResult = await window.FratelCloud.deleteFeedFormulaVersion(formulaId);
+      if (cloudResult?.linked) {
+        formula.status = "archived";
+        formula.archivedAt = new Date().toISOString();
+        await saveState();
+        document.dispatchEvent(new CustomEvent("agripredict:feed-data-updated", {
+          detail: { operation: "deleteFormula" }
+        }));
+        return { deleted: false, archived: true, formula };
+      }
+
+      const result = deleteFormula(formulaId);
+      document.dispatchEvent(new CustomEvent("agripredict:feed-data-updated", {
+        detail: { operation: "deleteFormula" }
+      }));
+      return result;
+    },
     produceFeed: persistAfter(produceFeed),
     updateProduction: persistAfter(updateProduction),
     deleteProduction: persistAfter(deleteProduction),

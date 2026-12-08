@@ -425,6 +425,50 @@
     return { deleted: deleted.length > 0 };
   }
 
+  async function deleteFeedFormulaVersion(formulaVersionId) {
+    if (!UUID_RE.test(String(formulaVersionId || ""))) {
+      throw new Error("Select a valid saved formula.");
+    }
+    await ready();
+    const enterprise = await findEnterprise("broiler");
+    if (!enterprise) return { deleted: false, notFound: true };
+
+    const versions = await select("feed_formula_versions", "id,formula_id",
+      query => query.eq("id", formulaVersionId));
+    const version = versions[0];
+    if (!version) return { deleted: false, notFound: true };
+
+    // Preserve formula versions already used by production, inventory movements or batches.
+    const dependencyTables = ["feed_production", "finished_feed_movements", "feed_allocations"];
+    const dependencies = await Promise.all(dependencyTables.map(tableName =>
+      select(tableName, "id", query =>
+        query.eq("enterprise_id", enterprise.id).eq("formula_version_id", formulaVersionId))
+    ));
+    if (dependencies.some(rows => rows.length > 0)) {
+      return { deleted: false, linked: true };
+    }
+
+    // Remove recipe lines before the unused version to satisfy foreign keys.
+    await remove("feed_formula_items", query =>
+      query.eq("formula_version_id", formulaVersionId));
+    const deleted = await remove("feed_formula_versions", query =>
+      query.eq("id", formulaVersionId).eq("formula_id", version.formula_id));
+    if (!deleted.length) throw new Error("The saved formula was not deleted. Refresh the formula list and try again.");
+
+    const remainingVersions = await select("feed_formula_versions", "id,status",
+      query => query.eq("formula_id", version.formula_id));
+    if (!remainingVersions.length) {
+      await remove("feed_formulas", query =>
+        query.eq("id", version.formula_id).eq("enterprise_id", enterprise.id));
+    } else {
+      await update("feed_formulas", {
+        status: remainingVersions.some(item => item.status === "active") ? "active" : "archived",
+        updated_at: new Date().toISOString()
+      }, query => query.eq("id", version.formula_id).eq("enterprise_id", enterprise.id));
+    }
+    return { deleted: true };
+  }
+
   async function saveFeedState(feedState) {
     if (!feedState || typeof feedState !== "object") throw new Error("Feed data is missing.");
     const { user } = await ready();
@@ -1186,7 +1230,7 @@
     ready, getUser, ensureFarm, findFarm, ensureEnterprise, findEnterprise,
     select, insert, upsert, update, remove,
     loadLivestockBatches, saveLivestockBatch, deleteLivestockBatch,
-    saveFeedState, loadFeedState, deleteFeedConsumption,
+    saveFeedState, loadFeedState, deleteFeedConsumption, deleteFeedFormulaVersion,
     savePortfolioInventory, savePortfolioExpenses, loadPortfolioData,
     saveForecastRun, loadForecastRuns,
     loadBroilerWorkbookModel, saveBroilerWorkbookModel,
