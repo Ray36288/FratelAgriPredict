@@ -412,6 +412,19 @@
     return loadLivestockBatches("broiler");
   }
 
+  async function deleteFeedConsumption(consumptionId) {
+    if (!UUID_RE.test(String(consumptionId || ""))) {
+      throw new Error("Select a valid daily feed consumption record.");
+    }
+    await ready();
+    const enterprise = await findEnterprise("broiler");
+    if (!enterprise) return { deleted: false };
+    const deleted = await remove("feed_consumption", query =>
+      query.eq("id", consumptionId).eq("enterprise_id", enterprise.id)
+    );
+    return { deleted: deleted.length > 0 };
+  }
+
   async function saveFeedState(feedState) {
     if (!feedState || typeof feedState !== "object") throw new Error("Feed data is missing.");
     const { user } = await ready();
@@ -1173,7 +1186,7 @@
     ready, getUser, ensureFarm, findFarm, ensureEnterprise, findEnterprise,
     select, insert, upsert, update, remove,
     loadLivestockBatches, saveLivestockBatch, deleteLivestockBatch,
-    saveFeedState, loadFeedState,
+    saveFeedState, loadFeedState, deleteFeedConsumption,
     savePortfolioInventory, savePortfolioExpenses, loadPortfolioData,
     saveForecastRun, loadForecastRuns,
     loadBroilerWorkbookModel, saveBroilerWorkbookModel,
