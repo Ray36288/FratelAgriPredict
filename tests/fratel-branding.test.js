@@ -11,7 +11,7 @@ test("all primary screens use the Fratel-Farm logo and FratelAgriPredict product
   for (const page of pages) {
     const html = await readFile(new URL("../" + page, import.meta.url), "utf8");
     assert.match(html, /href="fratel-brand\.css"/, page + " loads shared brand styling");
-    assert.match(html, /images\/fratel-farm-logo\.webp/, page + " references company logo");
+    assert.match(html, /<img class="fratel-farm-logo" src="images\/fratel-farm-logo\.webp"/, page + " displays company logo");
     assert.match(html, /FratelAgriPredict/, page + " names the product consistently");
     assert.doesNotMatch(html, /(?<!Fratel)AgriPredict|Fratel-AgriPredict|Fratel AgriPredict|FratelFratelAgriPredict/i, page + " has no previous brand spelling");
   }
