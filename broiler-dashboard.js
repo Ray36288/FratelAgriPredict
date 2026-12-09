@@ -131,6 +131,51 @@
         remainingDays: estimate.stats?.remainingDays ?? null
       };
     },
+    getFeedAvailabilityForecast: (batchId, days) => {
+      const requestedDays = Math.min(3650, Math.max(1, Math.floor(Number(days) || 1)));
+      const active = data.batches.filter(batch => {
+        const status = String(batch.status || "active").toLowerCase();
+        return !["completed", "closed", "harvested", "inactive"].includes(status) && batch.active !== false;
+      });
+      const selected = batchId && batchId !== "all"
+        ? active.filter(batch => String(batch.id) === String(batchId))
+        : active;
+      const results = selected.map(batch => {
+        const basis = flockDateBasis(batch);
+        const stats = calculate(batch);
+        if (!basis || !basis.ageConfirmed || stats.age == null) {
+          return {batchId:batch.id,batchName:batch.name||"Unnamed batch",reason:"Record the actual initial age and placement date in Batch Information.",dailyRows:[],missingDays:[]};
+        }
+        const profile = feedIntakeProfile(batch);
+        const dailyRows = [];
+        const missingDays = [];
+        for (let offset = 0; offset < requestedDays; offset++) {
+          const age = stats.age + offset;
+          const intake = profile[age - 1];
+          if (!Number.isFinite(intake) || intake <= 0) {
+            missingDays.push(age);
+            continue;
+          }
+          const forecastDate = addDaysToISODate(today(), offset);
+          const birds = birdCountOnDate(batch, forecastDate);
+          const dailyRequirementKg = birds * intake;
+          const consumedToday = offset === 0
+            ? getRecords(batch).filter(record => record.type === "feed" && isoDate(record.date) === forecastDate)
+                .reduce((sum, record) => sum + Math.max(0, number(record.quantity)), 0)
+            : 0;
+          const stage = feedStageForAge(age);
+          dailyRows.push({
+            date:forecastDate,age,birds,intakeKgPerBird:intake,
+            dailyRequirementKg,consumedFeedKg:consumedToday,
+            feedKg:Math.max(0,dailyRequirementKg-consumedToday),
+            stageId:stage?.id||"",stage:stage?.name||"Unknown stage"
+          });
+        }
+        return {batchId:batch.id,batchName:batch.name||"Unnamed batch",currentAge:stats.age,
+          liveBirds:birdCountOnDate(batch,today()),dailyRows,missingDays};
+      });
+      return {days:requestedDays,batches:results};
+    },
     getFarmSnapshot: (batchId, daysToCompletion) => {
       const batch = data.batches.find(item => String(item.id) === String(batchId));
       if (!batch) return null;

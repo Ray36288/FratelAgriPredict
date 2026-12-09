@@ -578,6 +578,131 @@
     }
   }
 
+
+  function availabilityPeriodSettings() {
+    const input = $("#afiAvailabilityPeriod");
+    const unit = $("#afiAvailabilityUnit")?.value || "days";
+    const amount = Math.min(unit === "days" ? 3650 : 120, Math.max(1, Math.floor(Number(input?.value) || 1)));
+    if (input && Number(input.value) !== amount) input.value = String(amount);
+    const start = new Date(); start.setHours(0,0,0,0);
+    const end = new Date(start);
+    if (unit === "months") {
+      const day = end.getDate();
+      end.setDate(1);
+      end.setMonth(end.getMonth() + amount);
+      const lastDay = new Date(end.getFullYear(), end.getMonth() + 1, 0).getDate();
+      end.setDate(Math.min(day, lastDay));
+    } else end.setDate(end.getDate() + amount);
+    const days = Math.max(1, Math.round((end.getTime() - start.getTime()) / 86400000));
+    const forecastEnd=new Date(start); forecastEnd.setDate(forecastEnd.getDate()+days-1);
+    return {amount,unit,days,label:amount+" "+unit.replace(/s$/,"")+(amount===1?"":"s"),end:forecastEnd};
+  }
+
+  function normaliseAvailabilityStage(value) {
+    let stage=String(value||"").trim().toLowerCase().replaceAll(" ","-").replaceAll("_","-").replace(/[^a-z-]/g,"");
+    stage=stage.replace(/-(stage|feed|formula)$/,"");
+    if(["pre-starter","prestarter","brooding"].includes(stage))return "brooding";
+    if(["starting","starter-feed"].includes(stage))return "starter";
+    if(["grower-feed","growing"].includes(stage))return "grower";
+    if(["finishing","finish","finisher-feed","finishing-feed"].includes(stage))return "finisher";
+    return stage;
+  }
+
+  function renderAvailabilityForecast() {
+    const batchSelect=$("#afiAvailabilityBatch");
+    const dashboard=window.FratelAgriPredictDashboard;
+    const batches=dashboard?.getBatches?.()||[];
+    if(batchSelect) {
+      const previous=batchSelect.value||"all";
+      const active=batches.filter(batch=>!["completed","closed","harvested","inactive"].includes(String(batch.status||"active").toLowerCase())&&batch.active!==false);
+      batchSelect.innerHTML='<option value="all">All active batches</option>'+active.map(batch=>'<option value="'+esc(batch.id)+'">'+esc(batch.name||"Unnamed batch")+'</option>').join("");
+      batchSelect.value=previous==="all"||active.some(batch=>String(batch.id)===previous)?previous:"all";
+    }
+    const period=availabilityPeriodSettings();
+    const status=$("#afiAvailabilityStatus");
+    const formulaBody=$("#afiAvailabilityFormulaRows");
+    const ingredientBody=$("#afiAvailabilityIngredientRows");
+    const totalEl=$("#afiAvailabilityTotalFeed");
+    const daysEl=$("#afiAvailabilityDays");
+    const birdsEl=$("#afiAvailabilityBirds");
+    const selected=batchSelect?.value||"all";
+    const result=dashboard?.getFeedAvailabilityForecast?.(selected,period.days);
+    if(!result||!result.batches.length) {
+      if(status)status.textContent="No active batches are available for this forecast.";
+      if(formulaBody)formulaBody.innerHTML='<tr><td colspan="5">No forecast data available.</td></tr>';
+      if(ingredientBody)ingredientBody.innerHTML='<tr><td colspan="4">No ingredient requirements available.</td></tr>';
+      if(totalEl)totalEl.textContent="—";
+      if(daysEl)daysEl.textContent=String(period.days);
+      if(birdsEl)birdsEl.textContent="—";
+      return;
+    }
+    const formulas=(FEED?.state?.formulas||[]).filter(formula=>String(formula.status||"active").toLowerCase()==="active");
+    const ingredients=FEED?.state?.ingredients||[];
+    const formulaByStage=new Map();
+    ["brooding","starter","grower","finisher"].forEach(stage=>{
+      const formula=formulas.filter(item=>normaliseAvailabilityStage(item.stage||item.productionStage||item.feedStage)===stage)
+        .sort((x,y)=>String(y.createdAt||"").localeCompare(String(x.createdAt||"")))[0];
+      if(formula)formulaByStage.set(stage,formula);
+    });
+    const formulaTotals=new Map();
+    const ingredientTotals=new Map();
+    const missingIntake=[];
+    const missingFormula=new Set();
+    const missingRecipe=new Set();
+    let totalFeed=0;
+    let liveBirds=0;
+    result.batches.forEach(batch=>{
+      if(batch.reason){missingIntake.push(batch.batchName+": "+batch.reason);return;}
+      if(batch.missingDays?.length)missingIntake.push(batch.batchName+": intake missing on "+batch.missingDays.slice(0,8).map(day=>"Day "+day).join(", ")+(batch.missingDays.length>8?"…":""));
+      liveBirds+=Math.max(0,Number(batch.liveBirds)||0);
+      batch.dailyRows.forEach(row=>{
+        if(!row.feedKg)return;
+        totalFeed+=row.feedKg;
+        const stage=normaliseAvailabilityStage(row.stageId);
+        const formula=formulaByStage.get(stage);
+        if(!formula){missingFormula.add(row.stage||stage);return;}
+        const summary=formulaTotals.get(formula.id)||{formula,stage,feedKg:0};
+        summary.feedKg+=row.feedKg;
+        formulaTotals.set(formula.id,summary);
+      });
+    });
+    formulaTotals.forEach(summary=>{
+      const items=Array.isArray(summary.formula.items)?summary.formula.items:[];
+      const recipeWeight=items.reduce((sum,item)=>sum+Math.max(0,Number(item.quantity)||0),0);
+      if(!items.length||!(recipeWeight>0)){missingRecipe.add(summary.formula.name);return;}
+      items.forEach(item=>{
+        const ingredient=ingredients.find(entry=>String(entry.id)===String(item.ingredientId));
+        if(!ingredient){missingRecipe.add(summary.formula.name);return;}
+        const required=summary.feedKg*Math.max(0,Number(item.quantity)||0)/recipeWeight;
+        const row=ingredientTotals.get(ingredient.id)||{ingredient,required:0};
+        row.required+=required;
+        ingredientTotals.set(ingredient.id,row);
+      });
+    });
+    const fmtKg=value=>fmt(value)+" kg";
+    if(totalEl)totalEl.textContent=missingIntake.length?"Incomplete":fmtKg(totalFeed);
+    if(daysEl)daysEl.textContent=String(period.days);
+    if(birdsEl)birdsEl.textContent=fmt(liveBirds);
+    if(formulaBody)formulaBody.innerHTML=formulaTotals.size?[...formulaTotals.values()].map(row=>{
+      const rawCost=row.formula.costPerKg;
+      const totalWeight=Number(row.formula.totalWeight);
+      const rawTotalCost=row.formula.totalCost;
+      const totalCost=rawTotalCost==null||rawTotalCost===""?NaN:Number(rawTotalCost);
+      const cost=rawCost!=null&&rawCost!==""?Number(rawCost):(totalWeight>0&&Number.isFinite(totalCost)?totalCost/totalWeight:null);
+      return '<tr><td>'+esc(row.stage)+'</td><td><strong>'+esc(row.formula.name)+'</strong></td><td>'+fmtKg(row.feedKg)+'</td><td>'+(cost==null||!Number.isFinite(cost)?"Not available":money(cost))+'</td><td>'+(cost==null||!Number.isFinite(cost)?"Not available":money(row.feedKg*cost))+'</td></tr>';
+    }).join(""):'<tr><td colspan="5">No formula requirements could be calculated.</td></tr>';
+    if(ingredientBody)ingredientBody.innerHTML=ingredientTotals.size?[...ingredientTotals.values()].map(row=>{
+      const stock=Math.max(0,Number(FEED.rawStock(row.ingredient.id))||0);
+      const shortage=Math.max(0,row.required-stock);
+      return '<tr><td><strong>'+esc(row.ingredient.name)+'</strong></td><td>'+fmtKg(row.required)+'</td><td>'+fmtKg(stock)+'</td><td><strong class=\"'+(shortage>0.000001?'afi-stock-shortage':'afi-stock-ok')+'\">'+fmtKg(shortage)+'</strong></td></tr>';
+    }).join(""):'<tr><td colspan="4">No ingredient requirements could be calculated.</td></tr>';
+    const notes=[];
+    if(missingIntake.length)notes.push("Missing intake: "+missingIntake.join("; "));
+    if(missingFormula.size)notes.push("No active formula for: "+[...missingFormula].join(", "));
+    if(missingRecipe.size)notes.push("Incomplete saved recipe: "+[...missingRecipe].join(", "));
+    if(status)status.textContent=period.label+" · "+period.days+" days, through "+period.end.toLocaleDateString("en-UG",{day:"numeric",month:"short",year:"numeric"})+". "+(notes.length?notes.join(" "):"Calculated from saved daily intake, live bird records and saved formula recipes.");
+  }
+
   function renderContent() {
     const page = $("#forecastIntelligencePage");
     if (!page || !FEED) return;
@@ -596,6 +721,7 @@
     const production = broilerProductionInsights(formulaModels,horizon);
     const pricePoints = [...priceModels.values()].reduce((s,m)=>s+m.points.length,0);
     const feedAvailabilityData = feedAvailability(horizon);
+    renderAvailabilityForecast();
     const formulaImpactData = renderFormulaCostImpact(inventoryFormulaRecords,inventoryFormulaModels);
 
     const set = (id,value) => { const el=$(id); if(el)el.textContent=value; };
@@ -740,6 +866,10 @@
 
   function bind() {
     $("#afiHorizonAmount")?.addEventListener("input",render);
+    $("#afiCalculateAvailability")?.addEventListener("click",renderAvailabilityForecast);
+    $("#afiAvailabilityPeriod")?.addEventListener("change",renderAvailabilityForecast);
+    $("#afiAvailabilityUnit")?.addEventListener("change",renderAvailabilityForecast);
+    $("#afiAvailabilityBatch")?.addEventListener("change",renderAvailabilityForecast);
     $("#afiHorizonUnit")?.addEventListener("change",render);
     $("#afiImpactFormula")?.addEventListener("change",event=>{
       selectedImpactFormulaId=String(event.target.value||"");

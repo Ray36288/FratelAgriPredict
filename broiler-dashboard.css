@@ -4565,3 +4565,16 @@ select, input, textarea {
 .afi-cost-neutral{color:var(--muted,#64748b)!important}
 @media(max-width:900px){.afi-formula-impact-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.afi-formula-impact-subheading{align-items:flex-start;flex-direction:column}.afi-formula-impact-grid{gap:7px}.afi-formula-impact-metric{padding:11px}.afi-formula-impact-metric strong{font-size:16px}}
+
+.afi-availability-forecast{margin:20px 0;padding:16px;border:1px solid var(--border,#e2e8f0);border-radius:14px;background:var(--surface,#fff)}
+.afi-subheading-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.afi-forecast-controls{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;margin:12px 0}
+.afi-forecast-controls label{display:grid;gap:5px;font-size:12px;font-weight:700;color:var(--muted,#64748b)}
+.afi-forecast-controls input,.afi-forecast-controls select{min-height:38px;min-width:110px;padding:7px 9px;border:1px solid var(--border,#d7dee8);border-radius:8px;background:var(--surface,#fff);color:inherit}
+.afi-forecast-controls label:nth-child(3) select{min-width:190px}
+.afi-forecast-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
+.afi-forecast-summary>div{display:grid;gap:5px;padding:12px;border-radius:10px;background:var(--surface-soft,#f5f8f6)}
+.afi-forecast-summary span{font-size:11px;color:var(--muted,#64748b)}
+.afi-forecast-summary strong{font-size:clamp(16px,2vw,22px)}
+.afi-stock-shortage{color:#b42318}.afi-stock-ok{color:#087d58}
+@media(max-width:650px){.afi-availability-forecast{padding:12px}.afi-forecast-controls{display:grid;grid-template-columns:1fr 1fr}.afi-forecast-controls label:nth-child(3){grid-column:1/-1}.afi-forecast-controls label:nth-child(3) select{width:100%}.afi-forecast-controls button{grid-column:1/-1}.afi-forecast-summary{grid-template-columns:1fr 1fr}}

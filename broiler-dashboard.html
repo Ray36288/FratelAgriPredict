@@ -8,7 +8,7 @@
 
   <title>FratelAgriPredict | Broiler Management</title>
 
-  <link rel="stylesheet" href="broiler-dashboard.css?v=20261207-2">
+  <link rel="stylesheet" href="broiler-dashboard.css?v=20261209-1">
   <link rel="stylesheet" href="broiler-fresh-green.css?v=20261129-2">
   <link rel="stylesheet" href="broiler-workbook-intelligence.css?v=20261206-10">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
@@ -16,10 +16,10 @@
   <script src="cloud-data.js?v=20261207-1" defer></script>
   <script src="broiler-feed.js?v=20261206-6" defer></script>
   <script src="broiler-feed-ui.js?v=20261206-5" defer></script>
-  <script src="broiler-dashboard.js?v=20261207-4" defer></script>
+  <script src="broiler-dashboard.js?v=20261209-1" defer></script>
   <script src="broiler-overview-analytics.js?v=20261203-2" defer></script>
   <script src="broiler-capex.js?v=20261203-1" defer></script>
-  <script src="agri-forecast-intelligence.js?v=20261207-1" defer></script>
+  <script src="agri-forecast-intelligence.js?v=20261209-1" defer></script>
   <link rel="icon" type="image/svg+xml" href="images/fratel-favicon.svg">
   <link rel="stylesheet" href="fratel-brand.css">
 </head>
@@ -1253,7 +1253,26 @@
           <article class="content-panel afi-panel afi-stock-panel">
             <div class="panel-heading"><div><span class="eyebrow">03 · FEED AVAILABILITY</span><h2>Available feed versus projected need</h2><p>Stock cover is estimated only where at least three dated usage days are recorded for a formulation.</p></div><span class="afi-horizon-chip" id="afiStockHorizonLabel">Selected horizon</span></div>
             <div class="afi-stock-summary"><div><span>Finished-feed types</span><strong id="afiFinishedStockCount">0</strong></div><div><span>Raw ingredients</span><strong id="afiRawStockCount">0</strong></div></div>
-            <h3 class="afi-subheading">Finished feed stock cover</h3>
+            <div class="afi-availability-forecast">
+<div class="afi-subheading-row"><h3 class="afi-subheading">Forecast feed requirements</h3><span class="afi-horizon-chip">Live flock data</span></div>
+<div class="afi-forecast-controls">
+<label>Period <input id="afiAvailabilityPeriod" type="number" min="1" max="120" step="1" value="30"></label>
+<label>Unit <select id="afiAvailabilityUnit"><option value="days">Days</option><option value="months">Months</option></select></label>
+<label>Batch <select id="afiAvailabilityBatch"><option value="all">All active batches</option></select></label>
+<button type="button" class="btn btn-primary" id="afiCalculateAvailability">Calculate</button>
+</div>
+<p id="afiAvailabilityStatus" class="form-help" role="status">Enter a period and calculate requirements from saved daily intake and active stage formulas.</p>
+<div class="afi-stock-summary afi-forecast-summary">
+<div><span>Total feed required</span><strong id="afiAvailabilityTotalFeed">—</strong></div>
+<div><span>Forecast days</span><strong id="afiAvailabilityDays">—</strong></div>
+<div><span>Live birds</span><strong id="afiAvailabilityBirds">—</strong></div>
+</div>
+<h3 class="afi-subheading">Formula requirements</h3>
+<div class="table-scroll"><table class="afi-table"><thead><tr><th>Stage</th><th>Saved formula</th><th>Feed required</th><th>Cost/kg</th><th>Estimated cost</th></tr></thead><tbody id="afiAvailabilityFormulaRows"><tr><td colspan="5">Calculate a forecast to view formula requirements.</td></tr></tbody></table></div>
+<h3 class="afi-subheading">Ingredient requirements</h3>
+<div class="table-scroll"><table class="afi-table"><thead><tr><th>Ingredient</th><th>Required</th><th>In stock</th><th>Shortage</th></tr></thead><tbody id="afiAvailabilityIngredientRows"><tr><td colspan="4">Ingredient requirements will appear here.</td></tr></tbody></table></div>
+</div>
+<h3 class="afi-subheading">Finished feed stock cover</h3>
             <div class="table-scroll"><table class="afi-table"><thead><tr><th>Feed formula</th><th>Available stock</th><th>Observed use</th><th>Estimated cover</th><th>Need over horizon</th></tr></thead><tbody id="afiFinishedStockRows"><tr><td colspan="5">Loading finished feed stock…</td></tr></tbody></table></div>
             <p class="form-help">Available stock includes unallocated finished feed plus feed already allocated to batches but not yet consumed. Observed use is based on dated feed records; missing entries can understate requirements.</p>
             <h3 class="afi-subheading">Raw ingredient stock</h3>
