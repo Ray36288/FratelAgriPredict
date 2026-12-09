@@ -1,0 +1,60 @@
+
+/* Project Calculator */
+.pc-status { margin:0 0 18px; padding:12px 15px; border:1px solid var(--line); border-radius:12px; background:var(--surface-soft); color:var(--ink-muted); font-size:13px; }
+.pc-status.is-ready { border-color:#b9dfc8; background:#f0faf4; color:#236341; }
+.pc-status.is-warning { border-color:#ecd9a7; background:#fff9e8; color:#775a17; }
+.pc-house-rows { display:grid; gap:12px; }
+.pc-house-row { display:grid; grid-template-columns:minmax(130px,1.2fr) minmax(120px,1fr) minmax(150px,1fr) auto; gap:12px; align-items:end; padding:14px; border:1px solid var(--line); border-radius:12px; }
+.pc-house-row .form-field { min-width:0; }
+.pc-remove-house { min-height:42px; }
+.pc-stage-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.pc-subheading { margin:22px 0 10px; }
+.pc-subheading h3 { margin:0 0 4px; font-size:15px; }
+.pc-subheading p { margin:0; color:var(--ink-muted); font-size:12px; }
+.pc-ingredient-price { width:145px; min-width:115px; }
+.pc-confirm-costs { display:flex; align-items:flex-start; gap:9px; margin-top:18px; color:var(--ink); font-size:13px; }
+.pc-confirm-costs input { width:17px; height:17px; margin-top:1px; }
+.pc-actions { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+.pc-actions .btn { min-height:42px; }
+.pc-summary-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:16px 0 20px; }
+.pc-summary-card { min-width:0; padding:16px; border:1px solid var(--line); border-radius:14px; background:var(--surface); }
+.pc-summary-card span { display:block; color:var(--ink-muted); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; }
+.pc-summary-card strong { display:block; margin-top:8px; font-size:clamp(18px,2vw,25px); overflow-wrap:anywhere; }
+.pc-summary-card small { display:block; margin-top:5px; color:var(--ink-muted); font-size:11px; }
+.pc-batch-reports { display:grid; gap:10px; }
+.pc-batch-report { border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+.pc-batch-report summary { cursor:pointer; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:9px; padding:14px; background:var(--surface-soft); font-weight:700; }
+.pc-batch-report-body { padding:14px; }
+.pc-batch-metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-bottom:14px; }
+.pc-batch-metric { padding:10px; border-radius:9px; background:var(--surface-soft); }
+.pc-batch-metric span { display:block; color:var(--ink-muted); font-size:10px; text-transform:uppercase; }
+.pc-batch-metric strong { display:block; margin-top:5px; font-size:14px; }
+.pc-warnings { margin:0; padding-left:20px; color:var(--ink-muted); font-size:13px; }
+.pc-warnings li+li { margin-top:7px; }
+.pc-saved-plans { margin-top:20px; }
+.pc-saved-plan-item { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:12px 0; border-bottom:1px solid var(--line); }
+.pc-saved-plan-item:last-child { border-bottom:0; }
+.pc-saved-plan-item strong,.pc-saved-plan-item small { display:block; }
+.pc-saved-plan-item small { margin-top:3px; color:var(--ink-muted); }
+.pc-results-heading { margin-top:24px; }
+.pc-results-heading h2 { margin:0; }
+@media (max-width:900px) {
+  .pc-summary-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (max-width:640px) {
+  .pc-house-row { grid-template-columns:1fr 1fr; }
+  .pc-house-row .form-field:first-child { grid-column:1/-1; }
+  .pc-stage-grid { grid-template-columns:1fr; }
+  .pc-batch-metrics { grid-template-columns:1fr 1fr; }
+  .pc-summary-grid { grid-template-columns:1fr 1fr; }
+  .pc-actions .btn { flex:1 1 100%; }
+}
+@media print {
+  body.pc-printing .app-header, body.pc-printing .app-sidebar, body.pc-printing .mobile-navigation,
+  body.pc-printing .page-context, body.pc-printing #pcPlanForm, body.pc-printing #pcSavedPlans,
+  body.pc-printing #pcServiceStatus, body.pc-printing .pc-results-heading .pc-actions { display:none !important; }
+  body.pc-printing .main-content { margin:0!important; padding:0!important; }
+  body.pc-printing #projectCalculatorPage { display:block!important; }
+  body.pc-printing .pc-results { display:block!important; }
+  body.pc-printing .pc-batch-report { break-inside:avoid; }
+}
