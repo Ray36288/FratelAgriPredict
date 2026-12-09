@@ -56,7 +56,8 @@ test("Variables shows four formula-derived cost-per-kg values instead of one man
   assert.match(html, /option value="brooding"/);
   assert.doesNotMatch(html, /id="feedPriceAssumption"/);
   assert.match(dashboard, /function formulaForIntakeStage\(stageId\)/);
-  assert.ok(dashboard.includes("normaliseFormulaStage(formula.stage||formula.productionStage||formula.feedStage)===wanted"));
+  assert.ok(dashboard.includes("const stageOf=formula=>["));
+  assert.ok(dashboard.includes("formula.feedingStage,formula.stageName"));
   assert.match(dashboard, /<th>Formula size<\/th>/);
   assert.match(dashboard, /<th>Total formula cost \(UGX\)<\/th>/);
   assert.match(dashboard, /<th>Cost per kg \(UGX\/kg\)<\/th>/);
@@ -65,7 +66,7 @@ test("Variables shows four formula-derived cost-per-kg values instead of one man
 
 
 test("legacy pre-starter formulas map to Brooding and remain editable", () => {
-  assert.match(dashboard, /stage==="prestarter"\|\|stage==="pre-starter"\?"brooding":stage/);
+  assert.ok(dashboard.includes('if(["prestarter","pre-starter","broiler-brooding"].includes(stage))return "brooding";'));
   assert.match(feedUI, /savedStage==="pre-starter"\|\|savedStage==="prestarter"\?"brooding":formula\.stage\|\|""/);
 });
 
@@ -78,7 +79,7 @@ test("Predictions uses the supplied daily intake curve instead of stage-average 
   assert.match(dashboard, /rangeLabel:"Days 8–14"/);
   assert.match(dashboard, /rangeLabel:"Days 15–21"/);
   assert.match(dashboard, /rangeLabel:"Day 22 onward"/);
-  assert.match(dashboard, /stage==="prestarter"\|\|stage==="pre-starter"\?"brooding":stage/);
+  assert.ok(dashboard.includes('if(["prestarter","pre-starter","broiler-brooding"].includes(stage))return "brooding";'));
   assert.match(dashboard, /const intake=profile\[age-1\]/);
   assert.match(dashboard, /const dailyRequirementKg=birds\*intake/);
   assert.match(dashboard, /const stage=feedStageForAge\(age\)/);
@@ -258,7 +259,7 @@ test("formula stage matching accepts stage/feed suffixes and shows all lifecycle
 test("stage formula matching normalises Finisher aliases and saved status whitespace",()=>{
   assert.match(dashboard,/\["finishing","finish","finisher-feed","finishing-feed"\]/);
   assert.match(dashboard,/String\(formula\.status\|\|"active"\)\.trim\(\)\.toLowerCase\(\)/);
-  assert.match(dashboard,/formula\.stage\|\|formula\.productionStage\|\|formula\.feedStage/);
+  assert.ok(dashboard.includes("formula.stage,formula.productionStage,formula.feedStage"));
 });
 
 test("Predictions separates full-cycle feed requirement from remaining future feed",()=>{
@@ -306,8 +307,8 @@ test("Feed Management keeps its forecast horizon tomorrow-forward",()=>{
 });
 
 test("Brooding formula matching accepts legacy stage labels and stage fields", () => {
-  assert.match(dashboard, /broiler\\[- \\]brooding/);
-  assert.match(dashboard, /pre\\[- \\]?starter/);
-  assert.match(dashboard, /formula\\.feedingStage,formula\\.stageName/);
-  assert.match(dashboard, /function formulaForIntakeStage\\(stageId\\)/);
+  assert.ok(dashboard.includes("broiler[- ]brooding"));
+  assert.ok(dashboard.includes("pre[- ]?starter"));
+  assert.ok(dashboard.includes("formula.feedingStage,formula.stageName"));
+  assert.ok(dashboard.includes("function formulaForIntakeStage(stageId)"));
 });

@@ -133,5 +133,34 @@ class ProductionPlannerTests(unittest.TestCase):
         self.assertIsNone(maize["purchase_kg"])
         self.assertFalse(result["financial_summary"]["purchase_estimate_complete"])
 
+
+    def test_changing_ingredient_price_changes_cost_not_required_kg(self):
+        base = generate_production_plan(make_payload())
+        changed = generate_production_plan(make_payload(
+            ingredient_prices_ugx_per_kg={"maize": 4000, "soy": 3000}
+        ))
+        base_maize = next(x for x in base["batches"][0]["feed"]["ingredients"] if x["ingredient_id"] == "maize")
+        changed_maize = next(x for x in changed["batches"][0]["feed"]["ingredients"] if x["ingredient_id"] == "maize")
+        self.assertAlmostEqual(base_maize["required_kg"], changed_maize["required_kg"])
+        self.assertGreater(changed["financial_summary"]["total_feed_consumption_cost_ugx"],
+                           base["financial_summary"]["total_feed_consumption_cost_ugx"])
+
+    def test_more_birds_and_more_harvest_days_increase_feed(self):
+        base = generate_production_plan(make_payload())
+        increased_birds = generate_production_plan(make_payload(birds_per_batch=2000))
+        increased_days = generate_production_plan(make_payload(
+            days_to_harvest=40, daily_intake_kg_per_bird=[0.01] * 40
+        ))
+        self.assertAlmostEqual(increased_birds["batches"][0]["feed"]["feed_required_kg"], 700.0)
+        self.assertAlmostEqual(increased_days["batches"][0]["feed"]["feed_required_kg"], 400.0)
+
+    def test_24_month_plan_includes_full_harvest_for_last_scheduled_batch(self):
+        result = generate_production_plan(make_payload(planning_months=24))
+        self.assertGreaterEqual(result["scheduled_batch_count"], 20)
+        self.assertGreaterEqual(
+            date.fromisoformat(result["last_scheduled_harvest_date"]),
+            date.fromisoformat(result["placement_window_end_date"]),
+        )
+
 if __name__ == "__main__":
     unittest.main()
