@@ -22,17 +22,27 @@ test("Project Calculator selects farmer-entered daily intake and saved formulas"
   assert.match(js, /opening_ingredient_stock_kg/);
 });
 
-test("Project Calculator uses existing Supabase Auth session for Python requests", () => {
+test("Project Calculator invokes the authenticated Supabase Edge Function", () => {
   assert.match(js, /supabaseClient\?\.auth/);
-  assert.match(js, /Authorization":"Bearer "\+token/);
+  assert.match(js, /functions\?\.invoke\("production-plans"/);
+  assert.match(js, /sessionData\?\.session\?\.access_token/);
   assert.doesNotMatch(js, /service.role|service_role/i);
 });
 
 test("Project Calculator previews before saving and preserves temporary formula changes", () => {
   assert.match(js, /production-plans\/preview/);
-  assert.match(js, /production-plans"/);
+  assert.match(js, /action="preview"/);
   assert.match(js, /Save as production plan/);
   assert.match(js, /farm records have not been changed/);
+});
+
+test("Supabase TypeScript planner preserves the farmer-entered intake and flock stages", () => {
+  const engine = readFileSync(new URL("../supabase/functions/production-plans/production-planner.ts", import.meta.url), "utf8");
+  assert.match(engine, /daily_intake_kg_per_bird/);
+  assert.match(engine, /Brooding/);
+  assert.match(engine, /Finisher/);
+  assert.match(engine, /feed_requirement_complete/);
+  assert.match(engine, /missing_intake_days/);
 });
 
 test("Python separates known feed quantity from missing formula ingredient estimates", () => {
