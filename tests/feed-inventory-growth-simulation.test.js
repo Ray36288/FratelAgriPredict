@@ -304,3 +304,10 @@ test("Feed Management keeps its forecast horizon tomorrow-forward",()=>{
   assert.match(dashboard,/function estimateBatchFeed\(batch, days\)\s*\{\s*return estimateBatchFeedRange\(batch,days,false\)/);
   assert.match(dashboard,/function estimateBatchFeedFromToday\(batch, days\)\s*\{\s*return estimateBatchFeedRange\(batch,days,true\)/);
 });
+
+test("Brooding formula matching accepts legacy stage labels and stage fields", () => {
+  assert.match(dashboard, /broiler\\[- \\]brooding/);
+  assert.match(dashboard, /pre\\[- \\]?starter/);
+  assert.match(dashboard, /formula\\.feedingStage,formula\\.stageName/);
+  assert.match(dashboard, /function formulaForIntakeStage\\(stageId\\)/);
+});

@@ -1938,25 +1938,37 @@
   }
 
   function normaliseFormulaStage(value) {
-    let stage=String(value||"").trim().toLowerCase().replace(/[\s_]+/g,"-")
-      .replace(/[^a-z-]/g,"").replace(/-+/g,"-").replace(/(^-|-$)/g,"");
+    const raw=String(value||"").trim().toLowerCase().replace(/[\\u2013\\u2014]/g,"-");
+    // Support select values and legacy labels such as "Brooding Stage",
+    // "Pre Starter" and "Brooding · Days 1–7".
+    if(/^(brooding|broiler[- ]brooding)(?:\\b|[- ·])/.test(raw))return "brooding";
+    if(/^(pre[- ]?starter|prestarter)(?:\\b|[- ·])/.test(raw))return "brooding";
+    if(/^(starter|starting)(?:\\b|[- ·])/.test(raw))return "starter";
+    if(/^(grower|growing)(?:\\b|[- ·])/.test(raw))return "grower";
+    if(/^(finisher|finishing|finish)(?:\\b|[- ·])/.test(raw))return "finisher";
+    let stage=raw.replace(/[\\s_]+/g,"-").replace(/[^a-z-]/g,"")
+      .replace(/-+/g,"-").replace(/(^-|-$)/g,"");
     stage=stage.replace(/-(stage|feed|formula)$/,"");
-    if(["brooding","broiler-brooding"].includes(stage))return "brooding";
-    if(["prestarter","pre-starter"].includes(stage))stage="pre-starter";
+    if(["prestarter","pre-starter","broiler-brooding"].includes(stage))return "brooding";
     if(["starting","starter-feed"].includes(stage))return "starter";
     if(["grower-feed","growing"].includes(stage))return "grower";
     if(["finishing","finish","finisher-feed","finishing-feed"].includes(stage))return "finisher";
-    return stage==="prestarter"||stage==="pre-starter"?"brooding":stage;
+    return stage;
   }
 
   function formulaForIntakeStage(stageId) {
     const formulas=window.AgriPredictFeed?.state?.formulas;
     if(!Array.isArray(formulas))return null;
     const wanted=normaliseFormulaStage(stageId);
+    const stageOf=formula=>[
+      formula.stage,formula.productionStage,formula.feedStage,
+      formula.feedingStage,formula.stageName
+    ].some(value=>normaliseFormulaStage(value)===wanted);
     return formulas
-      .filter(formula=>String(formula.status||"active").trim().toLowerCase()==="active"&&normaliseFormulaStage(formula.stage||formula.productionStage||formula.feedStage)===wanted)
+      .filter(formula=>String(formula.status||"active").trim().toLowerCase()==="active"&&stageOf(formula))
       .sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")))[0]||null;
   }
+
 
   function formulaCostPerKg(formula) {
     if(!formula)return null;
