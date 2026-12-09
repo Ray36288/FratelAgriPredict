@@ -357,7 +357,7 @@
   function showSavedPlans(rows) {
     const host=$("#pcSavedPlansList");
     if(!host)return;
-    host.innerHTML=rows.length?rows.map(row=>'<div class="pc-saved-plan-item"><div><strong>'+esc(row.model_version||"Production plan")+'</strong><small>'+esc(row.generated_at||"Saved")+' · '+(row.horizon_days||"—")+' days</small></div><div><strong>'+money(row.projected_profit)+'</strong><small>Projected profit</small></div></div>').join(""):'<p class="empty-message">No saved production plans were found for this farm.</p>';
+    host.innerHTML=rows.length?rows.map(row=>'<div class="pc-saved-plan-item"><div><strong>'+esc(row.assumptions?.plan_name||"Production plan")+'</strong><small>'+esc(row.generated_at||"Saved")+' · '+(row.horizon_days||"—")+' days</small></div><div><strong>'+money(row.projected_profit)+'</strong><small>Projected profit</small></div><button type="button" class="btn btn-outline" data-open-plan="'+esc(row.id)+'">Open report</button></div>').join(""):'<p class="empty-message">No saved production plans were found for this farm.</p>';
     $("#pcSavedPlans").hidden=false;
   }
   async function loadSavedPlans() {
@@ -368,6 +368,20 @@
       setStatus("Saved plans loaded.", "ready");
     }catch(error){
       setStatus(error.message,"warning");
+    }
+  }
+  async function openSavedPlan(planId) {
+    try{
+      setStatus("Opening saved production plan…");
+      const saved=await request("/v1/production-plans/"+encodeURIComponent(planId));
+      lastPayload=saved.input_snapshot||null;
+      if(!saved.result_snapshot)throw new Error("The saved report is missing its calculation snapshot.");
+      renderResult(saved.result_snapshot);
+      $("#pcSaveBtn").disabled=true;
+      $("#pcSaveBtn").textContent="Already saved";
+      setStatus("Saved production report opened. This is the original saved snapshot.", "ready");
+    }catch(error){
+      setStatus(error.message||"Could not open this saved plan.","warning");
     }
   }
   async function preview(event) {
@@ -451,6 +465,10 @@
     $("#pcAverageWeightField").hidden=true;
     $("#pcSavedPlansBtn")?.addEventListener("click",loadSavedPlans);
     $("#pcRefreshSavedBtn")?.addEventListener("click",loadSavedPlans);
+    $("#pcSavedPlansList")?.addEventListener("click",event=>{
+      const button=event.target.closest("[data-open-plan]");
+      if(button)openSavedPlan(button.dataset.openPlan);
+    });
     $("#pcPrintBtn")?.addEventListener("click",()=>{
       document.body.classList.add("pc-printing");
       window.print();

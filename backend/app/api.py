@@ -166,7 +166,10 @@ async def save_production_plan(
         "projected_cost": summary["total_production_cost_ugx"],
         "projected_revenue": summary["total_sales_revenue_ugx"],
         "projected_profit": summary["estimated_net_profit_ugx"],
-        "assumptions": {"warnings": result["assumptions_and_warnings"]},
+        "assumptions": {
+            "plan_name": result["plan_name"],
+            "warnings": result["assumptions_and_warnings"],
+        },
         "input_snapshot": payload,
         "result_snapshot": result,
         "generated_by": farmer["user_id"],
