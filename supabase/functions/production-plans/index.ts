@@ -20,10 +20,11 @@ function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), { status, headers: CORS_HEADERS });
 }
 
-async function resolveFarm(supabase: any): Promise<string> {
+async function resolveFarm(supabase: any, userId: string): Promise<string> {
   const { data, error } = await supabase
     .from("farms")
     .select("id")
+    .eq("farmer_id", userId)
     .order("created_at", { ascending: true })
     .limit(1)
     .maybeSingle();
@@ -91,7 +92,7 @@ async function handleRequest(req: Request, ctx: any): Promise<Response> {
 
     if (action === "save") {
       const result = generateProductionPlan(body.payload);
-      const farmId = await resolveFarm(supabase);
+      const farmId = await resolveFarm(supabase, userId);
       const enterpriseId = await resolveFarmAndEnterprise(
         supabase, farmId, body.payload?.enterprise_id,
       );
@@ -103,7 +104,7 @@ async function handleRequest(req: Request, ctx: any): Promise<Response> {
         farm_id: farmId,
         enterprise_id: enterpriseId,
         horizon_days: horizonDays,
-        method: "typescript_production_planner",
+        method: "python_production_planner",
         model_version: "typescript-production-planner-" + result.model_version,
         projected_cost: summary.total_production_cost_ugx,
         projected_revenue: summary.total_sales_revenue_ugx,
@@ -133,12 +134,12 @@ async function handleRequest(req: Request, ctx: any): Promise<Response> {
     }
 
     if (action === "list") {
-      const farmId = await resolveFarm(supabase);
+      const farmId = await resolveFarm(supabase, userId);
       const { data, error } = await supabase
         .from("forecast_runs")
         .select("id,enterprise_id,horizon_days,model_version,projected_cost,projected_revenue,projected_profit,assumptions,generated_at")
         .eq("farm_id", farmId)
-        .eq("method", "typescript_production_planner")
+        .eq("method", "python_production_planner")
         .order("generated_at", { ascending: false })
         .limit(100);
       if (error) throw new ApiError(502, "Could not load saved production plans.");
@@ -148,13 +149,13 @@ async function handleRequest(req: Request, ctx: any): Promise<Response> {
     if (action === "get") {
       const planId = String(body.plan_id || "");
       if (!planId) throw new ApiError(400, "A saved production plan ID is required.");
-      const farmId = await resolveFarm(supabase);
+      const farmId = await resolveFarm(supabase, userId);
       const { data, error } = await supabase
         .from("forecast_runs")
         .select("id,enterprise_id,horizon_days,model_version,assumptions,input_snapshot,result_snapshot,generated_at")
         .eq("id", planId)
         .eq("farm_id", farmId)
-        .eq("method", "typescript_production_planner")
+        .eq("method", "python_production_planner")
         .limit(1)
         .maybeSingle();
       if (error) throw new ApiError(502, "Could not open the saved production plan.");
