@@ -129,6 +129,12 @@ def _build_plan(payload: dict[str, Any]) -> dict[str, Any]:
         raise HTTPException(status_code=422, detail=str(error)) from None
 
 
+@app.api_route("/", methods=["GET", "HEAD"])
+async def root_health() -> dict[str, str]:
+    """Provide a simple public status page for the Render service URL."""
+    return {"status": "ok", "service": "fratel-agripredict-planner", "health": "/healthz"}
+
+
 @app.get("/healthz")
 async def health() -> dict[str, str]:
     return {"status": "ok", "service": "fratel-agripredict-planner", "version": app.version}
