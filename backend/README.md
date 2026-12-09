@@ -1,81 +1,93 @@
-# FratelAgriPredict Python planning service
+# FratelAgriPredict production planner
 
-This is a separate calculation service. It does **not** replace the existing
-JavaScript website or Supabase login, registration, password recovery or
-session management.
+The live Project Calculator uses a **TypeScript Supabase Edge Function**. The
+Python implementation is retained in `backend/` as a reference and for
+regression testing; the published dashboard no longer calls a separate Python
+web server.
 
-## Current capabilities
+## Live production runtime
+
+- Supabase project: `fwtlqktjkwldomwuupgw`
+- Edge Function: `production-plans`
+- Function source: `supabase/functions/production-plans/index.ts`
+- Calculation engine: `supabase/functions/production-plans/production-planner.ts`
+- Browser integration: `broiler-project-calculator.js`
+
+The browser calls the function using
+`window.supabaseClient.functions.invoke("production-plans", ...)`. The
+function uses `@supabase/server` with `auth: "user"`, so every request must
+carry the signed-in farmer's Supabase Auth session. Database operations use
+the caller-scoped Supabase client and existing Row Level Security policies.
+No service-role or secret key is placed in browser code.
+
+Supported actions are:
+
+- `health`: confirms the authenticated function is available.
+- `preview`: calculates a temporary plan without changing farm records.
+- `save`: stores an approved snapshot in the existing `forecast_runs` table.
+- `list`: returns saved production-plan summaries for the farmer's farm.
+- `get`: reopens a saved plan snapshot.
+
+New TypeScript-generated plans retain the existing
+`python_production_planner` method identifier so the existing saved-plan
+records and dashboard history remain compatible.
+
+## Calculation capabilities
 
 - Calendar-month planning horizons (1–120 months).
 - Batch scheduling using requested interval, house capacity and turnaround.
-- Daily feed calculations using only the selected saved batch intake curve.
+- Daily feed calculations using only the farmer-entered daily intake curve.
 - Stage formulas: Brooding (days 1–7), Starter (8–14), Grower (15–21),
   Finisher (day 22 onward).
-- Temporary formula recipe quantity and ingredient-price changes for planning;
-  the saved Feed Management formulas are never edited by the calculator.
+- Temporary formula recipe quantity and ingredient-price changes; saved
+  Feed Management formulas are never edited by the calculator.
 - Per-batch and consolidated ingredient requirements.
-- Opening-stock allocation and ingredient purchase estimates from recorded stock.
+- Opening-stock allocation and ingredient purchase estimates.
 - Feed costs, chick and other input costs, expected sales, break-even price,
-  monthly cash flow and explicit completeness warnings.
-- Preview, save, list and reopen production-plan snapshots using the existing
-  RLS-protected `forecast_runs` table.
+  monthly cash flow and completeness warnings.
 
 Missing intake, formulas, prices, mortality, selling prices or non-feed costs
 are not silently invented. Related totals stay incomplete until the farmer
-supplies the relevant inputs. Known feed kg remains visible even when a stage
-formula is missing; ingredient buying estimates for that stage remain incomplete.
+supplies the relevant inputs.
 
-## Run the website and Python API locally
+## Python reference implementation
 
-Requires Python 3.11 or later.
+The original Python planner remains available in
+`backend/app/production_planner.py`, with the former FastAPI adapter in
+`backend/app/api.py`. It is not required to run the published Project
+Calculator. Keep it while validating the TypeScript port against the existing
+Python tests; do not configure the dashboard to call the old Render URL.
 
-**Terminal 1 — Python API**, from the repository root:
+To run the Python regression tests locally:
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
 pip install -r backend/requirements.txt
-export SUPABASE_URL="https://YOUR_PROJECT.supabase.co"
-export SUPABASE_PUBLISHABLE_KEY="YOUR_SUPABASE_PUBLISHABLE_KEY"
-export FRATEL_ALLOWED_ORIGINS="http://localhost:5500"
-uvicorn backend.app.api:app --reload --host 127.0.0.1 --port 8000
+python -m unittest discover -s backend/tests -v
 ```
 
-**Terminal 2 — website**, also from the repository root:
+## Deploy the Supabase function
+
+From the repository root, with the Supabase CLI linked to this project:
+
+```bash
+supabase functions deploy production-plans
+```
+
+The function requires a signed-in user session. Keep JWT verification enabled.
+Supabase provides the function's project URL and named publishable keys; the
+function does not need a service-role key for normal farmer operations.
+
+## Run the website locally
+
+Serve the repository root, open `broiler-dashboard.html`, and sign in with
+the existing Supabase account. The Project Calculator calls the same Supabase
+Edge Function as the published site. No separate Python API process is needed.
 
 ```bash
 python -m http.server 5500
 ```
-
-Open `http://localhost:5500/broiler-dashboard.html`, sign in using the
-existing Supabase account, enter Broiler Management and open **Project
-Calculator**. On localhost the page connects to `http://127.0.0.1:8000`
-automatically. Choose an existing batch with saved daily intake values,
-select saved formulas, enter house capacity and planning assumptions, then
-preview before saving.
-
-Open `http://127.0.0.1:8000/docs` for API documentation. The `/healthz`
-endpoint is public. All plan endpoints require the signed-in farmer's existing
-Supabase access token. The API verifies that token with Supabase Auth and
-passes the same token to PostgREST so the database's existing RLS policies
-apply.
-
-## Production hosting
-
-Build the container from the repository root:
-
-```bash
-docker build -f backend/Dockerfile -t fratel-agripredict-planner .
-```
-
-Configure these server environment variables:
-- `SUPABASE_URL`
-- `SUPABASE_PUBLISHABLE_KEY`
-- `FRATEL_ALLOWED_ORIGINS` containing the final website origin(s)
-
-Set `window.FRATEL_PLANNER_API_BASE` to the HTTPS URL of the deployed Python
-service before `broiler-project-calculator.js` loads on the website. Do not
-put a Supabase service-role key or database password in browser code. Use HTTPS.
 
 ## Run tests
 
@@ -84,20 +96,16 @@ python -m unittest discover -s backend/tests -v
 node --test tests/*.test.js
 ```
 
-## Preview request fields
+The Project Calculator request fields are:
 
-- `start_date`, `planning_months`, `batch_interval_days`,
-  `days_to_harvest`
-- `birds_per_batch` and one or more `houses` with `capacity_birds`
-  and `turnaround_days`
+- `start_date`, `planning_months`, `batch_interval_days`, `days_to_harvest`
+- `birds_per_batch` and one or more houses with capacity and turnaround days
 - `daily_intake_kg_per_bird`, ordered from bird Day 1
-- `formulas`, one selected formula per relevant feeding stage, with
-  temporary ingredient recipe quantities in kg and prices in UGX/kg
-- optional `ingredient_prices_ugx_per_kg` and
-  `opening_ingredient_stock_kg`
-- optional `expected_mortality_percent`, `selling_price`,
-  `chick_price_per_bird_ugx`, `other_costs_per_batch_ugx` and
-  `non_feed_costs_complete`
+- `formulas`, one selected formula per relevant feeding stage, with temporary
+  ingredient recipe quantities in kg and prices in UGX/kg
+- optional ingredient price overrides and opening stock
+- optional mortality, selling price, chick price, other production costs and
+  completeness confirmation
 
-The API preview does not change farm records. Saving is a separate action and
-stores a calculation snapshot with the farmer's existing RLS protections.
+Preview does not change farm records. Saving is a separate action and stores a
+calculation snapshot using the farmer's existing Supabase RLS protections.
