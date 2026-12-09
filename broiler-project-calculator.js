@@ -308,6 +308,14 @@
       summaryCard("Total production cost",money(summary.total_production_cost_ugx)),
       summaryCard("Expected sales revenue",money(summary.total_sales_revenue_ugx)),
       summaryCard("Estimated net profit",money(summary.estimated_net_profit_ugx)),
+      summaryCard("Expected birds sold",fmt(summary.expected_birds_sold)),
+      summaryCard(
+        "Break-even selling price",
+        money(lastPayload?.selling_price?.basis==="per_kg"
+          ? summary.break_even_sale_price_per_kg_ugx
+          : summary.break_even_sale_price_per_bird_ugx),
+        lastPayload?.selling_price?.basis==="per_kg" ? "per kg liveweight" : "per bird"
+      ),
       summaryCard("Last scheduled harvest",result.last_scheduled_harvest_date)
     ].join("");
 
@@ -451,6 +459,7 @@
     window.addEventListener("afterprint",()=>document.body.classList.remove("pc-printing"));
     document.addEventListener("agripredict:feed-data-updated",loadInputs);
     document.addEventListener("agripredict:broiler-data-updated",loadInputs);
+    document.addEventListener("agripredict:broiler-data-loaded",loadInputs);
     document.addEventListener("click",event=>{
       if(event.target.closest('[data-view="project-calculator"]'))loadInputs();
     });

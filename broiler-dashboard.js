@@ -2909,6 +2909,7 @@ function renderPriceSimulation() {
 
       const cloudBatches = await window.FratelCloud.loadLivestockBatches("broiler");
       data.batches = cloudBatches.map(normaliseBatch);
+      document.dispatchEvent(new CustomEvent("agripredict:broiler-data-loaded"));
 
       activeBatchId = data.batches[0]?.id || "";
 
