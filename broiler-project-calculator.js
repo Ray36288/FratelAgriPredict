@@ -39,12 +39,6 @@
   const activeFormulas = () => (Array.isArray(feedState().formulas) ? feedState().formulas : [])
     .filter(formula => String(formula.status || "active").trim().toLowerCase() === "active");
 
-  function apiBase() {
-    const configured = String(window.FRATEL_PLANNER_API_BASE || document.querySelector('meta[name="fratel-planner-api"]')?.content || "").trim();
-    if (configured) return configured.replace(/\/+$/,"");
-    if (["localhost","127.0.0.1"].includes(location.hostname)) return "http://127.0.0.1:8000";
-    return "";
-  }
   function setStatus(message, state="") {
     const element=$("#pcServiceStatus");
     if(!element)return;
@@ -270,26 +264,47 @@
     return value;
   }
   async function request(path, options={}) {
-    const base=apiBase();
-    if(!base)throw new Error("The Python planning service is not hosted or configured yet. For local testing, run the backend and open the website from localhost.");
-    const auth=window.supabaseClient?.auth;
+    const client=window.supabaseClient;
+    if(!client?.functions?.invoke)throw new Error("Supabase production planner is not available. Reload the page and sign in again.");
+    const auth=client.auth;
     if(!auth)throw new Error("Supabase login is not available. Sign in again and reload the page.");
-    const {data,error}=await auth.getSession();
-    if(error)throw error;
-    const token=data?.session?.access_token;
-    if(!token)throw new Error("Your login session has expired. Sign in again.");
-    const response=await fetch(base+path,{
-      ...options,
-      headers:{
-        "Content-Type":"application/json",
-        "Authorization":"Bearer "+token,
-        ...(options.headers||{})
+    const {data:sessionData,error:sessionError}=await auth.getSession();
+    if(sessionError)throw sessionError;
+    if(!sessionData?.session?.access_token)throw new Error("Your login session has expired. Sign in again.");
+
+    let action="", requestBody={};
+    if(path==="/healthz"||path==="/health") {
+      action="health";
+    } else if(path==="/v1/production-plans/preview") {
+      action="preview";
+      requestBody.payload=typeof options.body==="string"?JSON.parse(options.body):(options.body||{});
+    } else if(path==="/v1/production-plans") {
+      if(String(options.method||"GET").toUpperCase()==="POST") {
+        action="save";
+        requestBody.payload=typeof options.body==="string"?JSON.parse(options.body):(options.body||{});
+      } else {
+        action="list";
       }
-    });
-    let body={};
-    try{body=await response.json();}catch(_){}
-    if(!response.ok)throw new Error(body.detail||body.message||("Planning service returned HTTP "+response.status+"."));
-    return body;
+    } else if(path.startsWith("/v1/production-plans/")) {
+      action="get";
+      requestBody.plan_id=decodeURIComponent(path.slice("/v1/production-plans/".length));
+    } else {
+      throw new Error("Unknown production planner request.");
+    }
+
+    const {data,error}=await client.functions.invoke("production-plans",{body:{action,...requestBody}});
+    if(error) {
+      let message=error.message||"Supabase production planner request failed.";
+      try {
+        const context=error.context;
+        if(context&&typeof context.clone==="function") {
+          const details=await context.clone().json();
+          message=details?.detail||details?.message||message;
+        }
+      } catch (_) {}
+      throw new Error(message);
+    }
+    return data;
   }
   function summaryCard(label,value,sub="") {
     return '<div class="pc-summary-card"><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</div>';
@@ -402,7 +417,7 @@
       setStatus("Calculation complete. These are temporary scenario results; farm records have not been changed.", "ready");
     }catch(error){
       setError(error.message||"The production plan could not be calculated.");
-      setStatus("Check the planning inputs and Python service connection.", "warning");
+      setStatus("Check the planning inputs and Supabase connection.", "warning");
       $("#pcSaveBtn").disabled=true;
     }finally{
       button.disabled=false;
@@ -436,14 +451,10 @@
     const now=new Date();
     $("#pcStartDate").value=[now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0")].join("-");
     loadInputs();
-    const base=apiBase();
-    if(base){
-      fetch(base+"/healthz").then(r=>r.ok?r.json():Promise.reject(new Error("HTTP "+r.status)))
-        .then(()=>setStatus("Python planning service is available. Sign in is required to calculate and save.", "ready"))
-        .catch(()=>setStatus("Python service not reachable at "+base+". Start it locally or configure the hosted service URL.", "warning"));
-    }else{
-      setStatus("Python calculation service is built but not hosted yet. It will connect here after the server URL is configured.", "warning");
-    }
+    request("/healthz").then(()=>setStatus("Supabase production planner is available. Your signed-in session is ready.", "ready"))
+      .catch(error=>setStatus(/sign in|session has expired/i.test(error.message)
+        ?"Sign in to use the Supabase production planner."
+        :"Supabase production planner is not responding: "+error.message, "warning"));
     $("#pcPlanForm")?.addEventListener("submit",preview);
     const invalidatePreview=()=>{
       if(!lastResult)return;
