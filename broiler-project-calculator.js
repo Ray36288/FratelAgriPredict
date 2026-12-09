@@ -1,4 +1,4 @@
-/* FratelAgriPredict Project Calculator — browser connector for Python planner. */
+/* FratelAgriPredict Project Calculator — Supabase TypeScript planner connector. */
 (() => {
   "use strict";
   const $ = (selector, root = document) => root.querySelector(selector);
