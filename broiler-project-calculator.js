@@ -396,7 +396,9 @@
         method:"POST",body:JSON.stringify(lastPayload)
       });
       renderResult(lastResult);
+      lastSavedPlanId=null;
       $("#pcSaveBtn").disabled=false;
+      $("#pcSaveBtn").textContent="Save as production plan";
       setStatus("Calculation complete. These are temporary scenario results; farm records have not been changed.", "ready");
     }catch(error){
       setError(error.message||"The production plan could not be calculated.");
@@ -443,6 +445,17 @@
       setStatus("Python calculation service is built but not hosted yet. It will connect here after the server URL is configured.", "warning");
     }
     $("#pcPlanForm")?.addEventListener("submit",preview);
+    const invalidatePreview=()=>{
+      if(!lastResult)return;
+      lastPayload=null;
+      lastResult=null;
+      lastSavedPlanId=null;
+      $("#pcSaveBtn").disabled=true;
+      $("#pcSaveBtn").textContent="Save as production plan";
+      setStatus("Inputs changed. Calculate the plan again before saving.", "warning");
+    };
+    $("#pcPlanForm")?.addEventListener("input",invalidatePreview);
+    $("#pcPlanForm")?.addEventListener("change",invalidatePreview);
     $("#pcSaveBtn")?.addEventListener("click",savePlan);
     $("#pcAddHouseBtn")?.addEventListener("click",()=>addHouseRow());
     $("#pcHouseRows")?.addEventListener("click",event=>{
