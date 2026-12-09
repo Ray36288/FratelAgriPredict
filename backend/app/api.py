@@ -87,9 +87,7 @@ async def _supabase_rest(
     return response.json()
 
 
-async def _resolve_farm_and_enterprise(
-    farmer: dict[str, Any], requested_enterprise_id: Any = None
-) -> tuple[str, str | None]:
+async def _resolve_farm(farmer: dict[str, Any]) -> str:
     farms = await _supabase_rest(
         "GET", "farms", farmer,
         params={"select": "id", "farmer_id": f"eq.{farmer['user_id']}",
@@ -97,7 +95,13 @@ async def _resolve_farm_and_enterprise(
     )
     if not farms:
         raise HTTPException(status_code=409, detail="Create or open your farm before saving a production plan.")
-    farm_id = str(farms[0]["id"])
+    return str(farms[0]["id"])
+
+
+async def _resolve_farm_and_enterprise(
+    farmer: dict[str, Any], requested_enterprise_id: Any = None
+) -> tuple[str, str | None]:
+    farm_id = await _resolve_farm(farmer)
     if requested_enterprise_id:
         matches = await _supabase_rest(
             "GET", "farm_enterprises", farmer,
@@ -182,7 +186,7 @@ async def save_production_plan(
 async def list_production_plans(
     farmer: dict[str, Any] = Depends(require_supabase_user),
 ) -> list[dict[str, Any]]:
-    farm_id, _ = await _resolve_farm_and_enterprise(farmer)
+    farm_id = await _resolve_farm(farmer)
     return await _supabase_rest(
         "GET", "forecast_runs", farmer,
         params={
@@ -200,7 +204,7 @@ async def get_production_plan(
     plan_id: str,
     farmer: dict[str, Any] = Depends(require_supabase_user),
 ) -> dict[str, Any]:
-    farm_id, _ = await _resolve_farm_and_enterprise(farmer)
+    farm_id = await _resolve_farm(farmer)
     matches = await _supabase_rest(
         "GET", "forecast_runs", farmer,
         params={
