@@ -210,13 +210,15 @@ def _calculate_batch_feed(batch: dict[str, Any], intake_curve: list[Any],
         stage_row["days"] += 1
         stage_row["known_feed_kg"] += daily_feed
         week_row["known_feed_kg"] += daily_feed
+        # Feed quantity is determined by intake and bird count, independently
+        # of whether the farmer has assigned a formula for this stage.
+        stage_row["required_feed_kg"] += daily_feed
         formula = formulas.get(stage["id"])
         if not formula:
             missing_formula.append(age)
             missing_stages.add(stage["id"])
             stage_row["formula_assigned"] = False
             continue
-        stage_row["required_feed_kg"] += daily_feed
         if formula["cost_per_kg_ugx"] is None:
             stage_row["feed_cost_complete"] = False
         else:
@@ -263,7 +265,8 @@ def _calculate_batch_feed(batch: dict[str, Any], intake_curve: list[Any],
         for age in range(1, harvest_days + 1)
     )
     return {
-        "feed_requirement_complete": intake_complete and formula_complete,
+        "feed_requirement_complete": intake_complete,
+        "ingredient_requirement_complete": intake_complete and formula_complete,
         "feed_cost_complete": cost_complete,
         "feed_required_kg": round(known_feed, 6) if intake_complete else None,
         "known_feed_kg": round(known_feed, 6),
@@ -453,11 +456,12 @@ def generate_production_plan(payload: dict[str, Any]) -> dict[str, Any]:
     known_feed_qty = sum(batch["feed"]["known_feed_kg"] for batch in batches)
     feed_qty_complete = all(batch["feed"]["feed_requirement_complete"] for batch in batches)
     total_feed_qty = round(known_feed_qty, 6) if feed_qty_complete else None
-    consumption_cost_complete = feed_qty_complete and all(x["price_complete"] for x in global_ingredients.values())
+    ingredient_requirements_complete = all(batch["feed"]["ingredient_requirement_complete"] for batch in batches)
+    consumption_cost_complete = ingredient_requirements_complete and all(x["price_complete"] for x in global_ingredients.values())
     total_consumption_cost = (
         round(sum(x["estimated_consumption_cost_ugx"] or 0 for x in global_ingredients.values()), 2)
         if consumption_cost_complete else None)
-    purchase_complete = stock_supplied and feed_qty_complete and all(
+    purchase_complete = stock_supplied and ingredient_requirements_complete and all(
         x["purchase_estimate_complete"] for x in global_ingredients.values())
     total_purchase_cost = (
         round(sum(x["estimated_purchase_cost_ugx"] or 0 for x in global_ingredients.values()), 2)
@@ -502,7 +506,9 @@ def generate_production_plan(payload: dict[str, Any]) -> dict[str, Any]:
     if not all_non_feed_complete:
         warnings.append("Net profit is incomplete until chick price and all relevant non-feed costs are entered and marked complete.")
     if not feed_qty_complete:
-        warnings.append("Feed requirements are partial because daily intake or stage formula data is missing.")
+        warnings.append("Total feed requirement is incomplete because daily intake values are missing.")
+    if not ingredient_requirements_complete:
+        warnings.append("Ingredient quantities and purchasing are incomplete because one or more feeding stages have no selected formula.")
 
     return {
         "plan_name": str(payload.get("plan_name") or "Production plan"), "currency": "UGX",
@@ -524,6 +530,7 @@ def generate_production_plan(payload: dict[str, Any]) -> dict[str, Any]:
             "total_production_cost_ugx": total_cost, "total_sales_revenue_ugx": sales_total,
             "estimated_net_profit_ugx": profit_total, "sales_complete": all_sales_complete,
             "feed_requirement_complete": feed_qty_complete,
+            "ingredient_requirement_complete": ingredient_requirements_complete,
             "feed_cost_complete": all_feed_costs_complete and consumption_cost_complete,
             "purchase_estimate_complete": purchase_complete,
             "non_feed_costs_complete": all_non_feed_complete, "profit_complete": profit_total is not None,
