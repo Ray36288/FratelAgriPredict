@@ -1,0 +1,4 @@
+project_id = "fwtlqktjkwldomwuupgw"
+
+[functions.production-plans]
+verify_jwt = true
