@@ -23,7 +23,8 @@ test("Project Calculator selects farmer-entered daily intake and saved formulas"
 });
 
 test("Project Calculator invokes the authenticated Supabase Edge Function", () => {
-  assert.match(js, /supabaseClient\?\.auth/);
+  assert.match(js, /window\.supabaseClient/);
+  assert.match(js, /client\.auth/);
   assert.match(js, /functions\?\.invoke\("production-plans"/);
   assert.match(js, /sessionData\?\.session\?\.access_token/);
   assert.doesNotMatch(js, /service.role|service_role/i);
