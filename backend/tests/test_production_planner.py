@@ -147,7 +147,13 @@ class ProductionPlannerTests(unittest.TestCase):
 
     def test_more_birds_and_more_harvest_days_increase_feed(self):
         base = generate_production_plan(make_payload())
-        increased_birds = generate_production_plan(make_payload(birds_per_batch=2000))
+        increased_birds = generate_production_plan(make_payload(
+            birds_per_batch=2000,
+            houses=[
+                {"house_id": "house-a", "capacity_birds": 2200, "turnaround_days": 7},
+                {"house_id": "house-b", "capacity_birds": 2200, "turnaround_days": 7},
+            ],
+        ))
         increased_days = generate_production_plan(make_payload(
             days_to_harvest=40, daily_intake_kg_per_bird=[0.01] * 40
         ))
