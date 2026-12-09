@@ -100,9 +100,23 @@
   }
   function renderIngredientInputs() {
     const host=$("#pcIngredientInputs");
+    const adjustments=$("#pcFormulaAdjustments");
     if(!host)return;
+    const formulas=selectedFormulas();
+    if(adjustments){
+      adjustments.innerHTML=formulas.length?formulas.map(formula=>{
+        const rows=(formula.items||[]).map(item=>{
+          const id=String(item.ingredientId||item.ingredient_id||"");
+          const ingredient=ingredientFor(id);
+          return '<tr><td>'+esc(ingredient?.name||item.name||id)+'</td><td><input class="pc-recipe-quantity" type="number" min="0.001" step="any" data-recipe-formula="'+esc(formula.id)+'" data-recipe-ingredient="'+esc(id)+'" value="'+esc(item.quantity??item.quantity_kg??"")+'" aria-label="Temporary recipe quantity for '+esc(ingredient?.name||item.name||id)+' in '+esc(formula.name)+'"></td></tr>';
+        }).join("");
+        const stage=normalizeStage(formula.stage||formula.productionStage||formula.feedStage);
+        const label=STAGES.find(x=>x.id===stage)?.label||stage;
+        return '<div class="pc-formula-adjustment"><strong>'+esc(label)+' · '+esc(formula.name)+'</strong><div class="table-container"><table><thead><tr><th>Ingredient</th><th>Recipe quantity (kg)</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';
+      }).join(""):'<p class="empty-message">Select saved formulas to make temporary recipe adjustments.</p>';
+    }
     const unique=new Map();
-    selectedFormulas().forEach(formula=>(formula.items||[]).forEach(item=>{
+    formulas.forEach(formula=>(formula.items||[]).forEach(item=>{
       const id=String(item.ingredientId||item.ingredient_id||"");
       if(!id)return;
       const ingredient=ingredientFor(id);
@@ -185,7 +199,7 @@
         return {
           ingredient_id:id,
           ingredient_name:ingredient?.name||item.name||id,
-          quantity_kg:numeric(item.quantity??item.quantity_kg),
+          quantity_kg:numeric($('[data-recipe-formula="'+CSS.escape(String(formula.id))+'"][data-recipe-ingredient="'+CSS.escape(id)+'"]')?.value ?? item.quantity ?? item.quantity_kg),
           unit_price_ugx_per_kg:price
         };
       });

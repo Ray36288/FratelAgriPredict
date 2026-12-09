@@ -170,5 +170,12 @@ class ProductionPlannerTests(unittest.TestCase):
             date.fromisoformat(result["placement_window_end_date"]),
         )
 
+
+    def test_break_even_price_is_calculated_when_cost_and_sales_assumptions_exist(self):
+        result = generate_production_plan(make_payload())
+        summary = result["financial_summary"]
+        self.assertIsNotNone(summary["expected_birds_sold"])
+        self.assertIsNotNone(summary["break_even_sale_price_per_bird_ugx"])
+
 if __name__ == "__main__":
     unittest.main()

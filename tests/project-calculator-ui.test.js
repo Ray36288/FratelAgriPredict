@@ -15,6 +15,9 @@ test("Project Calculator is reachable from desktop, mobile and quick navigation"
 test("Project Calculator selects farmer-entered daily intake and saved formulas", () => {
   assert.match(js, /dailyFeedIntakeKgPerBird/);
   assert.match(js, /activeFormulas/);
+  assert.match(html, /pcFormulaAdjustments/);
+  assert.match(js, /data-recipe-formula/);
+  assert.match(js, /quantity_kg:numeric\(\$\('\[data-recipe-formula/);
   assert.match(js, /Select a saved .* formula/);
   assert.match(js, /opening_ingredient_stock_kg/);
 });

@@ -289,7 +289,7 @@ def generate_production_plan(payload: dict[str, Any]) -> dict[str, Any]:
     months = _number(payload.get("planning_months"), "planning_months", minimum=1, integer=True)
     if months > 120:
         raise PlanValidationError("planning_months cannot exceed 120.")
-    horizon_end = add_months(start, months)
+    horizon_end = add_months(start, months) - timedelta(days=1)
     raw_prices = payload.get("ingredient_prices_ugx_per_kg") or {}
     if not isinstance(raw_prices, dict):
         raise PlanValidationError("ingredient_prices_ugx_per_kg must be an object keyed by ingredient ID.")
@@ -471,6 +471,17 @@ def generate_production_plan(payload: dict[str, Any]) -> dict[str, Any]:
         if total_consumption_cost is not None and all_non_feed_complete else None)
     sales_total = round(known_revenue, 2) if all_sales_complete else None
     profit_total = round(sales_total - total_cost, 2) if sales_total is not None and total_cost is not None else None
+    expected_sold_total = (
+        round(sum(batch["expected_birds_sold"] or 0 for batch in batches), 2)
+        if all_sales_complete else None
+    )
+    break_even_per_bird = (
+        round(total_cost / expected_sold_total, 2)
+        if total_cost is not None and expected_sold_total and expected_sold_total > 0 else None
+    )
+    break_even_per_kg = None
+    if total_cost is not None and expected_sold_total and expected_sold_total > 0 and sale_basis == "per_kg" and average_weight:
+        break_even_per_kg = round(total_cost / (expected_sold_total * average_weight), 2)
 
     monthly, month_cursor = [], date(start.year, start.month, 1)
     last_month = max(date.fromisoformat(x["harvest_date"]).replace(day=1) for x in batches)
@@ -528,7 +539,11 @@ def generate_production_plan(payload: dict[str, Any]) -> dict[str, Any]:
             "total_ingredient_purchase_cost_ugx": total_purchase_cost,
             "total_non_feed_costs_ugx": round(known_non_feed, 2) if all_non_feed_complete else None,
             "total_production_cost_ugx": total_cost, "total_sales_revenue_ugx": sales_total,
-            "estimated_net_profit_ugx": profit_total, "sales_complete": all_sales_complete,
+            "estimated_net_profit_ugx": profit_total,
+            "expected_birds_sold": expected_sold_total,
+            "break_even_sale_price_per_bird_ugx": break_even_per_bird,
+            "break_even_sale_price_per_kg_ugx": break_even_per_kg,
+            "sales_complete": all_sales_complete,
             "feed_requirement_complete": feed_qty_complete,
             "ingredient_requirement_complete": ingredient_requirements_complete,
             "feed_cost_complete": all_feed_costs_complete and consumption_cost_complete,
