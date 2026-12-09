@@ -101,7 +101,9 @@ class ProductionPlannerTests(unittest.TestCase):
         formulas = [item for item in make_payload()["formulas"] if item["stage"] != "brooding"]
         result = generate_production_plan(make_payload(formulas=formulas))
         self.assertIn("brooding", result["batches"][0]["feed"]["missing_formula_stages"])
-        self.assertFalse(result["financial_summary"]["feed_requirement_complete"])
+        self.assertTrue(result["financial_summary"]["feed_requirement_complete"])
+        self.assertFalse(result["financial_summary"]["ingredient_requirement_complete"])
+        self.assertFalse(result["financial_summary"]["purchase_estimate_complete"])
 
     def test_missing_sales_and_cost_assumptions_do_not_produce_fake_profit(self):
         payload = make_payload()
