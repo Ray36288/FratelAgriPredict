@@ -520,12 +520,17 @@ export function generateProductionPlan(payload: Dict): Dict {
   }
   const liveNow = numberValue(rawCurrent.live_birds, "Current batch live birds", 0, true);
   const actualInitialBirds = numberValue(rawCurrent.initial_birds, "Current batch initial birds", 1, true);
+  const actualMortalityBirds = numberValue(rawCurrent.mortality_birds ?? 0,
+    "Current batch recorded deaths", 0, true);
   const currentHarvestDate = addDays(currentAsOf, currentTargetAge - currentAgeNow);
   const currentAgeAtStart = currentAgeNow + startOffset;
-  const elapsedToHarvest = Math.min(Math.max(0, currentTargetAge - currentAgeNow), startOffset);
-  const remainingLifeAtSnapshot = Math.max(1, currentTargetAge - currentAgeNow);
-  const liveAtStart = Math.max(0, Math.round(liveNow *
-    (1 - mortalityPct / 100 * elapsedToHarvest / remainingLifeAtSnapshot)));
+  const observedAgeDays = Math.max(1, currentAgeNow);
+  const observedDeathsPerDay = actualMortalityBirds / observedAgeDays;
+  const liveAtStart = Math.max(0, Math.round(liveNow - observedDeathsPerDay * startOffset));
+  const currentRemainingDays = Math.max(0, currentTargetAge - currentAgeAtStart);
+  const currentRemainingMortalityPct = liveAtStart > 0 && currentRemainingDays > 0
+    ? Math.min(100, observedDeathsPerDay * currentRemainingDays / liveAtStart * 100)
+    : 0;
   const adjustedCurrent = {
     id: String(rawCurrent.id || ""),
     name: currentName,
@@ -539,6 +544,8 @@ export function generateProductionPlan(payload: Dict): Dict {
     live_birds_at_start: liveAtStart,
     initial_birds: actualInitialBirds,
     actual_birds_sold: numberValue(rawCurrent.birds_sold ?? 0, "Current batch birds already sold", 0, true),
+    actual_mortality_birds: actualMortalityBirds,
+    projected_remaining_mortality_percent: roundTo(currentRemainingMortalityPct, 4),
     actual_chick_cost_ugx: numberValue(rawCurrent.actual_chick_cost_ugx ?? 0, "Current batch chick cost already spent", 0),
     actual_feed_cost_ugx: numberValue(rawCurrent.actual_feed_cost_ugx, "Current batch feed spend to date", 0),
     actual_feed_consumed_kg: numberValue(rawCurrent.actual_feed_consumed_kg ?? 0, "Current batch feed consumed to date", 0),
@@ -612,10 +619,11 @@ export function generateProductionPlan(payload: Dict): Dict {
   const capitalInvestment = numberValue(payload.capital_investment_ugx, "One-time setup / capital investment", 0);
   const ownerContribution = numberValue(payload.owner_contribution_ugx ?? 0, "Owner contribution", 0);
 
-  const currentFeed = calculateRemainingCurrentBatchFeed(adjustedCurrent, intakeCurve, formulas, mortalityPct);
+  const currentFeed = calculateRemainingCurrentBatchFeed(
+    adjustedCurrent, intakeCurve, formulas, currentRemainingMortalityPct);
   const currentRemainingDaysAtStart = Math.max(0, currentTargetAge - currentAgeAtStart);
   const currentRemainingBirdsToSell = Math.max(0, Math.round(liveAtStart *
-    (currentRemainingDaysAtStart > 0 ? 1 - mortalityPct / 100 : 1)));
+    (currentRemainingDaysAtStart > 0 ? 1 - currentRemainingMortalityPct / 100 : 1)));
   const currentRemainingSaleQuantity = saleBasis === "per_kg"
     ? currentRemainingBirdsToSell * averageWeight! : currentRemainingBirdsToSell;
   const currentRemainingRevenue = roundTo(currentRemainingSaleQuantity * saleAmount, 2);
@@ -777,7 +785,7 @@ export function generateProductionPlan(payload: Dict): Dict {
     "The selected current batch's recorded age, bird balance, sales and farm expenses are used as the starting point. Verify the source records before sharing this report with a lender.",
     "Current-batch feed spend to date is entered or imported as a recorded amount. The total feed quantity includes feed recorded as consumed to date plus the forecast remaining feed and future-batch feed. If historical feed purchases or prices are incomplete, the total project cost will be incomplete until corrected.",
     "Future batches reuse the selected current batch's daily intake profile, farmer-entered stage formulas, expected mortality, batch size and selling-price assumptions. These are forecasts, not guarantees.",
-    "Expected mortality is spread evenly across the remaining current batch cycle and each future batch. Actual mortality timing may differ.",
+    "The current flock's remaining mortality is extrapolated from its recorded deaths per day to date; new batches use the historical total mortality percentage entered from the current flock. Actual mortality timing may differ.",
     "Formula recipes are costed from entered ingredient weights and prices only. Protein, energy, amino-acid, mineral, vitamin and feed-quality adequacy are not validated; obtain a qualified poultry nutrition review.",
     "No feed-wastage allowance is added. Calculated feed is the modelled flock requirement, not an additional purchasing buffer.",
     "Ingredient and selling prices are held constant over the forecast period. Inflation, foreign exchange and market-price changes are not predicted.",
