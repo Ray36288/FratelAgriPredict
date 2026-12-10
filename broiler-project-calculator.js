@@ -42,6 +42,35 @@
     ? "—" : Number(value).toLocaleString("en-UG", { maximumFractionDigits:6 });
   const money = value => value === null || value === undefined || !Number.isFinite(Number(value))
     ? "Not complete" : "UGX " + Number(value).toLocaleString("en-UG", { maximumFractionDigits:2 });
+
+  function setStatus(message, state = "") {
+    const host = $("#pcServiceStatus");
+    if (!host) return;
+    host.textContent = String(message ?? "");
+    host.classList.toggle("is-ready", state === "ready");
+    host.classList.toggle("is-warning", state === "warning");
+  }
+
+  function setError(message = "") {
+    const host = $("#pcFormError");
+    if (!host) return;
+    const text = String(message ?? "");
+    host.textContent = text;
+    host.hidden = !text;
+  }
+
+  function invalidatePreview() {
+    lastPayload = null;
+    lastResult = null;
+    const results = $("#pcResults");
+    if (results) results.hidden = true;
+    const saveButton = $("#pcSaveBtn");
+    if (saveButton) {
+      saveButton.disabled = true;
+      saveButton.textContent = "Save investment plan";
+    }
+    setError("");
+  }
   const dashboard = () => window.FratelAgriPredictDashboard;
   const allBatches = () => dashboard()?.getBatches?.() || [];
   const activeBatches = () => allBatches().filter(batch => {
