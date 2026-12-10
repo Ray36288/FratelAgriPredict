@@ -105,16 +105,18 @@ test("planner calculates exact formula cost per kg from farmer-entered ingredien
   assert.ok(grower.required_feed_kg > 0);
 });
 
-test("future batches start after the current flock where the house is occupied", () => {
+test("future batches use every house as soon as it is ready", () => {
   const result = generateProductionPlan(makePayload());
-  assert.equal(result.scheduled_batch_count, 3);
-  assert.equal(result.future_batch_count, 2);
+  assert.equal(result.scheduled_batch_count, 4);
+  assert.equal(result.future_batch_count, 3);
   assert.equal(result.batches[0].placement_date, "2027-01-01");
   assert.equal(result.batches[0].harvest_date, "2027-02-04");
   assert.equal(result.batches[0].house_id, "house-b");
-  assert.equal(result.batches[1].placement_date, "2027-02-05");
-  assert.equal(result.batches[1].harvest_date, "2027-03-11");
+  assert.equal(result.batches[1].placement_date, "2027-01-24");
+  assert.equal(result.batches[1].harvest_date, "2027-02-27");
   assert.equal(result.batches[1].house_id, "house-a");
+  assert.equal(result.batches[2].placement_date, "2027-02-12");
+  assert.equal(result.batches[2].house_id, "house-b");
   assert.equal(result.first_batch_detail.length, 15);
 });
 
@@ -134,11 +136,11 @@ test("planner totals current and future flock costs, sales and funding", () => {
     result.batches.reduce((sum, batch) => sum + batch.feed.daily_detail.reduce((daily, row) =>
       daily + row.daily_feed_for_live_flock_kg, 0), 0);
   assert.equal(summary.total_feed_required_kg, Number(summedFeed.toFixed(6)));
-  assert.equal(summary.expected_birds_sold, 50 + 903 + 950 + 950);
-  assert.equal(summary.total_chick_purchase_cost_ugx, 7500000);
+  assert.equal(summary.expected_birds_sold, 50 + 903 + 950 + 950 + 950);
+  assert.equal(summary.total_chick_purchase_cost_ugx, 10000000);
   assert.equal(summary.capital_investment_ugx, 2000000);
   assert.equal(summary.owner_contribution_ugx, 500000);
-  assert.equal(summary.total_sales_revenue_ugx, 42795000);
+  assert.equal(summary.total_sales_revenue_ugx, 57045000);
   assert.ok(summary.total_feed_cost_ugx > 800000);
   assert.ok(summary.total_project_investment_ugx > summary.total_operating_cost_ugx);
   assert.ok(summary.indicative_financing_required_ugx >= 0);
