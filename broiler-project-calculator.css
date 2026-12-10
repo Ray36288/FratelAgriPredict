@@ -119,3 +119,5 @@
 .pc-capex-row strong { text-align:right; }
 .pc-capex-total { border-bottom:0; padding-top:14px; font-weight:700; }
 .pc-capex-total span,.pc-capex-total strong { font-size:14px; }
+
+.pc-first-batch-meta { margin:12px 0 18px; }
