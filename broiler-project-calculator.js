@@ -215,8 +215,14 @@
     const birds = $("#pcBirdsPerBatch");
     if (birds && !birds.value) birds.value = String(snapshot.initial_birds || "");
     const harvest = $("#pcDaysToHarvest");
-    if (harvest && !harvest.value && snapshot.target_age_days) {
+    if (harvest && (!harvest.value || harvest.dataset.autoSource === "true") && snapshot.target_age_days) {
       harvest.value = String(Math.min(50, Math.floor(snapshot.target_age_days)));
+      harvest.dataset.autoSource = "true";
+    }
+    const currentTarget = $("#pcCurrentTargetAge");
+    if (currentTarget && (!currentTarget.value || currentTarget.dataset.autoSource === "true") && snapshot.target_age_days) {
+      currentTarget.value = String(Math.min(50, Math.floor(snapshot.target_age_days)));
+      currentTarget.dataset.autoSource = "true";
     }
     const currentFeedCost = $("#pcCurrentActualFeedCost");
     if (currentFeedCost) {
