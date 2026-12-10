@@ -143,6 +143,14 @@
     updateIntakeStatus();
   }
 
+  function refreshIntakeSources() {
+    const previousId = $("#pcIntakeTemplate")?.value || currentIntakeSourceId;
+    loadIntakeSources();
+    if (previousId !== ($("#pcIntakeTemplate")?.value || "")) prefillFromIntakeSource();
+    updateIntakeStatus();
+    invalidatePreview();
+  }
+
   function prefillFromIntakeSource() {
     const batch = sourceBatch();
     if (!batch) {
@@ -821,10 +829,10 @@
       setTimeout(() => document.body.classList.remove("pc-printing"), 700);
     });
     window.addEventListener("afterprint", () => document.body.classList.remove("pc-printing"));
-    document.addEventListener("agripredict:broiler-data-loaded", loadIntakeSources);
-    document.addEventListener("agripredict:broiler-data-updated", loadIntakeSources);
+    document.addEventListener("agripredict:broiler-data-loaded", refreshIntakeSources);
+    document.addEventListener("agripredict:broiler-data-updated", refreshIntakeSources);
     document.addEventListener("click", event => {
-      if (event.target.closest('[data-view="project-calculator"]')) loadIntakeSources();
+      if (event.target.closest('[data-view="project-calculator"]')) refreshIntakeSources();
     });
   }
 
