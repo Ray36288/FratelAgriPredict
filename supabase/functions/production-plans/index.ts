@@ -20,68 +20,30 @@ function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), { status, headers: CORS_HEADERS });
 }
 
-async function resolveFarm(supabase: any, userId: string): Promise<string> {
-  const { data, error } = await supabase
-    .from("farms")
-    .select("id")
-    .eq("farmer_id", userId)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-  if (error) throw new ApiError(502, "Could not identify the signed-in farmer's farm.");
-  if (!data?.id) throw new ApiError(409, "Create or open your farm before saving a production plan.");
-  return String(data.id);
-}
-
-async function resolveFarmAndEnterprise(
-  supabase: any,
-  farmId: string,
-  requestedEnterpriseId: unknown,
-): Promise<string | null> {
-  if (requestedEnterpriseId) {
-    const { data, error } = await supabase
-      .from("farm_enterprises")
-      .select("id")
-      .eq("id", String(requestedEnterpriseId))
-      .eq("farm_id", farmId)
-      .maybeSingle();
-    if (error) throw new ApiError(502, "Could not verify the selected poultry enterprise.");
-    if (!data?.id) throw new ApiError(404, "The selected poultry enterprise was not found in this farm.");
-    return String(data.id);
-  }
-
-  const { data, error } = await supabase
-    .from("farm_enterprises")
-    .select("id")
-    .eq("farm_id", farmId)
-    .eq("enterprise_type", "broiler_farming")
-    .eq("status", "active")
-    .order("created_at", { ascending: true })
-    .limit(3);
-  if (error) throw new ApiError(502, "Could not identify the active broiler enterprise.");
-  const enterprises = Array.isArray(data) ? data : [];
-  if (enterprises.length > 1) {
-    throw new ApiError(422, "Select which active broiler enterprise this production plan belongs to.");
-  }
-  return enterprises.length ? String(enterprises[0].id) : null;
-}
-
 async function handleRequest(req: Request, ctx: any): Promise<Response> {
   try {
-    if (req.method !== "POST") return json({ detail: "Use POST for production planner actions." }, 405);
+    if (req.method !== "POST") {
+      return json({ detail: "Use POST for production planner actions." }, 405);
+    }
     let body: any;
     try {
       body = await req.json();
     } catch {
       return json({ detail: "Request body must be valid JSON." }, 400);
     }
+
     const action = String(body?.action || "");
     const supabase = ctx.supabase;
     const userId = String(ctx.userClaims?.sub || ctx.userClaims?.id || "");
     if (!userId) throw new ApiError(401, "A signed-in farmer session is required.");
 
     if (action === "health") {
-      return json({ status: "ok", service: "fratel-agripredict-planner", runtime: "supabase-edge-typescript" });
+      return json({
+        status: "ok",
+        service: "fratel-agripredict-investment-planner",
+        runtime: "supabase-edge-typescript",
+        model_version: 2,
+      });
     }
 
     if (action === "preview") {
@@ -92,38 +54,35 @@ async function handleRequest(req: Request, ctx: any): Promise<Response> {
 
     if (action === "save") {
       const result = generateProductionPlan(body.payload);
-      const farmId = await resolveFarm(supabase, userId);
-      const enterpriseId = await resolveFarmAndEnterprise(
-        supabase, farmId, body.payload?.enterprise_id,
-      );
       const start = new Date(result.planning_start_date + "T00:00:00.000Z");
       const end = new Date(result.placement_window_end_date + "T00:00:00.000Z");
-      const horizonDays = Math.max(1, Math.round((end.getTime() - start.getTime()) / 86400000));
-      const summary = result.financial_summary;
+      const horizonDays = Math.max(1, Math.round((end.getTime() - start.getTime()) / 86400000) + 1);
+      const summary = result.financial_summary || {};
       const record = {
-        farm_id: farmId,
-        enterprise_id: enterpriseId,
+        user_id: userId,
+        plan_name: result.plan_name,
         horizon_days: horizonDays,
-        method: "python_production_planner",
-        model_version: "typescript-production-planner-" + result.model_version,
-        projected_cost: summary.total_production_cost_ugx,
+        projected_cost: summary.total_project_investment_ugx,
         projected_revenue: summary.total_sales_revenue_ugx,
-        projected_profit: summary.estimated_net_profit_ugx,
+        projected_profit: summary.projected_project_surplus_after_capital_ugx,
+        projected_financing_required: summary.indicative_financing_required_ugx,
         assumptions: {
           plan_name: result.plan_name,
+          project_location: result.project_location,
           warnings: result.assumptions_and_warnings,
+          model_version: result.model_version,
         },
         input_snapshot: body.payload,
         result_snapshot: result,
-        generated_by: userId,
       };
       const { data, error } = await supabase
-        .from("forecast_runs")
+        .from("production_planner_scenarios")
         .insert(record)
         .select("id,generated_at")
         .single();
       if (error || !data) {
-        throw new ApiError(502, "The plan was calculated but could not be saved to the farm records.");
+        console.error("Production planner scenario save failed:", error?.message || "No row returned");
+        throw new ApiError(502, "The report was calculated but could not be saved. Please try again.");
       }
       return json({
         saved: true,
@@ -134,32 +93,28 @@ async function handleRequest(req: Request, ctx: any): Promise<Response> {
     }
 
     if (action === "list") {
-      const farmId = await resolveFarm(supabase, userId);
       const { data, error } = await supabase
-        .from("forecast_runs")
-        .select("id,enterprise_id,horizon_days,model_version,projected_cost,projected_revenue,projected_profit,assumptions,generated_at")
-        .eq("farm_id", farmId)
-        .eq("method", "python_production_planner")
+        .from("production_planner_scenarios")
+        .select("id,plan_name,horizon_days,projected_cost,projected_revenue,projected_profit,projected_financing_required,assumptions,generated_at")
+        .eq("user_id", userId)
         .order("generated_at", { ascending: false })
         .limit(100);
-      if (error) throw new ApiError(502, "Could not load saved production plans.");
+      if (error) throw new ApiError(502, "Could not load saved investment plans.");
       return json(Array.isArray(data) ? data : []);
     }
 
     if (action === "get") {
       const planId = String(body.plan_id || "");
       if (!planId) throw new ApiError(400, "A saved production plan ID is required.");
-      const farmId = await resolveFarm(supabase, userId);
       const { data, error } = await supabase
-        .from("forecast_runs")
-        .select("id,enterprise_id,horizon_days,model_version,assumptions,input_snapshot,result_snapshot,generated_at")
+        .from("production_planner_scenarios")
+        .select("id,plan_name,horizon_days,assumptions,input_snapshot,result_snapshot,generated_at")
         .eq("id", planId)
-        .eq("farm_id", farmId)
-        .eq("method", "python_production_planner")
+        .eq("user_id", userId)
         .limit(1)
         .maybeSingle();
-      if (error) throw new ApiError(502, "Could not open the saved production plan.");
-      if (!data) throw new ApiError(404, "Production plan not found.");
+      if (error) throw new ApiError(502, "Could not open the saved investment plan.");
+      if (!data) throw new ApiError(404, "Investment plan not found.");
       return json(data);
     }
 
@@ -168,6 +123,7 @@ async function handleRequest(req: Request, ctx: any): Promise<Response> {
     if (error instanceof ApiError) return json({ detail: error.message }, error.status);
     if (error instanceof PlanValidationError) return json({ detail: error.message }, 422);
     const message = error instanceof Error ? error.message : "Unexpected production planner error.";
+    console.error("Production planner request failed:", message);
     return json({ detail: message }, 500);
   }
 }
