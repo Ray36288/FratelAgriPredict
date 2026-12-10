@@ -1,6 +1,6 @@
-/* FratelAgriPredict — independent broiler investment planner.
- * Only the daily intake curve is copied from Variables. All other planning
- * assumptions and formula recipes are entered and saved within this scenario.
+/* FratelAgriPredict — current-flock-led production and investment planner.
+ * The live flock seeds a private scenario copy. Intake edits, formulas and
+ * forecast assumptions stay in the plan and never overwrite farm records.
  */
 (() => {
   "use strict";
