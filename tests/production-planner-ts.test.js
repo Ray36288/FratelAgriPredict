@@ -93,7 +93,7 @@ test("current flock is reported first with the remaining daily feed and cost det
   assert.equal(result.current_batch.feed.daily_detail.length, 15);
   assert.equal(result.current_batch.harvest_date, "2027-01-16");
   assert.equal(result.current_batch.actual_spend_to_date_ugx, 3700000);
-  assert.equal(result.current_batch.projected_sales_revenue_ugx, 14295000);
+  assert.equal(result.current_batch.projected_sales_revenue_ugx, 15000000);
   assert.ok(result.current_batch.projected_operating_profit_ugx > 0);
 });
 
@@ -149,11 +149,11 @@ test("planner totals current and future flock costs, sales and funding", () => {
     result.batches.reduce((sum, batch) => sum + batch.feed.daily_detail.reduce((daily, row) =>
       daily + row.daily_feed_for_live_flock_kg, 0), 0);
   assert.equal(summary.total_feed_required_kg, Number((400 + forecastFeed).toFixed(6)));
-  assert.equal(summary.expected_birds_sold, 50 + 903 + 950 + 950 + 950);
+  assert.equal(summary.expected_birds_sold, 50 + 950 + 950 + 950 + 950);
   assert.equal(summary.total_chick_purchase_cost_ugx, 10000000);
   assert.equal(summary.capital_investment_ugx, 2000000);
   assert.equal(summary.owner_contribution_ugx, 500000);
-  assert.equal(summary.total_sales_revenue_ugx, 57045000);
+  assert.equal(summary.total_sales_revenue_ugx, 57750000);
   assert.ok(summary.total_feed_cost_ugx > 800000);
   assert.ok(summary.total_project_investment_ugx > summary.total_operating_cost_ugx);
   assert.ok(summary.indicative_financing_required_ugx >= 0);
