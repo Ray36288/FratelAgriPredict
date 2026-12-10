@@ -710,7 +710,8 @@ export function generateProductionPlan(payload: Dict): Dict {
   const futureFeedCost = batches.reduce((sum, batch) => sum + batch.feed.feed_cost_ugx, 0);
   const futureChickCost = batches.reduce((sum, batch) => sum + batch.chick_purchase_cost_ugx, 0);
   const futureOtherCost = batches.reduce((sum, batch) => sum + batch.other_production_costs_ugx, 0);
-  const allFeedKg = roundTo(currentFeed.feed_required_kg + futureFeedKg, 6);
+  const allFeedKg = roundTo(adjustedCurrent.actual_feed_consumed_kg +
+    currentFeed.feed_required_kg + futureFeedKg, 6);
   const totalFeedCost = roundTo(adjustedCurrent.actual_feed_cost_ugx + currentFeed.feed_cost_ugx + futureFeedCost, 2);
   const totalChickCost = roundTo(adjustedCurrent.actual_chick_cost_ugx + futureChickCost, 2);
   const totalOtherCost = roundTo(adjustedCurrent.actual_other_costs_ugx +
@@ -774,7 +775,7 @@ export function generateProductionPlan(payload: Dict): Dict {
     rawCurrent.actual_feed_cost_ugx !== undefined && rawCurrent.actual_feed_cost_ugx !== "";
   const warnings = [
     "The selected current batch's recorded age, bird balance, sales and farm expenses are used as the starting point. Verify the source records before sharing this report with a lender.",
-    "Current-batch feed spend to date is entered or imported as a recorded amount. If historical feed purchases or prices are incomplete, the total project cost will be incomplete until corrected.",
+    "Current-batch feed spend to date is entered or imported as a recorded amount. The total feed quantity includes feed recorded as consumed to date plus the forecast remaining feed and future-batch feed. If historical feed purchases or prices are incomplete, the total project cost will be incomplete until corrected.",
     "Future batches reuse the selected current batch's daily intake profile, farmer-entered stage formulas, expected mortality, batch size and selling-price assumptions. These are forecasts, not guarantees.",
     "Expected mortality is spread evenly across the remaining current batch cycle and each future batch. Actual mortality timing may differ.",
     "Formula recipes are costed from entered ingredient weights and prices only. Protein, energy, amino-acid, mineral, vitamin and feed-quality adequacy are not validated; obtain a qualified poultry nutrition review.",
