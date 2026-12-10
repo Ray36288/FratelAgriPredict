@@ -14,6 +14,14 @@ test("Project Calculator is available in desktop and mobile navigation", () => {
   assert.match(html, /broiler-project-calculator\.js/);
 });
 
+test("Project Calculator initializes with a local date helper", () => {
+  assert.match(js, /function localDateValue\(date = new Date\(\)\)/);
+  assert.match(js, /const year = date\.getFullYear\(\)/);
+  assert.match(js, /const month = String\(date\.getMonth\(\) \+ 1\)\.padStart\(2, "0"\)/);
+  assert.match(js, /const day = String\(date\.getDate\(\)\)\.padStart\(2, "0"\)/);
+  assert.match(js, /function init\(\)[\s\S]*?$("#pcStartDate")\.value = localDateValue\(\)/);
+});
+
 test("Project Calculator selects a live farm batch as the forecast baseline", () => {
   assert.match(html, /pcCurrentBatch/);
   assert.match(html, /pcConfirmCurrentBatchAge/);
