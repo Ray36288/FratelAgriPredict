@@ -27,7 +27,7 @@ test("Project Calculator selects a live farm batch as the forecast baseline", ()
 
 test("All daily intake stage tables are open when the calculator loads", () => {
   assert.match(js, /return '<details class="feed-intake-stage" open>'/);
-  assert.match(js, /Day 22–50/);
+  assert.match(js, /Days 22–50/);
   assert.match(html, /pcDailyIntakeEditor/);
 });
 
