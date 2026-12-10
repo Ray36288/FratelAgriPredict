@@ -571,12 +571,17 @@ export function generateProductionPlan(payload: Dict): Dict {
   const maxMonthlyGap = monthly.reduce((max, row) => Math.max(max, row.funding_gap_ugx), 0);
   const warnings = [
     "Only the daily feed-intake curve was imported from Variables. All formulas, ingredient prices, house capacities, mortality and financial assumptions belong to this saved scenario.",
-    "Expected mortality is spread evenly across the selected growing period to estimate daily live birds. Replace this assumption with a day-specific survival schedule if reliable flock history is available.",
-    "The same daily intake curve, stage formulas, bird placement quantity, mortality rate and selling-price assumptions are reused for each future batch.",
-    "Ingredient and selling prices are held constant over the planning horizon. Future price inflation or market movements are not predicted.",
+    "Expected mortality is spread evenly across the selected growing period to estimate daily live birds. Actual mortality is rarely perfectly even; replace this assumption with a day-specific survival schedule when reliable flock history is available.",
+    "All planned batches are assumed to start with day-old chicks. The same daily intake curve, stage formulas, bird placement quantity, mortality rate and selling-price assumptions are reused for each future batch.",
+    "Formula recipes are costed from entered ingredient weights and prices only. Protein, energy, amino-acid, mineral, vitamin and feed-quality adequacy are not yet validated; have each ration checked by a qualified poultry nutritionist or feed professional.",
+    "No feed-wastage allowance is added. Calculated feed is the modelled flock requirement, not an additional purchasing buffer.",
+    "Ingredient and selling prices are held constant over the planning horizon. Future price inflation, foreign-exchange changes and market-price movements are not predicted.",
+    "The forecast assumes all expected sale birds can be sold at the entered price. Buyer demand, offtake agreements, grading losses and payment delays are not independently verified.",
     "New batches are placed automatically at the calculated interval and assigned to the earliest available suitable house. Harvest and cleaning days are blocked from reuse.",
     "The report includes batches placed within the planning window and follows each of them through harvest, even when the final harvest falls just beyond the 24-month placement window.",
     "Feed cash expenditure is allocated to the month in which the feed is consumed. Chicks and other batch expenses are allocated to placement month; sales are allocated to harvest month.",
+    "The project return does not yet include bank interest, loan fees, taxes, depreciation or a lender's repayment schedule. The indicative funding requirement is a cash-flow estimate, not a loan approval amount.",
+    "The farm location, house capacities, prices, setup costs and other financial inputs are supplied by the farmer and have not been independently verified.",
   ];
   if (capitalInvestment === 0) warnings.push("Capital investment is recorded as zero. Confirm whether buildings, equipment, land preparation, water, power and storage costs are already covered.");
   if (ownerContribution === 0) warnings.push("No owner contribution was entered; the estimated funding gap assumes the project is fully externally financed.");
