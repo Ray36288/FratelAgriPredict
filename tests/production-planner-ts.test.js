@@ -97,6 +97,19 @@ test("current flock is reported first with the remaining daily feed and cost det
   assert.ok(result.current_batch.projected_operating_profit_ugx > 0);
 });
 
+test("current flock remaining mortality is extrapolated from recorded deaths to date", () => {
+  const payload = makePayload({
+    current_batch: {
+      ...makePayload().current_batch,
+      mortality_birds: 20,
+    },
+  });
+  const result = generateProductionPlan(payload);
+  assert.equal(result.current_batch.projected_remaining_mortality_percent, 1.5789);
+  assert.equal(result.current_batch.feed.daily_detail.at(-1).live_birds, 935);
+  assert.equal(result.current_batch.expected_remaining_birds_sold, 935);
+});
+
 test("planner calculates exact formula cost per kg from farmer-entered ingredients", () => {
   const result = generateProductionPlan(makePayload());
   const grower = result.current_batch.feed.stage_requirements.find(row => row.stage === "Grower");
