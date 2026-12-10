@@ -880,6 +880,6 @@ export function generateProductionPlan(payload: Dict): Dict {
       financial_assumptions_complete: true,
     },
     assumptions_and_warnings: warnings,
-    model_version: 3,
+    model_version: 4,
   };
 }
