@@ -122,7 +122,7 @@
           '<td data-pc-intake-daily-cost="' + day + '">' + (intake == null ? "—" : dailyCost == null ? "Enter stage formula" : money(dailyCost)) + '</td>' +
         '</tr>');
       }
-      return '<details class="feed-intake-stage" ' + (stageIndex === 0 ? "open" : "") + '>' +
+      return '<details class="feed-intake-stage" open>' +
         '<summary><strong>' + stage.label + '</strong><span>' + stage.range + '</span></summary>' +
         '<div class="table-container"><table><thead><tr>' +
         '<th>Flock age</th><th>Daily intake (kg/bird)</th><th>Equivalent (g/bird/day)</th>' +
@@ -731,7 +731,12 @@
         '<th>Chicks placed</th><th>Expected birds sold</th><th>Feed required</th><th>Feed cost</th>' +
         '<th>Operating cost</th><th>Sales</th><th>Operating profit</th></tr></thead><tbody>' + rows +
         '</tbody></table>'
-      : '<p class="empty-message">No additional batch is scheduled inside this planning period.</p>';
+      : '<p class="empty-message">No future batch can be placed by ' +
+        esc(result.placement_window_end_date || "the end of this planning period") +
+        (result.next_batch_placement_date
+          ? '. The earliest eligible placement date is ' + esc(result.next_batch_placement_date) +
+            '. Increase the planning period to include that batch.'
+          : '. Review the available poultry houses and forecast dates.') + '</p>';
   }
 
   function renderProcurement(result) {
