@@ -380,6 +380,7 @@ function calculateRemainingCurrentBatchFeed(current: Dict, intakeCurve: any[], f
       stage: stage.name,
       formula_name: formula?.name ?? null,
       formula_cost_per_kg_ugx: formula?.cost_per_kg_ugx ?? null,
+      formula_recipe_weight_kg: formula?.recipe_weight_kg ?? null,
       days: 0, required_feed_kg: 0, feed_cost_ugx: 0,
     };
   }
