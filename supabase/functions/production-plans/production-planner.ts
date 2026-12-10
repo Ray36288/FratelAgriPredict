@@ -503,7 +503,9 @@ export function generateProductionPlan(payload: Dict): Dict {
     throw new PlanValidationError("Record the actual initial age at placement in Batch Information before forecasting the current flock.");
   }
   const currentAsOf = parseDate(rawCurrent.as_of_date, "Current batch snapshot date");
-  const currentPlacement = parseDate(rawCurrent.placement_date, "Current batch placement date");
+  const currentPlacement = rawCurrent.placement_date
+    ? parseDate(rawCurrent.placement_date, "Current batch placement date")
+    : currentAsOf;
   const startOffset = Math.floor((new Date(start + "T00:00:00.000Z").getTime() -
     new Date(currentAsOf + "T00:00:00.000Z").getTime()) / 86400000);
   if (startOffset < 0) throw new PlanValidationError("The forecast start date cannot be earlier than the selected current batch snapshot date.");
