@@ -83,7 +83,8 @@ test("Current batch detail includes the required six Variables-style feeding val
     "Flock age"
   ]) assert.ok(js.includes(heading), "Missing current-batch report heading: " + heading);
   assert.match(html, /pcFirstBatchTable/);
-  assert.match(js, /current_batch\.feed\.daily_detail/);
+  assert.match(js, /result\.current_batch/);
+  assert.match(js, /batch\.feed\?\.daily_detail/);
 });
 
 test("Investment planner retains the 50-day batch cap and 10-year planning cap", () => {
@@ -98,7 +99,7 @@ test("Investment report includes formula details, procurement, capital and cash 
   assert.match(html, /pcCapitalBreakdownTable/);
   assert.match(html, /pcProcurementTable/);
   assert.match(html, /pcCashFlowTable/);
-  assert.match(js, /indicative_financing_required_ugx/);
+  assert.match(js, /additional_funding_required_by_period_end_ugx/);
 });
 
 test("Project Calculator invokes the authenticated Supabase TypeScript planner", () => {
