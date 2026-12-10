@@ -19,7 +19,7 @@ test("Project Calculator initializes with a local date helper", () => {
   assert.match(js, /const year = date\.getFullYear\(\)/);
   assert.match(js, /const month = String\(date\.getMonth\(\) \+ 1\)\.padStart\(2, "0"\)/);
   assert.match(js, /const day = String\(date\.getDate\(\)\)\.padStart\(2, "0"\)/);
-  assert.match(js, /function init\(\)[\s\S]*?$("#pcStartDate")\.value = localDateValue\(\)/);
+  assert.ok(js.includes('$("#pcStartDate").value = localDateValue()'), "init must set the forecast date using the local date helper");
 });
 
 test("Project Calculator selects a live farm batch as the forecast baseline", () => {
