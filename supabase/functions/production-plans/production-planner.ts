@@ -505,7 +505,7 @@ export function generateProductionPlan(payload: Dict): Dict {
   const currentAsOf = parseDate(rawCurrent.as_of_date, "Current batch snapshot date");
   const currentPlacement = rawCurrent.placement_date
     ? parseDate(rawCurrent.placement_date, "Current batch placement date")
-    : currentAsOf;
+    : "";
   const startOffset = Math.floor((new Date(start + "T00:00:00.000Z").getTime() -
     new Date(currentAsOf + "T00:00:00.000Z").getTime()) / 86400000);
   if (startOffset < 0) throw new PlanValidationError("The forecast start date cannot be earlier than the selected current batch snapshot date.");
@@ -527,7 +527,9 @@ export function generateProductionPlan(payload: Dict): Dict {
     id: String(rawCurrent.id || ""),
     name: currentName,
     as_of_date: currentAsOf,
-    placement_date: currentPlacement,
+    placement_date: currentPlacement || null,
+    placement_date_recorded: Boolean(currentPlacement),
+    age_confirmation_source: String(rawCurrent.age_confirmation_source || "batch-information"),
     current_age_days: currentAgeNow,
     current_age_at_start: Math.min(currentTargetAge, currentAgeAtStart),
     target_age_days: currentTargetAge,
@@ -781,6 +783,12 @@ export function generateProductionPlan(payload: Dict): Dict {
     "All house capacities, prices, setup costs and farmer-entered assumptions remain subject to supporting quotations, invoices and independent verification.",
   ];
   if (!currentActualCostKnown) warnings.push("Actual feed expenditure for the current batch was manually entered because the farm records did not contain a complete priced feed-consumption history.");
+  if (adjustedCurrent.age_confirmation_source === "farmer-confirmed-legacy-age") {
+    warnings.push("The current flock's age was calculated from a legacy saved date and manually confirmed by the farmer. Verify the original placement and hatch records before submitting this forecast to a lender.");
+  }
+  if (!adjustedCurrent.placement_date_recorded) {
+    warnings.push("The current flock's original placement date is not recorded. Its current age was separately confirmed for this forecast; update Batch Information when the actual placement date is available.");
+  }
   if (capitalInvestment === 0) warnings.push("Capital investment is recorded as zero. Confirm whether buildings, equipment, land preparation, water, power and storage costs are already covered.");
   if (ownerContribution === 0) warnings.push("No farmer contribution was entered; the indicative remaining funding estimate assumes no owner funds are available.");
   if (totalRevenue < totalProjectOutlay) warnings.push("Projected total sales do not fully recover recorded, operating and capital outlay across the full forecast commitment.");
