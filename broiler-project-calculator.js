@@ -234,13 +234,17 @@
     input.dataset.autoSource = "true";
   }
 
-  function applyCurrentBatchPricingBaseline() {
+  function applyCurrentBatchPricingBaseline(basisChanged = false) {
     const snapshot = currentBatchSnapshot;
     if (!snapshot) return;
     const basis = $("#pcSellingBasis")?.value || "per_bird";
     const price = basis === "per_kg"
       ? snapshot.average_sale_price_per_kg_ugx
       : snapshot.average_sale_price_per_bird_ugx;
+    const priceInput = $("#pcSellingPrice");
+    if (basisChanged && priceInput?.dataset.autoSource !== "true" && priceInput?.value) {
+      priceInput.value = "";
+    }
     setAutoNumberInput("#pcSellingPrice", price, false);
     setAutoNumberInput("#pcAverageWeight", snapshot.latest_average_weight_kg, false);
     const label = $('label[for="pcSellingPrice"]');
@@ -1008,7 +1012,7 @@
         updateIntakeStatus();
       }
       if (event.target?.id === "pcSellingBasis") {
-        applyCurrentBatchPricingBaseline();
+        applyCurrentBatchPricingBaseline(true);
       }
     });
 
