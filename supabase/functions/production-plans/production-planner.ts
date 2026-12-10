@@ -1,4 +1,4 @@
-/** Deterministic 24-month broiler investment and production planner.
+/** Deterministic multi-period broiler investment and production planner.
  * All values are supplied by the farmer, except the daily intake curve imported
  * from Variables. The engine never reads operational farm/feed tables.
  */
