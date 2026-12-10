@@ -593,10 +593,10 @@
   }
 
   function renderFirstBatch(result) {
-    const batch = result.batches?.[0];
+    const batch = result.current_batch;
     const host = $("#pcFirstBatchTable");
     if (!host || !batch) {
-      if (host) host.innerHTML = '<p class="empty-message">The first batch schedule is not available.</p>';
+      if (host) host.innerHTML = '<p class="empty-message">The current batch forecast is not available.</p>';
       return;
     }
     const rows = (batch.feed?.daily_detail || []).map(row =>
@@ -609,26 +609,25 @@
       '<td>' + fmt(row.daily_feed_for_live_flock_kg) + '</td>' +
       '<td>' + money(row.cost_per_day_ugx) + '</td></tr>'
     ).join("");
-    const totalFeed = batch.feed?.feed_required_kg;
-    const totalCost = batch.feed?.feed_cost_ugx;
     host.innerHTML = rows
       ? '<table class="pc-daily-report"><thead><tr>' +
         '<th>Date</th><th>Flock age</th><th>Stage</th>' +
         '<th>Daily intake (kg/bird)</th><th>Equivalent (g/bird/day)</th>' +
-        '<th>Live birds (automatic)</th><th>Daily feed for live flock (kg)</th>' +
+        '<th>Live birds (forecast)</th><th>Daily feed for live flock (kg)</th>' +
         '<th>Cost per day (UGX)</th></tr></thead><tbody>' + rows +
-        '</tbody><tfoot><tr><th colspan="6">TOTAL — Batch 1</th><th>' + fmt(totalFeed) +
-        ' kg</th><th>' + money(totalCost) + '</th></tr></tfoot></table>'
-      : '<p class="empty-message">No detailed daily feed rows were returned.</p>';
+        '</tbody><tfoot><tr><th colspan="6">REMAINING TO HARVEST</th><th>' +
+        fmt(batch.remaining_feed_required_kg) + ' kg</th><th>' +
+        money(batch.remaining_feed_cost_ugx) + '</th></tr></tfoot></table>'
+      : '<p class="empty-message">The selected current batch has already reached its target harvest age, or no future daily rows are available.</p>';
   }
 
   function renderFormulaReport(result, payload) {
     const host = $("#pcFormulaReport");
     if (!host) return;
-    const firstBatch = result.batches?.[0];
-    const stageRows = firstBatch?.feed?.stage_requirements || [];
+    const currentBatch = result.current_batch;
+    const stageRows = currentBatch?.feed?.stage_requirements || [];
     const html = (payload.formulas || []).map(formula => {
-      const stage = stageRows.find(row => row.stage.toLowerCase() === formula.stage);
+      const stage = stageRows.find(row => String(row.stage).toLowerCase() === formula.stage);
       const recipeWeight = formula.items.reduce((sum, item) => sum + item.quantity_kg, 0);
       const recipeCost = formula.items.reduce((sum, item) => sum + item.quantity_kg * item.unit_price_ugx_per_kg, 0);
       const ingredients = formula.items.map(item =>
@@ -642,8 +641,8 @@
         '<div class="table-container pc-report-scroll"><table><thead><tr><th>Ingredient</th><th>Recipe quantity</th><th>Price/kg</th><th>Ingredient cost</th></tr></thead><tbody>' +
         ingredients + '</tbody><tfoot><tr><th>TOTAL</th><th>' + fmt(recipeWeight) + ' kg</th><th></th><th>' +
         money(recipeCost) + '</th></tr></tfoot></table></div>' +
-        '<p class="form-help">Used in Batch 1: ' + fmt(stage?.required_feed_kg) +
-        ' kg · Stage feed cost: ' + money(stage?.feed_cost_ugx) + '</p></section>';
+        '<p class="form-help">Used in current batch after forecast start: ' + fmt(stage?.required_feed_kg) +
+        ' kg · Remaining stage feed cost: ' + money(stage?.feed_cost_ugx) + '</p></section>';
     }).join("");
     host.innerHTML = html || '<p class="empty-message">No stage formulas were returned.</p>';
   }
@@ -651,7 +650,7 @@
   function renderFutureBatches(result) {
     const host = $("#pcFutureBatchTable");
     if (!host) return;
-    const rows = (result.batches || []).slice(1).map(batch =>
+    const rows = (result.batches || []).map(batch =>
       '<tr><td>' + fmt(batch.batch_number) + '</td><td>' + esc(batch.placement_date) +
       '</td><td>' + esc(batch.harvest_date) + '</td><td>' + esc(batch.house_name) +
       '</td><td>' + fmt(batch.birds_placed) + '</td><td>' + fmt(batch.expected_birds_sold) +
@@ -661,11 +660,11 @@
       money(batch.estimated_operating_profit_ugx) + '</td></tr>'
     ).join("");
     host.innerHTML = rows
-      ? '<table><thead><tr><th>Batch</th><th>Placement</th><th>Harvest</th><th>House</th>' +
+      ? '<table><thead><tr><th>Next batch</th><th>Placement</th><th>Harvest</th><th>House</th>' +
         '<th>Chicks placed</th><th>Expected birds sold</th><th>Feed required</th><th>Feed cost</th>' +
         '<th>Operating cost</th><th>Sales</th><th>Operating profit</th></tr></thead><tbody>' + rows +
         '</tbody></table>'
-      : '<p class="empty-message">Only the first batch fits inside this planning period. Increase the planning period to see later batches.</p>';
+      : '<p class="empty-message">No additional batch is scheduled inside this planning period.</p>';
   }
 
   function renderProcurement(result) {
@@ -705,41 +704,86 @@
       : '<p class="empty-message">Monthly cash flow is not available.</p>';
   }
 
+  function renderDailyIntakeReport(result, payload) {
+    const host = $("#pcDailyIntakeReport");
+    if (!host) return;
+    const curve = Array.isArray(payload.daily_intake_kg_per_bird)
+      ? payload.daily_intake_kg_per_bird : [];
+    const liveBirds = Math.max(0, Number(result.current_batch?.live_birds_at_start || 0));
+    const rows = Array.from({ length:50 }, (_, index) => {
+      const day = index + 1;
+      const intake = num(curve[index]);
+      const stage = intakeStageForDay(day);
+      const formula = (payload.formulas || []).find(item => item.stage === stage.id);
+      const recipeWeight = formula?.items?.reduce((sum, item) => sum + Number(item.quantity_kg || 0), 0) || 0;
+      const recipeCost = formula?.items?.reduce((sum, item) =>
+        sum + Number(item.quantity_kg || 0) * Number(item.unit_price_ugx_per_kg || 0), 0) || 0;
+      const costPerKg = recipeWeight > 0 ? recipeCost / recipeWeight : null;
+      const flockKg = intake === null ? null : intake * liveBirds;
+      const cost = flockKg === null || costPerKg === null ? null : flockKg * costPerKg;
+      return '<tr><td>Day ' + day + '</td><td>' + stage.label + '</td>' +
+        '<td>' + (intake === null ? "Not entered" : fmt(intake) + ' kg') + '</td>' +
+        '<td>' + (intake === null ? "—" : fmt(intake * 1000) + ' g') + '</td>' +
+        '<td>' + fmt(liveBirds) + '</td><td>' +
+        (flockKg === null ? "—" : fmt(flockKg) + ' kg') + '</td><td>' +
+        (costPerKg === null ? "Not available" : money(costPerKg)) + '</td><td>' +
+        (cost === null ? "Not available" : money(cost)) + '</td></tr>';
+    }).join("");
+    host.innerHTML = '<table class="pc-daily-report"><thead><tr>' +
+      '<th>Flock age</th><th>Feeding stage</th><th>Kgs consumed daily/bird</th>' +
+      '<th>Equivalent grams/bird/day</th><th>Live birds</th>' +
+      '<th>Daily feed for flock</th><th>Formula price/kg</th><th>Cost per day</th>' +
+      '</tr></thead><tbody>' + rows + '</tbody></table>' +
+      '<p class="form-help">This appendix reproduces the farmer-entered daily feed-intake profile. The live-bird and flock-cost columns are indicative of the current flock at the forecast starting point; future batch calculations use each batch's own bird count and mortality schedule.</p>';
+  }
+
   function renderResult(result, payload) {
     lastResult = result;
     $("#pcResults").hidden = false;
     $("#pcResultTitle").textContent = result.plan_name || "Broiler investment plan";
     $("#pcResultDates").textContent = result.project_location + " · " +
-      result.scheduled_batch_count + " batches · placement window " +
-      result.planning_start_date + " to " + result.placement_window_end_date +
-      " · final harvest " + result.last_scheduled_harvest_date;
+      result.scheduled_batch_count + " total flocks (including current batch) · " +
+      result.planning_period_value + " " + result.planning_period_unit +
+      " ending " + result.placement_window_end_date +
+      " · last forecast harvest " + result.last_scheduled_harvest_date;
 
     const summary = result.financial_summary || {};
     $("#pcSummaryCards").innerHTML = [
-      summaryCard("Batches planned", fmt(result.scheduled_batch_count)),
-      summaryCard("Total birds placed", fmt(summary.total_birds_placed)),
-      summaryCard("Expected birds sold", fmt(summary.expected_birds_sold)),
-      summaryCard("Total feed required", fmt(summary.total_feed_required_kg) + " kg"),
-      summaryCard("Total feed cost", money(summary.total_feed_cost_ugx)),
-      summaryCard("Total operating cost", money(summary.total_operating_cost_ugx)),
-      summaryCard("One-time capital investment", money(summary.capital_investment_ugx)),
-      summaryCard("Total project investment", money(summary.total_project_investment_ugx)),
-      summaryCard("Expected sales revenue", money(summary.total_sales_revenue_ugx)),
-      summaryCard("Operating profit", money(summary.projected_operating_profit_ugx)),
-      summaryCard("Surplus after capital costs", money(summary.projected_project_surplus_after_capital_ugx)),
-      summaryCard("Indicative funding required", money(summary.indicative_financing_required_ugx),
-        "Peak cumulative cash shortfall after own contribution")
+      summaryCard("Current batch projected sales", money(result.current_batch?.projected_sales_revenue_ugx)),
+      summaryCard("Current batch projected profit", money(result.current_batch?.projected_operating_profit_ugx)),
+      summaryCard("Next batches planned", fmt(result.future_batch_count)),
+      summaryCard("Total birds expected sold", fmt(summary.expected_birds_sold)),
+      summaryCard("Feed for current and future batches", fmt(summary.total_feed_required_kg) + " kg"),
+      summaryCard("Full forecast feed cost", money(summary.total_feed_cost_ugx)),
+      summaryCard("Full operating cost", money(summary.total_operating_cost_ugx)),
+      summaryCard("Setup / capital investment", money(summary.capital_investment_ugx)),
+      summaryCard("Full project spending commitment", money(summary.total_project_investment_ugx)),
+      summaryCard("Spending by end of selected period", money(summary.spend_by_period_end_ugx)),
+      summaryCard("Additional money to spend by period end", money(summary.additional_spend_by_period_end_ugx)),
+      summaryCard("Sales received / expected by period end", money(summary.revenue_by_period_end_ugx)),
+      summaryCard("Projected surplus by period end", money(summary.projected_surplus_by_period_end_ugx)),
+      summaryCard("Additional funding needed by period end", money(summary.additional_funding_required_by_period_end_ugx)),
+      summaryCard("Full-cycle project profit after capital", money(summary.projected_project_surplus_after_capital_ugx))
     ].join("");
 
-    const firstBatch = result.batches?.[0];
-    $("#pcFirstBatchMeta").innerHTML = firstBatch ? [
-      summaryCard("First batch placement", firstBatch.placement_date),
-      summaryCard("First batch harvest", firstBatch.harvest_date),
-      summaryCard("Assigned poultry house", firstBatch.house_name),
-      summaryCard("Birds placed", fmt(firstBatch.birds_placed)),
-      summaryCard("House capacity", fmt(firstBatch.house_capacity_birds)),
-      summaryCard("House utilisation", fmt(firstBatch.house_utilisation_percent) + "%")
-    ].join("") : "";
+    const current = result.current_batch || {};
+    $("#pcFirstBatchMeta").innerHTML = [
+      summaryCard("Current flock", current.name || "Current batch"),
+      summaryCard("Age at forecast start", "Day " + fmt(current.current_age_at_start)),
+      summaryCard("Live birds at forecast start", fmt(current.live_birds_at_start)),
+      summaryCard("Expected harvest date", current.harvest_date),
+      summaryCard("Remaining feed to harvest", fmt(current.remaining_feed_required_kg) + " kg"),
+      summaryCard("Remaining feed cost", money(current.remaining_feed_cost_ugx))
+    ].join("");
+    $("#pcCurrentBatchFinance").innerHTML = [
+      summaryCard("Actual spending to date", money(current.actual_spend_to_date_ugx)),
+      summaryCard("Actual sales to date", money(current.actual_revenue_to_date_ugx)),
+      summaryCard("Expected remaining sales", money(current.expected_remaining_sales_revenue_ugx)),
+      summaryCard("Expected total current-batch sales", money(current.projected_sales_revenue_ugx)),
+      summaryCard("Expected total current-batch cost", money(current.projected_total_cost_ugx)),
+      summaryCard("Expected current-batch profit", money(current.projected_operating_profit_ugx))
+    ].join("");
+
     renderFirstBatch(result);
     renderFormulaReport(result, payload);
     const capexItems = Object.entries(payload.capital_cost_breakdown_ugx || {});
@@ -762,6 +806,7 @@
     $("#pcWarnings").innerHTML = warnings.length
       ? warnings.map(item => "<li>" + esc(item) + "</li>").join("")
       : "<li>No additional warnings were returned.</li>";
+    renderDailyIntakeReport(result, payload);
     $("#pcSaveBtn").disabled = false;
     $("#pcResults").scrollIntoView({ behavior:"smooth", block:"start" });
   }
