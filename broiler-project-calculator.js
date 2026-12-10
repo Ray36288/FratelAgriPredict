@@ -600,6 +600,15 @@
         "Peak cumulative cash shortfall after own contribution")
     ].join("");
 
+    const firstBatch = result.batches?.[0];
+    $("#pcFirstBatchMeta").innerHTML = firstBatch ? [
+      summaryCard("First batch placement", firstBatch.placement_date),
+      summaryCard("First batch harvest", firstBatch.harvest_date),
+      summaryCard("Assigned poultry house", firstBatch.house_name),
+      summaryCard("Birds placed", fmt(firstBatch.birds_placed)),
+      summaryCard("House capacity", fmt(firstBatch.house_capacity_birds)),
+      summaryCard("House utilisation", fmt(firstBatch.house_utilisation_percent) + "%")
+    ].join("") : "";
     renderFirstBatch(result);
     renderFormulaReport(result, payload);
     const capexItems = Object.entries(payload.capital_cost_breakdown_ugx || {});
