@@ -114,3 +114,8 @@
   body.pc-printing .pc-report-scroll { overflow:visible; }
   body.pc-printing .pc-daily-report { min-width:0; font-size:8px; }
 }
+
+.pc-capex-row { display:flex; align-items:center; justify-content:space-between; gap:18px; padding:10px 4px; border-bottom:1px solid var(--line); }
+.pc-capex-row strong { text-align:right; }
+.pc-capex-total { border-bottom:0; padding-top:14px; font-weight:700; }
+.pc-capex-total span,.pc-capex-total strong { font-size:14px; }
