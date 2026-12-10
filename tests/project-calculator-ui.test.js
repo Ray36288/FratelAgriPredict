@@ -16,6 +16,8 @@ test("Project Calculator is available in desktop and mobile navigation", () => {
 
 test("Project Calculator selects a live farm batch as the forecast baseline", () => {
   assert.match(html, /pcCurrentBatch/);
+  assert.match(html, /pcConfirmCurrentBatchAge/);
+  assert.match(js, /age_confirmation_source/);
   assert.match(js, /getProjectCalculatorBatch/);
   assert.match(dashboard, /getProjectCalculatorBatch:/);
   assert.match(js, /current_batch:/);
