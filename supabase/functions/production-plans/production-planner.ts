@@ -515,6 +515,9 @@ export function generateProductionPlan(payload: Dict): Dict {
   if (currentAgeNow > currentTargetAge) {
     throw new PlanValidationError("The current batch is already older than its target harvest age. Update its harvest target or close the batch first.");
   }
+  if (startOffset > currentTargetAge - currentAgeNow) {
+    throw new PlanValidationError("The current flock is expected to reach harvest before the selected forecast start date. Record its sale/closure or move the forecast start date earlier.");
+  }
   const liveNow = numberValue(rawCurrent.live_birds, "Current batch live birds", 0, true);
   const actualInitialBirds = numberValue(rawCurrent.initial_birds, "Current batch initial birds", 1, true);
   const currentHarvestDate = addDays(currentAsOf, currentTargetAge - currentAgeNow);
