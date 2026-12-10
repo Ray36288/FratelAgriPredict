@@ -173,7 +173,7 @@ function prepareFormulas(rawFormulas: any): Map<string, Dict> {
   return prepared;
 }
 
-function scheduleBatches(config: Dict, horizonEnd: string, currentBatch?: Dict): Dict[] {
+function scheduleBatches(config: Dict, horizonEnd: string, currentBatch?: Dict): { batches: Dict[]; next_placement_date: string | null } {
   const start = parseDate(config.start_date, "start_date");
   const harvestDays = numberValue(config.days_to_harvest, "days_to_harvest", 1, true);
   if (harvestDays > MAX_PRODUCTION_DAYS) {
@@ -216,6 +216,7 @@ function scheduleBatches(config: Dict, horizonEnd: string, currentBatch?: Dict):
 
   const scheduled: Dict[] = [];
   let requestedDate = start;
+  let nextPlacementDate: string | null = null;
   for (let number = 1; number <= MAX_PLANNED_BATCHES; number++) {
     houses.sort((a, b) => {
       const aPlacement = a.available_from > requestedDate ? a.available_from : requestedDate;
@@ -224,7 +225,10 @@ function scheduleBatches(config: Dict, horizonEnd: string, currentBatch?: Dict):
     });
     const house = houses[0];
     const placement = requestedDate > house.available_from ? requestedDate : house.available_from;
-    if (placement > horizonEnd) break;
+    if (placement > horizonEnd) {
+      nextPlacementDate = placement;
+      break;
+    }
     const harvest = addDays(placement, harvestDays - 1);
     scheduled.push({
       batch_number: number,
@@ -251,9 +255,10 @@ function scheduleBatches(config: Dict, horizonEnd: string, currentBatch?: Dict):
       if (nextAvailable <= horizonEnd) {
         throw new PlanValidationError("The plan exceeds " + MAX_PLANNED_BATCHES + " scheduled batches.");
       }
+      nextPlacementDate = nextAvailable === "9999-12-31" ? null : nextAvailable;
     }
   }
-  return scheduled;
+  return { batches:scheduled, next_placement_date:nextPlacementDate };
 }
 
 function calculateBatchFeed(batch: Dict, intakeCurve: any[], formulas: Map<string, Dict>, mortalityPct: number): Dict {
@@ -591,7 +596,8 @@ export function generateProductionPlan(payload: Dict): Dict {
   if (!currentHouse || Number(currentHouse.capacity_birds) < liveNow) {
     throw new PlanValidationError("The selected current flock's house capacity must be at least the number of live birds currently in that flock.");
   }
-  const futureBatchesToPlan = scheduleBatches(payload, horizonEnd, adjustedCurrent);
+  const schedule = scheduleBatches(payload, horizonEnd, adjustedCurrent);
+  const futureBatchesToPlan = schedule.batches;
 
   const sale = payload.selling_price;
   if (!sale || typeof sale !== "object" || Array.isArray(sale)) throw new PlanValidationError("Enter the expected selling price.");
@@ -815,6 +821,7 @@ export function generateProductionPlan(payload: Dict): Dict {
     planning_period_days: periodDays,
     placement_window_end_date: horizonEnd,
     last_scheduled_harvest_date: lastHarvest,
+    next_batch_placement_date: schedule.next_placement_date,
     days_to_harvest: harvestDays,
     birds_per_batch: birds,
     current_batch: {
