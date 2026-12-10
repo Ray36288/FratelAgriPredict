@@ -180,6 +180,17 @@ test("period accepts days, months and years and calculates exact end dates", () 
   assert.equal(years.placement_window_end_date, "2027-12-31");
 });
 
+test("planner explains the first future batch date when it falls outside a short planning window", () => {
+  const result = generateProductionPlan(makePayload({
+    planning_period_value: 1,
+    planning_period_unit: "days",
+    houses: [{ house_id:"only", name:"House A", capacity_birds:1200, turnaround_days:7 }],
+  }));
+  assert.equal(result.future_batch_count, 0);
+  assert.equal(result.placement_window_end_date, "2027-01-01");
+  assert.equal(result.next_batch_placement_date, "2027-01-24");
+});
+
 test("period-end spending is separate from the full-cycle project commitment", () => {
   const result = generateProductionPlan(makePayload({
     planning_period_value: 1,
