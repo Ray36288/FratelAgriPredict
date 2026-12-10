@@ -565,6 +565,11 @@ export function generateProductionPlan(payload: Dict): Dict {
   if (!currentHouseMatches) {
     throw new PlanValidationError("Add the current flock's house to the poultry house list so the planner knows when it becomes available.");
   }
+  const currentHouse = houses.find((house: Dict) =>
+    String(house.name || "").trim().toLowerCase() === adjustedCurrent.house_name.toLowerCase());
+  if (!currentHouse || Number(currentHouse.capacity_birds) < liveNow) {
+    throw new PlanValidationError("The selected current flock's house capacity must be at least the number of live birds currently in that flock.");
+  }
   const futureBatchesToPlan = scheduleBatches(payload, horizonEnd, adjustedCurrent);
 
   const sale = payload.selling_price;
