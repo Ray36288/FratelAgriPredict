@@ -753,6 +753,10 @@
         const perKg = $("#pcSellingBasis").value === "per_kg";
         $("#pcAverageWeightField").hidden = !perKg;
         $("#pcAverageWeight").required = perKg;
+        const sellingLabel = $('label[for="pcSellingPrice"]');
+        if (sellingLabel) sellingLabel.textContent = perKg
+          ? "Expected selling price (UGX/kg)"
+          : "Expected selling price (UGX/bird)";
       }
     });
 
