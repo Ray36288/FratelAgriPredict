@@ -264,8 +264,12 @@
       status.textContent = snapshot.name + " · " +
         (snapshot.current_age_days == null ? "Age not available" : "Day " + fmt(snapshot.current_age_days)) +
         " · " + fmt(snapshot.live_birds) + " live birds · " +
-        (snapshot.age_confirmed ? "placement age confirmed" : "initial placement age not confirmed");
+        (snapshot.age_confirmed ? "placement age confirmed" : "age based on the saved legacy date; farmer verification required");
     }
+    const ageConfirmField = $("#pcConfirmCurrentBatchAgeField");
+    const ageConfirmInput = $("#pcConfirmCurrentBatchAge");
+    if (ageConfirmField) ageConfirmField.hidden = snapshot.age_confirmed === true;
+    if (ageConfirmInput) ageConfirmInput.checked = false;
     setAutoNumberInput("#pcBirdsPerBatch", snapshot.initial_birds, false);
     setAutoNumberInput("#pcDaysToHarvest", snapshot.target_age_days, false);
     setAutoNumberInput("#pcCurrentTargetAge", snapshot.target_age_days, false);
@@ -463,8 +467,9 @@
     const source = selectedBatchRecord();
     const snapshot = selectedBatchSnapshot();
     if (!source || !snapshot) throw new Error("Select the current active farm batch to use as the forecast starting point.");
-    if (!snapshot.age_confirmed) {
-      throw new Error("Record the actual initial age at placement in Batch Information before forecasting from this flock.");
+    const ageVerified = snapshot.age_confirmed === true || $("#pcConfirmCurrentBatchAge")?.checked === true;
+    if (!ageVerified) {
+      throw new Error("Verify the current flock age using Batch Information or confirm it against your farm records.");
     }
     const currentAge = readRequiredNumberFromSnapshot(snapshot.current_age_days, "Current batch age");
     if (currentAge > currentTargetAge) {
@@ -552,7 +557,10 @@
         name:String(snapshot.name || source.name || "Current batch"),
         as_of_date:localDateValue(),
         placement_date:snapshot.placement_date,
-        age_confirmed:snapshot.age_confirmed === true,
+        age_confirmed:ageVerified,
+        age_confirmation_source:snapshot.age_confirmed === true
+          ? "batch-information"
+          : "farmer-confirmed-legacy-age",
         current_age_days:currentAge,
         target_age_days:currentTargetAge,
         initial_birds:Math.max(1, Math.floor(num(snapshot.initial_birds) || 1)),
