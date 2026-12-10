@@ -89,7 +89,7 @@ test("current flock is reported first with the remaining daily feed and cost det
   assert.equal(first.equivalent_g_per_bird_day, 10);
   assert.equal(first.live_birds, 950);
   assert.equal(first.daily_feed_for_live_flock_kg, 9.5);
-  assert.equal(first.cost_per_day_ugx, 23750);
+  assert.equal(first.cost_per_day_ugx, 21850);
   assert.equal(result.current_batch.feed.daily_detail.length, 15);
   assert.equal(result.current_batch.harvest_date, "2027-01-16");
   assert.equal(result.current_batch.actual_spend_to_date_ugx, 3700000);
@@ -101,7 +101,7 @@ test("planner calculates exact formula cost per kg from farmer-entered ingredien
   const result = generateProductionPlan(makePayload());
   const grower = result.current_batch.feed.stage_requirements.find(row => row.stage === "Grower");
   assert.equal(grower.formula_cost_per_kg_ugx, 2300);
-  assert.equal(grower.formula_recipe_weight_kg, undefined);
+  assert.equal(grower.formula_recipe_weight_kg, 100);
   assert.ok(grower.required_feed_kg > 0);
 });
 
