@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const html = readFileSync(new URL("../broiler-dashboard.html", import.meta.url), "utf8");
 const js = readFileSync(new URL("../broiler-project-calculator.js", import.meta.url), "utf8");
+const dashboard = readFileSync(new URL("../broiler-dashboard.js", import.meta.url), "utf8");
 const edge = readFileSync(new URL("../supabase/functions/production-plans/index.ts", import.meta.url), "utf8");
 const engine = readFileSync(new URL("../supabase/functions/production-plans/production-planner.ts", import.meta.url), "utf8");
 
@@ -13,14 +14,58 @@ test("Project Calculator is available in desktop and mobile navigation", () => {
   assert.match(html, /broiler-project-calculator\.js/);
 });
 
-test("Investment planner imports the Variables daily intake curve", () => {
-  assert.match(js, /dailyFeedIntakeKgPerBird/);
-  assert.match(html, /Import daily feed intake from Variables/);
-  assert.match(html, /pcIntakeTemplate/);
-  assert.match(html, /pcIntakeStatus/);
+test("Project Calculator selects a live farm batch as the forecast baseline", () => {
+  assert.match(html, /pcCurrentBatch/);
+  assert.match(js, /getProjectCalculatorBatch/);
+  assert.match(dashboard, /getProjectCalculatorBatch:/);
+  assert.match(js, /current_batch:/);
+  assert.match(engine, /payload\.current_batch/);
+  assert.doesNotMatch(html, /pcIntakeTemplate/);
 });
 
-test("Only Variables intake is imported; formulas and ingredient costs are independent", () => {
+test("Daily feed intake can be edited inside the calculator in the Variables layout", () => {
+  assert.match(html, /pcDailyIntakeEditor/);
+  assert.match(js, /data-pc-intake-day/);
+  assert.match(js, /Equivalent \(g\/bird\/day\)/);
+  assert.match(js, /Daily feed for live flock/);
+  assert.match(js, /Cost per day/);
+  assert.match(js, /values_edited_in_calculator:true/);
+  assert.doesNotMatch(js, /Complete the intake values under Variables/);
+});
+
+test("Daily intake appendix appears at the end of the investment report", () => {
+  const warnings = html.indexOf('id="pcWarnings"');
+  const appendix = html.indexOf('id="pcDailyIntakeReport"');
+  assert.ok(warnings >= 0 && appendix > warnings);
+  assert.match(js, /function renderDailyIntakeReport/);
+  assert.match(js, /renderDailyIntakeReport\(result, payload\)/);
+});
+
+test("Investment period accepts days, months and years", () => {
+  assert.match(html, /pcPlanningPeriodValue/);
+  assert.match(html, /pcPlanningPeriodUnit/);
+  assert.match(html, /option value="days"/);
+  assert.match(html, /option value="months"/);
+  assert.match(html, /option value="years"/);
+  assert.match(js, /planning_period_value/);
+  assert.match(js, /planning_period_unit/);
+  assert.match(engine, /planning_period_unit/);
+});
+
+test("Report separates current flock returns, next batches and end-period spending", () => {
+  assert.match(html, /pcCurrentBatchFinance/);
+  assert.match(html, /pcFutureBatchTable/);
+  assert.match(html, /pcCashFlowTable/);
+  assert.match(js, /Current batch projected sales/);
+  assert.match(js, /Current batch projected profit/);
+  assert.match(js, /Spending by end of selected period/);
+  assert.match(js, /Additional money to spend by period end/);
+  assert.match(js, /Full project spending commitment/);
+  assert.match(engine, /spend_by_period_end_ugx/);
+  assert.match(engine, /additional_funding_required_by_period_end_ugx/);
+});
+
+test("Formula builder calculates recipe costs from farmer-entered ingredients", () => {
   assert.match(js, /pcFormulaBuilder/);
   assert.match(js, /unit_price_ugx_per_kg/);
   assert.match(js, /quantity_kg/);
@@ -28,29 +73,28 @@ test("Only Variables intake is imported; formulas and ingredient costs are indep
   assert.doesNotMatch(html, /pcFormulaBrooding|pcFormulaStarter|pcFormulaGrower|pcFormulaFinisher/);
 });
 
-test("First batch report contains all six required daily Variables columns", () => {
-  const reportMarkup = html + js;
+test("Current batch detail includes the required six Variables-style feeding values", () => {
   for (const heading of [
     "Daily intake (kg/bird)",
     "Equivalent (g/bird/day)",
-    "Live birds (automatic)",
+    "Live birds (forecast)",
     "Daily feed for live flock (kg)",
     "Cost per day (UGX)",
     "Flock age"
-  ]) assert.ok(reportMarkup.includes(heading), "Missing daily report heading: " + heading);
+  ]) assert.ok(js.includes(heading), "Missing current-batch report heading: " + heading);
   assert.match(html, /pcFirstBatchTable/);
-  assert.match(js, /daily_detail/);
+  assert.match(js, /current_batch\.feed\.daily_detail/);
 });
 
-test("Investment plan is capped at 50 production days and 24 planning months", () => {
+test("Investment planner retains the 50-day batch cap and 10-year planning cap", () => {
   assert.match(html, /max="50"/);
-  assert.match(html, /24 months/);
   assert.match(engine, /MAX_PRODUCTION_DAYS = 50/);
-  assert.match(engine, /MAX_PLANNING_MONTHS = 24/);
+  assert.match(engine, /periodValue > 120/);
+  assert.match(engine, /periodValue > 10/);
 });
 
-test("Investment report includes future batches, capital, procurement and monthly cashflow", () => {
-  assert.match(html, /pcFutureBatchTable/);
+test("Investment report includes formula details, procurement, capital and cash flow", () => {
+  assert.match(html, /pcFormulaReport/);
   assert.match(html, /pcCapitalBreakdownTable/);
   assert.match(html, /pcProcurementTable/);
   assert.match(html, /pcCashFlowTable/);
