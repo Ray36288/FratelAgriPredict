@@ -233,6 +233,45 @@
         adjustedDays: requestedDays !== defaultDays
       };
     },
+    getProjectCalculatorBatch: (batchId) => {
+      const batch = data.batches.find(item => String(item.id) === String(batchId));
+      if (!batch) return null;
+      const stats = calculate(batch);
+      const feedRecords = Array.isArray(stats.feedRecords) ? stats.feedRecords : [];
+      const feedSpendKnown = feedRecords.length > 0 && feedRecords.every(record =>
+        number(record.totalCost) > 0 || number(record.unitPrice) > 0
+      );
+      const actualFeedCost = feedSpendKnown
+        ? feedRecords.reduce((sum, record) => {
+            const quantity = Math.max(0, number(record.quantity));
+            const recorded = number(record.totalCost);
+            return sum + (recorded > 0 ? recorded : quantity * Math.max(0, number(record.unitPrice)));
+          }, 0)
+        : null;
+      const basis = flockDateBasis(batch);
+      return {
+        id: batch.id,
+        name: batch.name || "Unnamed batch",
+        status: batch.status || "active",
+        placement_date: basis?.date || batch.placementDate || "",
+        initial_age_days: batch.initialAgeDays || null,
+        current_age_days: stats.age ?? null,
+        target_age_days: stats.targetAge ?? null,
+        initial_birds: number(batch.initialBirds),
+        live_birds: number(stats.alive),
+        mortality_birds: number(stats.mortality),
+        birds_sold: number(stats.sold),
+        actual_chick_cost_ugx: number(stats.chickCost),
+        actual_feed_cost_ugx: actualFeedCost,
+        actual_feed_cost_known: feedSpendKnown,
+        actual_other_costs_ugx: number(stats.expenses) + number(stats.healthCost),
+        actual_sales_revenue_ugx: number(stats.revenue),
+        house_name: String(batch.house || batch.houseName || batch.house_name || ""),
+        daily_intake_kg_per_bird: Array.isArray(batch.dailyFeedIntakeKgPerBird)
+          ? batch.dailyFeedIntakeKgPerBird.slice()
+          : []
+      };
+    },
     calculateBirdSaleAmount,
     getSellingPriceAtDate
   };
