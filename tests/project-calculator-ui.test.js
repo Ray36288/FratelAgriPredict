@@ -25,6 +25,12 @@ test("Project Calculator selects a live farm batch as the forecast baseline", ()
   assert.doesNotMatch(html, /pcIntakeTemplate/);
 });
 
+test("All daily intake stage tables are open when the calculator loads", () => {
+  assert.match(js, /return '<details class="feed-intake-stage" open>'/);
+  assert.match(js, /Day 22–50/);
+  assert.match(html, /pcDailyIntakeEditor/);
+});
+
 test("Daily feed intake can be edited inside the calculator in the Variables layout", () => {
   assert.match(html, /pcDailyIntakeEditor/);
   assert.match(js, /data-pc-intake-day/);
