@@ -509,17 +509,12 @@
     const currentActualFeedCost = readRequiredNumber("#pcCurrentActualFeedCost", "Current batch feed spend to date", 0);
     const currentRemainingOther = readRequiredNumber("#pcCurrentRemainingCosts", "Current batch remaining other costs", 0);
 
-    const automaticInterval = houses.length === 1
-      ? harvestDays + houses[0].turnaround_days
-      : harvestDays;
-
     return {
       plan_name:String($("#pcPlanName")?.value || "").trim() || "Broiler investment plan",
       project_location:projectLocation,
       start_date:startDate,
       planning_period_value:periodValue,
       planning_period_unit:periodUnit,
-      batch_interval_days:Math.max(1, automaticInterval),
       days_to_harvest:harvestDays,
       birds_per_batch:birds,
       expected_mortality_percent:mortality,
@@ -793,7 +788,10 @@
       summaryCard("Additional money to spend by period end", money(summary.additional_spend_by_period_end_ugx)),
       summaryCard("Sales revenue by period end (actual + expected)", money(summary.revenue_by_period_end_ugx)),
       summaryCard("Projected surplus by period end", money(summary.projected_surplus_by_period_end_ugx)),
-      summaryCard("Additional funding needed by period end", money(summary.additional_funding_required_by_period_end_ugx)),
+      summaryCard("Additional funding needed by period end", money(summary.additional_funding_required_by_period_end_ugx),
+        "After expected sales income and the farmer's contribution"),
+      summaryCard("Peak financing requirement", money(summary.indicative_financing_required_ugx),
+        "Highest projected cash shortfall during the planned batch cycles"),
       summaryCard("Full-cycle project profit after capital", money(summary.projected_project_surplus_after_capital_ugx))
     ].join("");
 
