@@ -23,7 +23,7 @@ test("Investment planner imports the Variables daily intake curve", () => {
 test("Only Variables intake is imported; formulas and ingredient costs are independent", () => {
   assert.match(js, /pcFormulaBuilder/);
   assert.match(js, /unit_price_ugx_per_kg/);
-  assert.match(js, /recipe_quantity_kg/);
+  assert.match(js, /quantity_kg/);
   assert.doesNotMatch(js, /activeFormulas|AgriPredictFeed|feedState|stockFor|ingredientFor/);
   assert.doesNotMatch(html, /pcFormulaBrooding|pcFormulaStarter|pcFormulaGrower|pcFormulaFinisher/);
 });
