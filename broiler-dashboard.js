@@ -264,6 +264,20 @@
         birds_sold: number(stats.sold),
         actual_feed_consumed_kg: number(stats.feedConsumed),
         actual_chick_cost_ugx: number(stats.chickCost),
+        chick_price_per_bird_ugx: number(batch.chickCost),
+        actual_mortality_percent: number(batch.initialBirds) > 0
+          ? number(stats.mortality) / number(batch.initialBirds) * 100
+          : null,
+        average_sale_price_per_bird_ugx: number(stats.sold) > 0
+          ? number(stats.revenue) / number(stats.sold)
+          : null,
+        latest_average_weight_kg: number(stats.latestWeight?.averageWeight) > 0
+          ? number(stats.latestWeight.averageWeight)
+          : null,
+        average_sale_price_per_kg_ugx: number(stats.sold) > 0 &&
+          number(stats.latestWeight?.averageWeight) > 0
+          ? number(stats.revenue) / (number(stats.sold) * number(stats.latestWeight.averageWeight))
+          : null,
         actual_feed_cost_ugx: actualFeedCost,
         actual_feed_cost_known: feedSpendKnown,
         actual_other_costs_ugx: number(stats.expenses) + number(stats.healthCost),
