@@ -21,7 +21,7 @@
   <script src="broiler-overview-analytics.js?v=20261203-2" defer></script>
   <script src="broiler-capex.js?v=20261203-1" defer></script>
   <script src="agri-forecast-intelligence.js?v=20261209-1" defer></script>
-  <script src="broiler-project-calculator.js?v=20261210-8" defer></script>
+  <script src="broiler-project-calculator.js?v=20261210-9" defer></script>
   <link rel="icon" type="image/svg+xml" href="images/fratel-favicon.svg">
   <link rel="stylesheet" href="fratel-brand.css">
 </head>
@@ -2901,8 +2901,8 @@
           <div class="page-heading">
             <div>
               <span class="eyebrow">INVESTMENT & PRODUCTION PLANNING</span>
-              <h1>24-month Investment Planner</h1>
-              <p>Build a first-batch production plan, then use it to schedule future batches and estimate the funding required.</p>
+              <h1>Production &amp; Investment Planner</h1>
+              <p>Start with an active flock, then forecast the next batches and the money required over your chosen period.</p>
             </div>
           </div>
 
@@ -2925,7 +2925,7 @@
                 <div class="form-field"><label for="pcPlanningPeriodUnit">Period unit</label><select id="pcPlanningPeriodUnit"><option value="days">Days</option><option value="months" selected>Months</option><option value="years">Years</option></select></div>
                 <div class="form-field"><label for="pcDaysToHarvest">Harvest age for future batches (maximum 50 days)</label><input id="pcDaysToHarvest" type="number" min="1" max="50" step="1" placeholder="e.g. 35" required></div>
                 <div class="form-field"><label for="pcBirdsPerBatch">Birds in each future batch</label><input id="pcBirdsPerBatch" type="number" min="1" step="1" placeholder="Number of chicks" required></div>
-                <div class="form-field"><label for="pcMortality">Expected mortality for future batches (%)</label><input id="pcMortality" type="number" min="0" max="100" step="0.1" placeholder="Enter expected mortality" required></div>
+                <div class="form-field"><label for="pcMortality">Expected additional mortality for the current flock and future batches (%)</label><input id="pcMortality" type="number" min="0" max="100" step="0.1" placeholder="Enter expected mortality" required><small class="field-help">Applied from the forecast start to the remaining current flock and to each future batch.</small></div>
                 <div class="form-field"><label for="pcCurrentActualFeedCost">Current batch feed spend to date (UGX)</label><input id="pcCurrentActualFeedCost" type="number" min="0" step="any" placeholder="Enter recorded feed expenditure" required></div>
                 <div class="form-field"><label for="pcCurrentRemainingCosts">Expected other costs still to spend on current batch (UGX)</label><input id="pcCurrentRemainingCosts" type="number" min="0" step="any" value="0" required></div>
                 <div class="form-field form-field-full"><small class="field-help">Current-batch bird numbers, age, sales and recorded expenses are read from farm records. Enter feed spend if the existing records do not contain complete feed prices. The intake curve below is a private copy for this investment plan.</small></div>
