@@ -2900,133 +2900,141 @@
         <section class="app-page" id="projectCalculatorPage" data-page="project-calculator">
           <div class="page-heading">
             <div>
-              <span class="eyebrow">PRODUCTION PLANNING</span>
-              <h1>Project Calculator</h1>
-              <p>Plan batches, feed purchases, production costs and expected sales across your chosen number of months.</p>
+              <span class="eyebrow">INVESTMENT & PRODUCTION PLANNING</span>
+              <h1>24-month Investment Planner</h1>
+              <p>Build a first-batch production plan, then use it to schedule future batches and estimate the funding required.</p>
             </div>
           </div>
 
           <div id="pcServiceStatus" class="pc-status" role="status" aria-live="polite">
-            Checking the Python planning service…
+            Checking the secure investment planner…
           </div>
 
           <form id="pcPlanForm" class="pc-plan-form">
             <article class="content-panel">
               <div class="panel-heading">
-                <div><h2>1. Production plan</h2><p>Set the planning window and the rules for placing new batches.</p></div>
+                <div><h2>1. Production basics</h2><p>Enter the first batch. The planner will reuse these assumptions for later batches.</p></div>
               </div>
               <div class="form-grid">
-                <div class="form-field">
-                  <label for="pcPlanName">Plan name</label>
-                  <input id="pcPlanName" type="text" placeholder="e.g. 2027 broiler expansion plan">
-                </div>
-                <div class="form-field">
-                  <label for="pcStartDate">First placement date</label>
-                  <input id="pcStartDate" type="date" required>
-                </div>
-                <div class="form-field">
-                  <label for="pcPlanningMonths">Planning period (months)</label>
-                  <input id="pcPlanningMonths" type="number" min="1" max="120" step="1" placeholder="Enter months" required>
-                </div>
-                <div class="form-field">
-                  <label for="pcBatchInterval">Days between planned batches</label>
-                  <input id="pcBatchInterval" type="number" min="1" step="1" placeholder="e.g. 35" required>
-                </div>
-                <div class="form-field">
-                  <label for="pcDaysToHarvest">Days from placement to harvest</label>
-                  <input id="pcDaysToHarvest" type="number" min="1" max="365" step="1" placeholder="Enter growing days" required>
-                </div>
-                <div class="form-field">
-                  <label for="pcBirdsPerBatch">Birds placed in each batch</label>
-                  <input id="pcBirdsPerBatch" type="number" min="1" step="1" placeholder="Enter bird count" required>
-                </div>
+                <div class="form-field"><label for="pcPlanName">Investment plan name</label><input id="pcPlanName" type="text" placeholder="e.g. Broiler expansion plan"></div>
+                <div class="form-field"><label for="pcProjectLocation">Where will production take place?</label><input id="pcProjectLocation" type="text" placeholder="Village, parish, sub-county, district" required></div>
+                <div class="form-field"><label for="pcStartDate">First batch placement date</label><input id="pcStartDate" type="date" required></div>
+                <div class="form-field"><label for="pcPlanningMonths">Investment planning period</label><select id="pcPlanningMonths"><option value="24" selected>24 months</option><option value="18">18 months</option><option value="12">12 months</option><option value="6">6 months</option><option value="3">3 months</option></select></div>
+                <div class="form-field"><label for="pcDaysToHarvest">Days to harvest (maximum 50)</label><input id="pcDaysToHarvest" type="number" min="1" max="50" step="1" placeholder="e.g. 35" required></div>
+                <div class="form-field"><label for="pcBirdsPerBatch">Birds in each batch</label><input id="pcBirdsPerBatch" type="number" min="1" step="1" placeholder="Number of chicks" required></div>
+                <div class="form-field"><label for="pcMortality">Expected mortality (%)</label><input id="pcMortality" type="number" min="0" max="100" step="0.1" placeholder="Enter expected mortality" required></div>
                 <div class="form-field form-field-full">
-                  <label for="pcIntakeTemplate">Daily intake curve to use</label>
-                  <select id="pcIntakeTemplate" required>
-                    <option value="">Select a saved batch intake curve</option>
-                  </select>
-                  <small class="field-help">The selected batch supplies the saved daily intake values. Each planned batch starts again at bird Day 1. Blank intake days stay missing; the calculator does not fill them with assumed values.</small>
+                  <label for="pcIntakeTemplate">Import daily feed intake from Variables</label>
+                  <select id="pcIntakeTemplate" required><option value="">Choose a saved batch intake curve</option></select>
+                  <small class="field-help">This is the only information imported from the existing farm system. The values are copied into this plan as a snapshot; your saved Variables data will not be changed.</small>
+                  <p class="pc-intake-status" id="pcIntakeStatus" aria-live="polite">Select a batch to import its daily intake.</p>
                 </div>
               </div>
             </article>
 
             <article class="content-panel">
               <div class="panel-heading">
-                <div><h2>2. Poultry houses</h2><p>House capacity and cleaning time determine whether batches can overlap.</p></div>
+                <div><h2>2. Poultry houses</h2><p>The planner checks capacity and automatically assigns each future batch to an available house.</p></div>
                 <button type="button" class="btn btn-outline" id="pcAddHouseBtn">+ Add house</button>
               </div>
               <div id="pcHouseRows" class="pc-house-rows">
                 <div class="pc-house-row" data-house-row>
-                  <div class="form-field"><label>House name</label><input type="text" data-house-name placeholder="e.g. House A" required></div>
-                  <div class="form-field"><label>Capacity (birds)</label><input type="number" data-house-capacity min="1" step="1" placeholder="Capacity" required></div>
-                  <div class="form-field"><label>Cleaning / turnaround (days)</label><input type="number" data-house-turnaround min="0" step="1" placeholder="Days" required></div>
+                  <div class="form-field"><label>House name / location</label><input type="text" data-house-name placeholder="e.g. House A" required></div>
+                  <div class="form-field"><label>Maximum bird capacity</label><input type="number" data-house-capacity min="1" step="1" placeholder="Birds" required></div>
+                  <div class="form-field"><label>Cleaning / downtime (days)</label><input type="number" data-house-turnaround min="0" step="1" placeholder="Days" required></div>
                   <button type="button" class="text-button danger-text pc-remove-house" data-remove-house disabled>Remove</button>
                 </div>
               </div>
+              <p class="form-help">A house cannot be reused until the batch is harvested and the entered cleaning / downtime period has passed.</p>
             </article>
 
             <article class="content-panel">
               <div class="panel-heading">
-                <div><h2>3. Feeding programme</h2><p>Choose the saved formula for each feeding stage. Formula edits in this calculator will not change Feed Management records.</p></div>
+                <div><h2>3. Create the feed formulas</h2><p>Enter each stage recipe once. The calculator calculates the exact ingredient-based cost per kg.</p></div>
               </div>
-              <div class="pc-stage-grid">
-                <div class="form-field"><label for="pcFormulaBrooding">Brooding · Days 1–7</label><select id="pcFormulaBrooding"><option value="">Select Brooding formula</option></select></div>
-                <div class="form-field"><label for="pcFormulaStarter">Starter · Days 8–14</label><select id="pcFormulaStarter"><option value="">Select Starter formula</option></select></div>
-                <div class="form-field"><label for="pcFormulaGrower">Grower · Days 15–21</label><select id="pcFormulaGrower"><option value="">Select Grower formula</option></select></div>
-                <div class="form-field"><label for="pcFormulaFinisher">Finisher · Day 22 onward</label><select id="pcFormulaFinisher"><option value="">Select Finisher formula</option></select></div>
+              <div id="pcFormulaBuilder" class="pc-stage-formula-grid">
+                <p class="empty-message">Loading formula builder…</p>
               </div>
-              <div class="pc-subheading"><h3>Temporary formula adjustments</h3><p>Change recipe quantities for this plan only. Saved formulas in Feed Management are not altered.</p></div>
-              <div id="pcFormulaAdjustments" class="pc-formula-adjustments"><p class="empty-message">Select formulas to make temporary recipe adjustments.</p></div>
-              <div class="pc-subheading"><h3>Ingredient prices and current stock</h3><p>Prices begin with the latest ingredient catalogue prices. You can change them for this scenario only.</p></div>
-              <div id="pcIngredientInputs" class="table-container"><p class="empty-message">Select formulas to list their ingredients.</p></div>
             </article>
 
             <article class="content-panel">
               <div class="panel-heading">
-                <div><h2>4. Sales and other costs</h2><p>These inputs determine projected sales, break-even and profit. Leave unknown values blank; incomplete totals will be identified.</p></div>
+                <div><h2>4. Sales and running costs</h2><p>Use supplier quotations or recent local market prices. Enter zero only where a cost genuinely does not apply.</p></div>
               </div>
               <div class="form-grid">
-                <div class="form-field"><label for="pcMortality">Expected mortality (%)</label><input id="pcMortality" type="number" min="0" max="100" step="0.1" placeholder="Enter expected mortality"></div>
-                <div class="form-field"><label for="pcSellingBasis">Selling price basis</label><select id="pcSellingBasis"><option value="per_bird">Per bird</option><option value="per_kg">Per kg liveweight</option></select></div>
-                <div class="form-field"><label for="pcSellingPrice">Expected selling price (UGX)</label><input id="pcSellingPrice" type="number" min="0" step="any" placeholder="Enter expected price"></div>
-                <div class="form-field" id="pcAverageWeightField"><label for="pcAverageWeight">Expected harvest weight (kg/bird)</label><input id="pcAverageWeight" type="number" min="0.001" step="any" placeholder="Required for price per kg"></div>
-                <div class="form-field"><label for="pcChickPrice">Chick purchase price (UGX/bird)</label><input id="pcChickPrice" type="number" min="0" step="any" placeholder="Enter cost per chick"></div>
-                <div class="form-field"><label for="pcVaccines">Vaccines and medication (UGX/batch)</label><input id="pcVaccines" type="number" min="0" step="any" placeholder="Optional"></div>
-                <div class="form-field"><label for="pcLitter">Litter and bedding (UGX/batch)</label><input id="pcLitter" type="number" min="0" step="any" placeholder="Optional"></div>
-                <div class="form-field"><label for="pcHeating">Heating and electricity (UGX/batch)</label><input id="pcHeating" type="number" min="0" step="any" placeholder="Optional"></div>
-                <div class="form-field"><label for="pcLabour">Labour (UGX/batch)</label><input id="pcLabour" type="number" min="0" step="any" placeholder="Optional"></div>
-                <div class="form-field"><label for="pcTransport">Transport and marketing (UGX/batch)</label><input id="pcTransport" type="number" min="0" step="any" placeholder="Optional"></div>
-                <div class="form-field form-field-full"><label for="pcOtherCosts">Other production costs (UGX/batch)</label><input id="pcOtherCosts" type="number" min="0" step="any" placeholder="Optional"></div>
+                <div class="form-field"><label for="pcChickPrice">Cost per day-old chick (UGX)</label><input id="pcChickPrice" type="number" min="0" step="any" placeholder="UGX per chick" required></div>
+                <div class="form-field"><label for="pcSellingBasis">How will birds be sold?</label><select id="pcSellingBasis"><option value="per_bird">Per bird</option><option value="per_kg">Per kg liveweight</option></select></div>
+                <div class="form-field"><label for="pcSellingPrice">Expected selling price (UGX)</label><input id="pcSellingPrice" type="number" min="0" step="any" placeholder="Based on buyer quotation" required></div>
+                <div class="form-field" id="pcAverageWeightField" hidden><label for="pcAverageWeight">Expected harvest weight (kg/bird)</label><input id="pcAverageWeight" type="number" min="0.001" step="any" placeholder="Expected liveweight"></div>
+                <div class="form-field"><label for="pcVaccines">Vaccines and medication (UGX/batch)</label><input id="pcVaccines" type="number" min="0" step="any" value="0" required></div>
+                <div class="form-field"><label for="pcLitter">Litter and bedding (UGX/batch)</label><input id="pcLitter" type="number" min="0" step="any" value="0" required></div>
+                <div class="form-field"><label for="pcHeating">Heating, water and electricity (UGX/batch)</label><input id="pcHeating" type="number" min="0" step="any" value="0" required></div>
+                <div class="form-field"><label for="pcLabour">Labour (UGX/batch)</label><input id="pcLabour" type="number" min="0" step="any" value="0" required></div>
+                <div class="form-field"><label for="pcTransport">Transport and marketing (UGX/batch)</label><input id="pcTransport" type="number" min="0" step="any" value="0" required></div>
+                <div class="form-field"><label for="pcOtherCosts">Other operating costs (UGX/batch)</label><input id="pcOtherCosts" type="number" min="0" step="any" value="0" required></div>
               </div>
-              <label class="pc-confirm-costs"><input id="pcCostsComplete" type="checkbox"> I have included all other production expenses for each batch.</label>
+              <label class="pc-confirm-costs"><input id="pcCostsComplete" type="checkbox" required> I have included all recurring production costs, including any costs entered as zero because they do not apply.</label>
+            </article>
+
+            <article class="content-panel">
+              <div class="panel-heading">
+                <div><h2>5. Setup and funding</h2><p>These one-time setup costs are separate from the cost of raising each batch.</p></div>
+              </div>
+              <div class="form-grid">
+                <div class="form-field"><label for="pcCapexBuildings">Land preparation / poultry houses (UGX)</label><input id="pcCapexBuildings" type="number" min="0" step="any" value="0" required></div>
+                <div class="form-field"><label for="pcCapexEquipment">Feeders, drinkers and equipment (UGX)</label><input id="pcCapexEquipment" type="number" min="0" step="any" value="0" required></div>
+                <div class="form-field"><label for="pcCapexUtilities">Water, electricity and biosecurity (UGX)</label><input id="pcCapexUtilities" type="number" min="0" step="any" value="0" required></div>
+                <div class="form-field"><label for="pcCapexStorage">Feed store and other facilities (UGX)</label><input id="pcCapexStorage" type="number" min="0" step="any" value="0" required></div>
+                <div class="form-field"><label for="pcOwnerContribution">Farmer's own contribution (UGX)</label><input id="pcOwnerContribution" type="number" min="0" step="any" value="0" required></div>
+              </div>
+              <p class="form-help">Enter the cost of assets still required for this project. If an asset is already available and no new spending is needed, enter zero. For a bank submission, supporting quotations and ownership documents will still be required.</p>
             </article>
 
             <p id="pcFormError" class="form-error" role="alert"></p>
             <div class="pc-actions">
-              <button type="submit" class="btn btn-primary" id="pcPreviewBtn">Calculate production plan</button>
-              <button type="button" class="btn btn-secondary" id="pcSaveBtn" disabled>Save as production plan</button>
+              <button type="submit" class="btn btn-primary" id="pcPreviewBtn">Generate investment plan</button>
+              <button type="button" class="btn btn-secondary" id="pcSaveBtn" disabled>Save investment plan</button>
               <button type="button" class="btn btn-outline" id="pcSavedPlansBtn">View saved plans</button>
             </div>
           </form>
 
           <section id="pcResults" class="pc-results" hidden aria-live="polite">
             <div class="page-heading pc-results-heading">
-              <div><span class="eyebrow">SCENARIO RESULTS</span><h2 id="pcResultTitle">Production plan</h2><p id="pcResultDates"></p></div>
+              <div><span class="eyebrow">INVESTMENT REPORT</span><h2 id="pcResultTitle">Production investment plan</h2><p id="pcResultDates"></p></div>
               <div class="pc-actions"><button type="button" class="btn btn-outline" id="pcPrintBtn">Print report</button></div>
             </div>
             <div id="pcSummaryCards" class="pc-summary-grid"></div>
-            <article class="content-panel"><div class="panel-heading"><div><h2>Consolidated ingredient purchasing</h2><p>Requirements across all scheduled batches, less opening stock.</p></div></div><div id="pcProcurementTable" class="table-container"></div></article>
-            <article class="content-panel"><div class="panel-heading"><div><h2>Batch production reports</h2><p>Open a batch to inspect stage feed requirements, ingredient quantities and expected sales.</p></div></div><div id="pcBatchReports" class="pc-batch-reports"></div></article>
-            <article class="content-panel"><div class="panel-heading"><div><h2>Monthly cash flow</h2><p>Projected ingredient purchases and other costs against expected sales.</p></div></div><div id="pcCashFlowTable" class="table-container"></div></article>
-            <article class="content-panel"><div class="panel-heading"><div><h2>Assumptions and missing information</h2></div></div><ul id="pcWarnings" class="pc-warnings"></ul></article>
+            <article class="content-panel">
+              <div class="panel-heading"><div><h2>Batch 1 — Detailed daily feeding and cost plan</h2><p>The six daily Variables columns, from Day 1 through the selected harvest age.</p></div></div>
+              <div id="pcFirstBatchTable" class="table-container pc-report-scroll"></div>
+            </article>
+            <article class="content-panel">
+              <div class="panel-heading"><div><h2>Feed formulas and ingredient cost build-up</h2><p>Recipe quantities, ingredient prices, formula weight and exact cost per kg.</p></div></div>
+              <div id="pcFormulaReport" class="pc-formula-report"></div>
+            </article>
+            <article class="content-panel">
+              <div class="panel-heading"><div><h2>Future batches — 24-month production schedule</h2><p>Summary view of what to produce, when and where. Batch 1 is shown in detail above.</p></div></div>
+              <div id="pcFutureBatchTable" class="table-container pc-report-scroll"></div>
+            </article>
+            <article class="content-panel">
+              <div class="panel-heading"><div><h2>Total ingredient requirements</h2><p>Ingredient quantities and estimated spend across all planned batches.</p></div></div>
+              <div id="pcProcurementTable" class="table-container pc-report-scroll"></div>
+            </article>
+            <article class="content-panel">
+              <div class="panel-heading"><div><h2>Monthly cash flow and funding required</h2><p>When the project needs money, when it receives sales income and the maximum funding gap.</p></div></div>
+              <div id="pcCashFlowTable" class="table-container pc-report-scroll"></div>
+            </article>
+            <article class="content-panel">
+              <div class="panel-heading"><div><h2>Assumptions and important notes</h2><p>Review these carefully before using the report for a financing decision.</p></div></div>
+              <ul id="pcWarnings" class="pc-warnings"></ul>
+            </article>
           </section>
 
           <section id="pcSavedPlans" class="content-panel pc-saved-plans" hidden>
-            <div class="panel-heading"><div><h2>Saved production plans</h2><p>Previously saved planning scenarios for this farm.</p></div><button type="button" class="btn btn-outline" id="pcRefreshSavedBtn">Refresh</button></div>
+            <div class="panel-heading"><div><h2>Saved investment plans</h2><p>Private to the signed-in user and independent of operational farm records.</p></div><button type="button" class="btn btn-outline" id="pcRefreshSavedBtn">Refresh</button></div>
             <div id="pcSavedPlansList"></div>
           </section>
         </section>
-
 
         <!-- =================================================
              BATCH SETTINGS
