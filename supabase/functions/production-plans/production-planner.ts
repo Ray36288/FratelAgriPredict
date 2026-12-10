@@ -175,7 +175,6 @@ function prepareFormulas(rawFormulas: any): Map<string, Dict> {
 
 function scheduleBatches(config: Dict, horizonEnd: string, currentBatch?: Dict): Dict[] {
   const start = parseDate(config.start_date, "start_date");
-  const interval = numberValue(config.batch_interval_days, "automatic batch interval", 1, true);
   const harvestDays = numberValue(config.days_to_harvest, "days_to_harvest", 1, true);
   if (harvestDays > MAX_PRODUCTION_DAYS) {
     throw new PlanValidationError("A batch can have a maximum of 50 production days.");
@@ -239,11 +238,19 @@ function scheduleBatches(config: Dict, horizonEnd: string, currentBatch?: Dict):
       house_capacity_birds: house.capacity_birds,
       house_utilisation_percent: roundTo(birds / house.capacity_birds * 100, 2),
     });
-    // House is unavailable on harvest day and through the full cleaning period.
+    // A house is unavailable on harvest day and through the full cleaning period.
+    // Re-evaluate every house immediately so another ready house is not left idle.
     house.available_from = addDays(harvest, house.turnaround_days + 1);
-    requestedDate = addDays(requestedDate, interval);
-    if (number === MAX_PLANNED_BATCHES && requestedDate <= horizonEnd) {
-      throw new PlanValidationError("The plan exceeds " + MAX_PLANNED_BATCHES + " scheduled batches.");
+    requestedDate = placement;
+    if (number === MAX_PLANNED_BATCHES) {
+      const nextAvailable = houses.reduce((earliest, candidate) => {
+        const candidateDate = candidate.available_from > requestedDate
+          ? candidate.available_from : requestedDate;
+        return candidateDate < earliest ? candidateDate : earliest;
+      }, "9999-12-31");
+      if (nextAvailable <= horizonEnd) {
+        throw new PlanValidationError("The plan exceeds " + MAX_PLANNED_BATCHES + " scheduled batches.");
+      }
     }
   }
   return scheduled;
@@ -557,7 +564,6 @@ export function generateProductionPlan(payload: Dict): Dict {
     }
   }
 
-  const interval = numberValue(payload.batch_interval_days, "automatic batch interval", 1, true);
   const houses = payload.houses;
   if (!Array.isArray(houses) || !houses.length) throw new PlanValidationError("Add at least one poultry house.");
   const currentHouseMatches = adjustedCurrent.house_name
@@ -787,7 +793,6 @@ export function generateProductionPlan(payload: Dict): Dict {
     planning_period_days: periodDays,
     placement_window_end_date: horizonEnd,
     last_scheduled_harvest_date: lastHarvest,
-    batch_interval_days: interval,
     days_to_harvest: harvestDays,
     birds_per_batch: birds,
     current_batch: {
