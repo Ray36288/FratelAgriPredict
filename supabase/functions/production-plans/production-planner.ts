@@ -11,7 +11,8 @@ export const STAGES = [
 
 const MAX_PLANNED_BATCHES = 240;
 const MAX_PRODUCTION_DAYS = 50;
-const MAX_PLANNING_MONTHS = 24;
+const MAX_PLANNING_MONTHS = 120;
+const MAX_PLANNING_DAYS = 3650;
 type Dict = Record<string, any>;
 
 export class PlanValidationError extends Error {
@@ -172,7 +173,7 @@ function prepareFormulas(rawFormulas: any): Map<string, Dict> {
   return prepared;
 }
 
-function scheduleBatches(config: Dict, horizonEnd: string): Dict[] {
+function scheduleBatches(config: Dict, horizonEnd: string, currentBatch?: Dict): Dict[] {
   const start = parseDate(config.start_date, "start_date");
   const interval = numberValue(config.batch_interval_days, "automatic batch interval", 1, true);
   const harvestDays = numberValue(config.days_to_harvest, "days_to_harvest", 1, true);
@@ -198,7 +199,15 @@ function scheduleBatches(config: Dict, horizonEnd: string): Dict[] {
     if (capacity >= birds) {
       houses.push({
         house_id: houseId, house_name: name, capacity_birds: capacity,
-        turnaround_days: turnaround, available_from: start,
+        turnaround_days: turnaround, available_from: (() => {
+          const activeHouseName = String(currentBatch?.house_name || "").trim().toLowerCase();
+          const isOccupied = activeHouseName
+            ? activeHouseName === name.toLowerCase()
+            : index === 0;
+          return isOccupied && currentBatch?.harvest_date
+            ? addDays(String(currentBatch.harvest_date), turnaround + 1)
+            : start;
+        })(),
       });
     }
   }
@@ -355,60 +364,211 @@ function calculateBatchFeed(batch: Dict, intakeCurve: any[], formulas: Map<strin
   };
 }
 
+function calculateRemainingCurrentBatchFeed(current: Dict, intakeCurve: any[], formulas: Map<string, Dict>, mortalityPct: number): Dict {
+  const currentAge = current.current_age_at_start;
+  const targetAge = current.target_age_days;
+  const liveAtStart = current.live_birds_at_start;
+  const remainingDays = Math.max(0, targetAge - currentAge);
+  const dailyDetail: Dict[] = [];
+  const stageTotals: Dict = {};
+  const ingredients = new Map<string, Dict>();
+  let totalFeed = 0;
+  let totalCost = 0;
+  for (const stage of STAGES) {
+    const formula = formulas.get(stage.id);
+    stageTotals[stage.id] = {
+      stage: stage.name,
+      formula_name: formula?.name ?? null,
+      formula_cost_per_kg_ugx: formula?.cost_per_kg_ugx ?? null,
+      days: 0, required_feed_kg: 0, feed_cost_ugx: 0,
+    };
+  }
+  for (let offset = 1; offset <= remainingDays; offset++) {
+    const age = currentAge + offset;
+    const stage = stageForAge(age);
+    if (!stage) continue;
+    const formula = formulas.get(stage.id);
+    const intakeRaw = intakeCurve[age - 1];
+    if (intakeRaw === null || intakeRaw === undefined || intakeRaw === "") {
+      throw new PlanValidationError("Daily feed intake is missing for current batch Day " + age + ".");
+    }
+    const intake = numberValue(intakeRaw, "Daily intake for current batch Day " + age, 0.000001);
+    const survivalShare = remainingDays <= 1 ? 0 : (offset - 1) / (remainingDays - 1);
+    const liveBirds = Math.max(0, Math.round(liveAtStart * (1 - mortalityPct / 100 * survivalShare)));
+    const feedKg = roundTo(liveBirds * intake, 6);
+    const costPerKg = formula?.cost_per_kg_ugx ?? null;
+    if (!formula) throw new PlanValidationError("A " + stage.name + " formula is required for current batch Day " + age + ".");
+    const dailyCost = roundTo(feedKg * costPerKg, 2);
+    const date = addDays(current.start_date, offset);
+    dailyDetail.push({
+      date, flock_age_day: age, stage: stage.name, formula_name: formula.name,
+      daily_intake_kg_per_bird: intake,
+      equivalent_g_per_bird_day: roundTo(intake * 1000, 3),
+      live_birds: liveBirds,
+      daily_feed_for_live_flock_kg: feedKg,
+      formula_cost_per_kg_ugx: costPerKg,
+      cost_per_day_ugx: dailyCost,
+    });
+    totalFeed += feedKg;
+    totalCost += dailyCost;
+    const stageRow = stageTotals[stage.id];
+    stageRow.days += 1;
+    stageRow.required_feed_kg += feedKg;
+    stageRow.feed_cost_ugx += dailyCost;
+    for (const item of formula.items) {
+      const amount = feedKg * item.recipe_quantity_kg / formula.recipe_weight_kg;
+      const lineCost = amount * item.unit_price_ugx_per_kg;
+      if (!ingredients.has(item.ingredient_id)) {
+        ingredients.set(item.ingredient_id, {
+          ingredient_id: item.ingredient_id,
+          ingredient_name: item.ingredient_name,
+          required_kg: 0,
+          ingredient_cost_ugx: 0,
+        });
+      }
+      const line = ingredients.get(item.ingredient_id)!;
+      line.required_kg += amount;
+      line.ingredient_cost_ugx += lineCost;
+    }
+  }
+  const ingredientRows = Array.from(ingredients.values()).map(line => ({
+    ...line,
+    required_kg: roundTo(line.required_kg, 6),
+    ingredient_cost_ugx: roundTo(line.ingredient_cost_ugx, 2),
+    weighted_average_price_ugx_per_kg: line.required_kg > 0
+      ? roundTo(line.ingredient_cost_ugx / line.required_kg, 4) : null,
+  }));
+  const stages = Object.values(stageTotals).map((row: any) => ({
+    ...row,
+    required_feed_kg: roundTo(row.required_feed_kg, 6),
+    feed_cost_ugx: roundTo(row.feed_cost_ugx, 2),
+  }));
+  return {
+    feed_required_kg: roundTo(totalFeed, 6),
+    feed_cost_ugx: roundTo(totalCost, 2),
+    daily_detail: dailyDetail,
+    ingredients: ingredientRows,
+    stage_requirements: stages,
+    remaining_days: remainingDays,
+  };
+}
+
 export function generateProductionPlan(payload: Dict): Dict {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
     throw new PlanValidationError("The production plan request must be an object.");
   }
   const start = parseDate(payload.start_date, "start_date");
-  const months = numberValue(payload.planning_months, "planning_months", 1, true);
-  if (months > MAX_PLANNING_MONTHS) {
-    throw new PlanValidationError("The planning period cannot exceed 24 months.");
+  const periodValue = numberValue(payload.planning_period_value, "Planning period", 1, true);
+  const periodUnit = String(payload.planning_period_unit || "").toLowerCase();
+  if (!["days", "months", "years"].includes(periodUnit)) {
+    throw new PlanValidationError("Choose days, months or years for the planning period.");
   }
-  const horizonEnd = addDays(addMonths(start, months), -1);
+  if ((periodUnit === "days" && periodValue > MAX_PLANNING_DAYS) ||
+      (periodUnit === "months" && periodValue > 120) ||
+      (periodUnit === "years" && periodValue > 10)) {
+    throw new PlanValidationError("The planning period cannot exceed 10 years (3,650 days).");
+  }
+  const horizonEnd = periodUnit === "days"
+    ? addDays(start, periodValue - 1)
+    : addDays(addMonths(start, periodValue * (periodUnit === "years" ? 12 : 1)), -1);
+  const periodDays = Math.floor((new Date(horizonEnd + "T00:00:00.000Z").getTime() -
+    new Date(start + "T00:00:00.000Z").getTime()) / 86400000) + 1;
+
   const harvestDays = numberValue(payload.days_to_harvest, "days_to_harvest", 1, true);
   if (harvestDays > MAX_PRODUCTION_DAYS) {
-    throw new PlanValidationError("A batch can have a maximum of 50 production days.");
+    throw new PlanValidationError("A future batch can have a maximum of 50 production days.");
   }
   const birds = numberValue(payload.birds_per_batch, "birds_per_batch", 1, true);
   const mortalityPct = numberValue(payload.expected_mortality_percent,
     "Expected mortality percentage", 0);
-  if (mortalityPct > 100) {
-    throw new PlanValidationError("Expected mortality cannot exceed 100%.");
-  }
+  if (mortalityPct > 100) throw new PlanValidationError("Expected mortality cannot exceed 100%.");
   const location = String(payload.project_location || "").trim();
   if (!location) throw new PlanValidationError("Enter the farm / production location for the investment report.");
 
-  const formulas = prepareFormulas(payload.formulas ?? []);
-  for (const stage of STAGES) {
-    if (harvestDays >= stage.start_day && !formulas.has(stage.id)) {
-      throw new PlanValidationError("Create and complete the " + stage.name + " formula. It is used before the selected harvest age.");
-    }
+  const rawCurrent = payload.current_batch;
+  if (!rawCurrent || typeof rawCurrent !== "object" || Array.isArray(rawCurrent)) {
+    throw new PlanValidationError("Select the current active farm batch to use as the forecast starting point.");
   }
+  const currentName = String(rawCurrent.name || "").trim();
+  if (!currentName) throw new PlanValidationError("The selected current batch has no name.");
+  if (rawCurrent.age_confirmed !== true) {
+    throw new PlanValidationError("Record the actual initial age at placement in Batch Information before forecasting the current flock.");
+  }
+  const currentAsOf = parseDate(rawCurrent.as_of_date, "Current batch snapshot date");
+  const currentPlacement = parseDate(rawCurrent.placement_date, "Current batch placement date");
+  const startOffset = Math.floor((new Date(start + "T00:00:00.000Z").getTime() -
+    new Date(currentAsOf + "T00:00:00.000Z").getTime()) / 86400000);
+  if (startOffset < 0) throw new PlanValidationError("The forecast start date cannot be earlier than the selected current batch snapshot date.");
+  const currentAgeNow = numberValue(rawCurrent.current_age_days, "Current batch age", 1, true);
+  const currentTargetAge = numberValue(rawCurrent.target_age_days, "Current batch target harvest age", 1, true);
+  if (currentTargetAge > MAX_PRODUCTION_DAYS) throw new PlanValidationError("The current batch target harvest age exceeds the 50-day model limit.");
+  if (currentAgeNow > currentTargetAge) {
+    throw new PlanValidationError("The current batch is already older than its target harvest age. Update its harvest target or close the batch first.");
+  }
+  const liveNow = numberValue(rawCurrent.live_birds, "Current batch live birds", 0, true);
+  const actualInitialBirds = numberValue(rawCurrent.initial_birds, "Current batch initial birds", 1, true);
+  const currentHarvestDate = addDays(currentAsOf, currentTargetAge - currentAgeNow);
+  const currentAgeAtStart = currentAgeNow + startOffset;
+  const elapsedToHarvest = Math.min(Math.max(0, currentTargetAge - currentAgeNow), startOffset);
+  const remainingLifeAtSnapshot = Math.max(1, currentTargetAge - currentAgeNow);
+  const liveAtStart = Math.max(0, Math.round(liveNow *
+    (1 - mortalityPct / 100 * elapsedToHarvest / remainingLifeAtSnapshot)));
+  const adjustedCurrent = {
+    id: String(rawCurrent.id || ""),
+    name: currentName,
+    as_of_date: currentAsOf,
+    placement_date: currentPlacement,
+    current_age_days: currentAgeNow,
+    current_age_at_start: Math.min(currentTargetAge, currentAgeAtStart),
+    target_age_days: currentTargetAge,
+    live_birds_at_start: liveAtStart,
+    initial_birds: actualInitialBirds,
+    actual_birds_sold: numberValue(rawCurrent.birds_sold ?? 0, "Current batch birds already sold", 0, true),
+    actual_chick_cost_ugx: numberValue(rawCurrent.actual_chick_cost_ugx ?? 0, "Current batch chick cost already spent", 0),
+    actual_feed_cost_ugx: numberValue(rawCurrent.actual_feed_cost_ugx, "Current batch feed spend to date", 0),
+    actual_feed_consumed_kg: numberValue(rawCurrent.actual_feed_consumed_kg ?? 0, "Current batch feed consumed to date", 0),
+    actual_other_costs_ugx: numberValue(rawCurrent.actual_other_costs_ugx ?? 0, "Current batch other costs to date", 0),
+    actual_sales_revenue_ugx: numberValue(rawCurrent.actual_sales_revenue_ugx ?? 0, "Current batch actual sales revenue", 0),
+    remaining_other_costs_ugx: numberValue(rawCurrent.remaining_other_costs_ugx ?? 0, "Current batch remaining other costs", 0),
+    house_name: String(rawCurrent.house_name || payload.current_batch_house_name || "").trim(),
+    start_date: start,
+    harvest_date: currentHarvestDate,
+  };
 
+  const formulas = prepareFormulas(payload.formulas ?? []);
   const intakeCurve = payload.daily_intake_kg_per_bird;
-  if (!Array.isArray(intakeCurve) || intakeCurve.length < harvestDays) {
-    throw new PlanValidationError("Import daily feed intake from Variables through Day " + harvestDays + ".");
+  if (!Array.isArray(intakeCurve) || intakeCurve.length < Math.max(harvestDays, currentTargetAge)) {
+    throw new PlanValidationError("Enter daily intake values from Day 1 through Day " +
+      Math.max(harvestDays, currentTargetAge) + ".");
   }
-  for (let index = 0; index < harvestDays; index++) {
+  for (let index = 0; index < Math.max(harvestDays, currentTargetAge); index++) {
     const value = intakeCurve[index];
     if (value === null || value === undefined || value === "") {
-      throw new PlanValidationError("Daily feed intake is missing for flock Day " + (index + 1) + ". Complete it under Variables before calculating.");
+      throw new PlanValidationError("Daily feed intake is missing for flock Day " + (index + 1) + ".");
     }
     numberValue(value, "Daily intake for flock age " + (index + 1), 0.000001);
   }
-
-  const rawPrices = payload.ingredient_prices_ugx_per_kg || {};
-  if (typeof rawPrices !== "object" || Array.isArray(rawPrices)) {
-    throw new PlanValidationError("Ingredient prices must be included in each formula recipe.");
+  for (const stage of STAGES) {
+    const currentUsesStage = currentTargetAge > currentAgeAtStart && stage.end_day >= currentAgeAtStart + 1 && stage.start_day <= currentTargetAge;
+    const futureUsesStage = harvestDays >= stage.start_day;
+    if ((currentUsesStage || futureUsesStage) && !formulas.has(stage.id)) {
+      throw new PlanValidationError("Create and complete the " + stage.name + " formula. It is required by the current or next batches.");
+    }
   }
+
   const interval = numberValue(payload.batch_interval_days, "automatic batch interval", 1, true);
-  const batchesToPlan = scheduleBatches(payload, horizonEnd);
-
-  const chickPrice = numberValue(payload.chick_price_per_bird_ugx, "Chick purchase price per bird", 0);
-  const sale = payload.selling_price;
-  if (!sale || typeof sale !== "object" || Array.isArray(sale)) {
-    throw new PlanValidationError("Enter the expected selling price.");
+  const houses = payload.houses;
+  if (!Array.isArray(houses) || !houses.length) throw new PlanValidationError("Add at least one poultry house.");
+  const currentHouseMatches = adjustedCurrent.house_name
+    ? houses.some((house: Dict) => String(house.name || "").trim().toLowerCase() === adjustedCurrent.house_name.toLowerCase())
+    : houses.length >= 1;
+  if (!currentHouseMatches) {
+    throw new PlanValidationError("Add the current flock's house to the poultry house list so the planner knows when it becomes available.");
   }
+  const futureBatchesToPlan = scheduleBatches(payload, horizonEnd, adjustedCurrent);
+
+  const sale = payload.selling_price;
+  if (!sale || typeof sale !== "object" || Array.isArray(sale)) throw new PlanValidationError("Enter the expected selling price.");
   const saleBasis = String(sale.basis || "");
   if (saleBasis !== "per_bird" && saleBasis !== "per_kg") {
     throw new PlanValidationError("Choose whether birds will be sold per bird or per kilogram.");
@@ -417,7 +577,7 @@ export function generateProductionPlan(payload: Dict): Dict {
   const averageWeight = saleBasis === "per_kg"
     ? numberValue(sale.average_harvest_weight_kg, "Expected harvest weight", 0.001)
     : null;
-
+  const chickPrice = numberValue(payload.chick_price_per_bird_ugx, "Chick purchase price per bird", 0);
   const rawOtherCosts = payload.other_costs_per_batch_ugx;
   if (!rawOtherCosts || typeof rawOtherCosts !== "object" || Array.isArray(rawOtherCosts)) {
     throw new PlanValidationError("Enter each other production cost per batch, using zero where it does not apply.");
@@ -430,11 +590,21 @@ export function generateProductionPlan(payload: Dict): Dict {
     throw new PlanValidationError("Confirm that all other production expenses have been included before generating the investment report.");
   }
   const otherCostTotal = roundTo(Object.values(otherCosts).reduce((sum: number, value: any) => sum + value, 0), 2);
+  const capitalInvestment = numberValue(payload.capital_investment_ugx, "One-time setup / capital investment", 0);
+  const ownerContribution = numberValue(payload.owner_contribution_ugx ?? 0, "Owner contribution", 0);
 
-  const capitalInvestment = numberValue(payload.capital_investment_ugx,
-    "One-time setup / capital investment", 0);
-  const ownerContribution = numberValue(payload.owner_contribution_ugx ?? 0,
-    "Owner contribution", 0);
+  const currentFeed = calculateRemainingCurrentBatchFeed(adjustedCurrent, intakeCurve, formulas, mortalityPct);
+  const currentRemainingBirdsToSell = Math.max(0, Math.round(liveAtStart * (1 - mortalityPct / 100)));
+  const currentRemainingSaleQuantity = saleBasis === "per_kg"
+    ? currentRemainingBirdsToSell * averageWeight! : currentRemainingBirdsToSell;
+  const currentRemainingRevenue = roundTo(currentRemainingSaleQuantity * saleAmount, 2);
+  const currentProjectedRevenue = roundTo(adjustedCurrent.actual_sales_revenue_ugx + currentRemainingRevenue, 2);
+  const currentActualSpend = roundTo(
+    adjustedCurrent.actual_chick_cost_ugx + adjustedCurrent.actual_feed_cost_ugx + adjustedCurrent.actual_other_costs_ugx, 2);
+  const currentRemainingCost = roundTo(currentFeed.feed_cost_ugx + adjustedCurrent.remaining_other_costs_ugx, 2);
+  const currentProjectedCost = roundTo(currentActualSpend + currentRemainingCost, 2);
+  const currentProjectedProfit = roundTo(currentProjectedRevenue - currentProjectedCost, 2);
+  const currentRemainingHarvestDate = adjustedCurrent.harvest_date;
 
   const batches: Dict[] = [];
   const globalIngredients = new Map<string, Dict>();
@@ -442,84 +612,67 @@ export function generateProductionPlan(payload: Dict): Dict {
   const cashEvent = (month: string): Dict => {
     if (!cashEvents.has(month)) {
       cashEvents.set(month, {
-        month,
-        feed_cost_ugx: 0,
-        chick_and_other_costs_ugx: 0,
-        capital_investment_ugx: 0,
-        owner_contribution_ugx: 0,
-        sales_revenue_ugx: 0,
+        month, feed_cost_ugx: 0, chick_and_other_costs_ugx: 0,
+        capital_investment_ugx: 0, owner_contribution_ugx: 0, sales_revenue_ugx: 0,
       });
     }
     return cashEvents.get(month)!;
   };
-
-  let totalFeedRequired = 0;
-  let totalFeedCost = 0;
-  let totalChickCost = 0;
-  let totalOtherCost = 0;
-  let totalRevenue = 0;
-  let totalBirdsSold = 0;
-
-  for (const batch of batchesToPlan) {
-    const feed = calculateBatchFeed(batch, intakeCurve, formulas, mortalityPct);
-    const ingredientRows = feed.ingredients;
-    ingredientRows.forEach((line: Dict) => {
-      if (!globalIngredients.has(line.ingredient_id)) {
-        globalIngredients.set(line.ingredient_id, {
-          ingredient_id: line.ingredient_id,
-          ingredient_name: line.ingredient_name,
-          required_kg: 0,
-          ingredient_cost_ugx: 0,
-        });
-      }
-      const overall = globalIngredients.get(line.ingredient_id)!;
-      overall.required_kg += line.required_kg;
-      overall.ingredient_cost_ugx += line.ingredient_cost_ugx;
-    });
-
-    const feedKg = feed.feed_required_kg;
-    const feedCost = feed.feed_cost_ugx;
-    if (feedKg === null || feedCost === null) {
-      throw new PlanValidationError("The first or a future batch has incomplete daily feed values or formula costs.");
+  const mergeIngredients = (rows: Dict[]) => rows.forEach(line => {
+    if (!globalIngredients.has(line.ingredient_id)) {
+      globalIngredients.set(line.ingredient_id, {
+        ingredient_id: line.ingredient_id, ingredient_name: line.ingredient_name,
+        required_kg: 0, ingredient_cost_ugx: 0,
+      });
     }
-    totalFeedRequired += feedKg;
-    totalFeedCost += feedCost;
-
+    const overall = globalIngredients.get(line.ingredient_id)!;
+    overall.required_kg += line.required_kg;
+    overall.ingredient_cost_ugx += line.ingredient_cost_ugx;
+  });
+  mergeIngredients(currentFeed.ingredients);
+  futureBatchesToPlan.forEach(batch => {
+    const feed = calculateBatchFeed(batch, intakeCurve, formulas, mortalityPct);
+    if (feed.feed_required_kg === null || feed.feed_cost_ugx === null) {
+      throw new PlanValidationError("A future batch has incomplete daily feed or formula-cost information.");
+    }
+    mergeIngredients(feed.ingredients);
     const chickCost = roundTo(batch.birds_placed * chickPrice, 2);
-    const otherBatchCost = otherCostTotal;
-    const operatingCost = roundTo(feedCost + chickCost + otherBatchCost, 2);
+    const operatingCost = roundTo(feed.feed_cost_ugx + chickCost + otherCostTotal, 2);
     const soldBirds = Math.max(0, Math.round(batch.birds_placed * (1 - mortalityPct / 100)));
     const saleQuantity = saleBasis === "per_kg" ? soldBirds * averageWeight! : soldBirds;
     const revenue = roundTo(saleQuantity * saleAmount, 2);
     const profit = roundTo(revenue - operatingCost, 2);
-
     feed.daily_detail.forEach((row: Dict) => {
       const event = cashEvent(String(row.date).slice(0, 7));
       event.feed_cost_ugx += row.cost_per_day_ugx || 0;
     });
     const placeEvent = cashEvent(batch.placement_date.slice(0, 7));
-    placeEvent.chick_and_other_costs_ugx += chickCost + otherBatchCost;
+    placeEvent.chick_and_other_costs_ugx += chickCost + otherCostTotal;
     const harvestEvent = cashEvent(batch.harvest_date.slice(0, 7));
     harvestEvent.sales_revenue_ugx += revenue;
-
-    totalChickCost += chickCost;
-    totalOtherCost += otherBatchCost;
-    totalRevenue += revenue;
-    totalBirdsSold += soldBirds;
-
     batches.push({
-      ...batch,
-      feed,
-      ingredient_requirements: ingredientRows,
-      chick_purchase_cost_ugx: chickCost,
-      other_production_costs_ugx: otherBatchCost,
+      ...batch, feed, chick_purchase_cost_ugx: chickCost,
+      other_production_costs_ugx: otherCostTotal,
       total_operating_cost_ugx: operatingCost,
       expected_birds_sold: soldBirds,
       sales_revenue_ugx: revenue,
       estimated_operating_profit_ugx: profit,
     });
-  }
+  });
 
+  // Record the current flock's future feed spend in the cash-flow forecast.
+  currentFeed.daily_detail.forEach((row: Dict) => {
+    const event = cashEvent(String(row.date).slice(0, 7));
+    event.feed_cost_ugx += row.cost_per_day_ugx || 0;
+  });
+  if (adjustedCurrent.remaining_other_costs_ugx > 0) {
+    const event = cashEvent(currentRemainingHarvestDate.slice(0, 7));
+    event.chick_and_other_costs_ugx += adjustedCurrent.remaining_other_costs_ugx;
+  }
+  if (currentRemainingHarvestDate >= start && currentRemainingHarvestDate <= horizonEnd) {
+    const harvestEvent = cashEvent(currentRemainingHarvestDate.slice(0, 7));
+    harvestEvent.sales_revenue_ugx += currentRemainingRevenue;
+  }
   const capexEvent = cashEvent(start.slice(0, 7));
   capexEvent.capital_investment_ugx += capitalInvestment;
   capexEvent.owner_contribution_ugx += ownerContribution;
@@ -532,15 +685,43 @@ export function generateProductionPlan(payload: Dict): Dict {
       ? roundTo(line.ingredient_cost_ugx / line.required_kg, 4) : null,
   })).sort((a, b) => String(a.ingredient_name).toLowerCase().localeCompare(String(b.ingredient_name).toLowerCase()));
 
+  const futureFeedKg = batches.reduce((sum, batch) => sum + batch.feed.feed_required_kg, 0);
+  const futureFeedCost = batches.reduce((sum, batch) => sum + batch.feed.feed_cost_ugx, 0);
+  const futureChickCost = batches.reduce((sum, batch) => sum + batch.chick_purchase_cost_ugx, 0);
+  const futureOtherCost = batches.reduce((sum, batch) => sum + batch.other_production_costs_ugx, 0);
+  const allFeedKg = roundTo(currentFeed.feed_required_kg + futureFeedKg, 6);
+  const totalFeedCost = roundTo(adjustedCurrent.actual_feed_cost_ugx + currentFeed.feed_cost_ugx + futureFeedCost, 2);
+  const totalChickCost = roundTo(adjustedCurrent.actual_chick_cost_ugx + futureChickCost, 2);
+  const totalOtherCost = roundTo(adjustedCurrent.actual_other_costs_ugx +
+    adjustedCurrent.remaining_other_costs_ugx + futureOtherCost, 2);
   const totalOperatingCost = roundTo(totalFeedCost + totalChickCost + totalOtherCost, 2);
+  const totalRevenue = roundTo(currentProjectedRevenue +
+    batches.reduce((sum, batch) => sum + batch.sales_revenue_ugx, 0), 2);
   const totalProjectOutlay = roundTo(totalOperatingCost + capitalInvestment, 2);
   const operatingProfit = roundTo(totalRevenue - totalOperatingCost, 2);
   const projectProfitAfterCapital = roundTo(totalRevenue - totalProjectOutlay, 2);
 
+  const periodFeedSpend = currentFeed.daily_detail.reduce((sum: number, row: Dict) =>
+    row.date <= horizonEnd ? sum + Number(row.cost_per_day_ugx || 0) : sum, 0) +
+    batches.reduce((sum: number, batch: Dict) => sum + batch.feed.daily_detail.reduce((batchSum: number, row: Dict) =>
+      row.date <= horizonEnd ? batchSum + Number(row.cost_per_day_ugx || 0) : batchSum, 0), 0);
+  const periodPlacedCost = batches.reduce((sum, batch) =>
+    batch.placement_date <= horizonEnd ? sum + batch.chick_purchase_cost_ugx + batch.other_production_costs_ugx : sum, 0);
+  const periodCurrentOther = currentRemainingHarvestDate <= horizonEnd ? adjustedCurrent.remaining_other_costs_ugx : 0;
+  const spendByPeriodEnd = roundTo(currentActualSpend + periodFeedSpend + periodPlacedCost +
+    periodCurrentOther + capitalInvestment, 2);
+  const revenueByPeriodEnd = roundTo(adjustedCurrent.actual_sales_revenue_ugx +
+    (currentRemainingHarvestDate <= horizonEnd ? currentRemainingRevenue : 0) +
+    batches.reduce((sum, batch) => sum + (batch.harvest_date <= horizonEnd ? batch.sales_revenue_ugx : 0), 0), 2);
+  const additionalSpendByPeriodEnd = roundTo(spendByPeriodEnd - currentActualSpend, 2);
+  const fundingNeedByPeriodEnd = roundTo(Math.max(0,
+    additionalSpendByPeriodEnd - ownerContribution), 2);
+
   const monthly: Dict[] = [];
   let cursor = monthStart(start);
   const lastHarvest = batches.reduce((latest, batch) =>
-    batch.harvest_date > latest ? batch.harvest_date : latest, batches[0].harvest_date);
+    batch.harvest_date > latest ? batch.harvest_date : latest,
+    currentRemainingHarvestDate > horizonEnd ? currentRemainingHarvestDate : horizonEnd);
   const lastMonth = monthStart(lastHarvest);
   let cumulativeCash = 0;
   let peakFundingGap = 0;
@@ -550,7 +731,8 @@ export function generateProductionPlan(payload: Dict): Dict {
       month: key, feed_cost_ugx: 0, chick_and_other_costs_ugx: 0,
       capital_investment_ugx: 0, owner_contribution_ugx: 0, sales_revenue_ugx: 0,
     };
-    const totalOutflow = event.feed_cost_ugx + event.chick_and_other_costs_ugx + event.capital_investment_ugx;
+    const totalOutflow = event.feed_cost_ugx + event.chick_and_other_costs_ugx + event.capital_investment_ugx +
+      event.chick_and_other_costs_ugx;
     const net = event.sales_revenue_ugx + event.owner_contribution_ugx - totalOutflow;
     cumulativeCash += net;
     peakFundingGap = Math.max(peakFundingGap, -cumulativeCash);
@@ -567,68 +749,96 @@ export function generateProductionPlan(payload: Dict): Dict {
     });
     cursor = addMonths(cursor, 1);
   }
-
   const maxMonthlyGap = monthly.reduce((max, row) => Math.max(max, row.funding_gap_ugx), 0);
+  const currentActualCostKnown = rawCurrent.actual_feed_cost_ugx !== null &&
+    rawCurrent.actual_feed_cost_ugx !== undefined && rawCurrent.actual_feed_cost_ugx !== "";
   const warnings = [
-    "Only the daily feed-intake curve was imported from Variables. All formulas, ingredient prices, house capacities, mortality and financial assumptions belong to this saved scenario.",
-    "Expected mortality is spread evenly across the selected growing period to estimate daily live birds. Actual mortality is rarely perfectly even; replace this assumption with a day-specific survival schedule when reliable flock history is available.",
-    "All planned batches are assumed to start with day-old chicks. The same daily intake curve, stage formulas, bird placement quantity, mortality rate and selling-price assumptions are reused for each future batch.",
-    "Formula recipes are costed from entered ingredient weights and prices only. Protein, energy, amino-acid, mineral, vitamin and feed-quality adequacy are not yet validated; have each ration checked by a qualified poultry nutritionist or feed professional.",
+    "The selected current batch's recorded age, bird balance, sales and farm expenses are used as the starting point. Verify the source records before sharing this report with a lender.",
+    "Current-batch feed spend to date is entered or imported as a recorded amount. If historical feed purchases or prices are incomplete, the total project cost will be incomplete until corrected.",
+    "Future batches reuse the selected current batch's daily intake profile, farmer-entered stage formulas, expected mortality, batch size and selling-price assumptions. These are forecasts, not guarantees.",
+    "Expected mortality is spread evenly across the remaining current batch cycle and each future batch. Actual mortality timing may differ.",
+    "Formula recipes are costed from entered ingredient weights and prices only. Protein, energy, amino-acid, mineral, vitamin and feed-quality adequacy are not validated; obtain a qualified poultry nutrition review.",
     "No feed-wastage allowance is added. Calculated feed is the modelled flock requirement, not an additional purchasing buffer.",
-    "Ingredient and selling prices are held constant over the planning horizon. Future price inflation, foreign-exchange changes and market-price movements are not predicted.",
-    "The forecast assumes all expected sale birds can be sold at the entered price. Buyer demand, offtake agreements, grading losses and payment delays are not independently verified.",
-    "New batches are placed automatically at the calculated interval and assigned to the earliest available suitable house. Harvest and cleaning days are blocked from reuse.",
-    "The report includes batches placed within the planning window and follows each of them through harvest, even when the final harvest falls just beyond the 24-month placement window.",
-    "Feed cash expenditure is allocated to the month in which the feed is consumed. Chicks and other batch expenses are allocated to placement month; sales are allocated to harvest month.",
-    "The project return does not yet include bank interest, loan fees, taxes, depreciation or a lender's repayment schedule. The indicative funding requirement is a cash-flow estimate, not a loan approval amount.",
-    "The farm location, house capacities, prices, setup costs and other financial inputs are supplied by the farmer and have not been independently verified.",
+    "Ingredient and selling prices are held constant over the forecast period. Inflation, foreign exchange and market-price changes are not predicted.",
+    "The forecast assumes expected birds can be sold at the entered price. Buyer demand, grading losses, payment delays and offtake agreements are not independently verified.",
+    "The indicated end-of-period spending includes recorded costs already incurred for the current batch plus forecast spending and one-time setup costs due by that date. Costs for scheduled batches that mature after the period are shown in the full-cycle commitment, not as already spent by period-end.",
+    "The report does not yet include bank interest, loan fees, taxes, depreciation or a lender repayment schedule. The funding figure is a planning estimate, not loan approval.",
+    "All house capacities, prices, setup costs and farmer-entered assumptions remain subject to supporting quotations, invoices and independent verification.",
   ];
+  if (!currentActualCostKnown) warnings.push("Actual feed expenditure for the current batch was manually entered because the farm records did not contain a complete priced feed-consumption history.");
   if (capitalInvestment === 0) warnings.push("Capital investment is recorded as zero. Confirm whether buildings, equipment, land preparation, water, power and storage costs are already covered.");
-  if (ownerContribution === 0) warnings.push("No owner contribution was entered; the estimated funding gap assumes the project is fully externally financed.");
-  if (totalProjectOutlay > 0 && totalRevenue < totalProjectOutlay) {
-    warnings.push("Projected sales do not fully recover total operating and capital outlay within the planned batches.");
-  }
+  if (ownerContribution === 0) warnings.push("No farmer contribution was entered; the indicative remaining funding estimate assumes no owner funds are available.");
+  if (totalRevenue < totalProjectOutlay) warnings.push("Projected total sales do not fully recover recorded, operating and capital outlay across the full forecast commitment.");
 
   return {
     plan_name: String(payload.plan_name || "Broiler investment plan"),
     project_location: location,
     currency: "UGX",
     planning_start_date: start,
-    planning_months: months,
+    planning_period_value: periodValue,
+    planning_period_unit: periodUnit,
+    planning_period_days: periodDays,
     placement_window_end_date: horizonEnd,
     last_scheduled_harvest_date: lastHarvest,
     batch_interval_days: interval,
     days_to_harvest: harvestDays,
     birds_per_batch: birds,
-    scheduled_batch_count: batches.length,
+    current_batch: {
+      ...adjustedCurrent,
+      live_birds_at_harvest: currentRemainingBirdsToSell,
+      actual_spend_to_date_ugx: currentActualSpend,
+      actual_revenue_to_date_ugx: adjustedCurrent.actual_sales_revenue_ugx,
+      remaining_feed_required_kg: currentFeed.feed_required_kg,
+      remaining_feed_cost_ugx: currentFeed.feed_cost_ugx,
+      remaining_other_costs_ugx: adjustedCurrent.remaining_other_costs_ugx,
+      remaining_total_cost_ugx: currentRemainingCost,
+      projected_total_cost_ugx: currentProjectedCost,
+      expected_remaining_birds_sold: currentRemainingBirdsToSell,
+      expected_remaining_sales_revenue_ugx: currentRemainingRevenue,
+      projected_sales_revenue_ugx: currentProjectedRevenue,
+      projected_operating_profit_ugx: currentProjectedProfit,
+      feed: currentFeed,
+    },
+    scheduled_batch_count: batches.length + 1,
+    future_batch_count: batches.length,
     batches,
-    first_batch_detail: batches[0]?.feed?.daily_detail || [],
+    first_batch_detail: currentFeed.daily_detail,
     ingredient_procurement: ingredients,
     monthly_cash_flow: monthly,
     financial_summary: {
-      total_birds_placed: batches.reduce((sum, batch) => sum + batch.birds_placed, 0),
-      expected_birds_sold: totalBirdsSold,
-      total_feed_required_kg: roundTo(totalFeedRequired, 6),
-      total_feed_cost_ugx: roundTo(totalFeedCost, 2),
-      total_ingredient_cost_ugx: roundTo(totalFeedCost, 2),
-      total_chick_purchase_cost_ugx: roundTo(totalChickCost, 2),
-      total_other_production_costs_ugx: roundTo(totalOtherCost, 2),
+      total_birds_placed: actualInitialBirds + batches.reduce((sum, batch) => sum + batch.birds_placed, 0),
+      expected_birds_sold: adjustedCurrent.actual_birds_sold + currentRemainingBirdsToSell +
+        batches.reduce((sum, batch) => sum + batch.expected_birds_sold, 0),
+      total_feed_required_kg: allFeedKg,
+      total_feed_cost_ugx: totalFeedCost,
+      total_ingredient_cost_ugx: totalFeedCost,
+      total_chick_purchase_cost_ugx: totalChickCost,
+      total_other_production_costs_ugx: totalOtherCost,
+      actual_spend_to_date_ugx: currentActualSpend,
+      remaining_spend_commitment_ugx: roundTo(currentRemainingCost + futureFeedCost + futureChickCost + futureOtherCost + capitalInvestment, 2),
       total_operating_cost_ugx: totalOperatingCost,
       capital_investment_ugx: roundTo(capitalInvestment, 2),
       total_project_investment_ugx: totalProjectOutlay,
+      spend_by_period_end_ugx: spendByPeriodEnd,
+      additional_spend_by_period_end_ugx: additionalSpendByPeriodEnd,
+      revenue_by_period_end_ugx: revenueByPeriodEnd,
+      projected_surplus_by_period_end_ugx: roundTo(revenueByPeriodEnd - spendByPeriodEnd, 2),
       owner_contribution_ugx: roundTo(ownerContribution, 2),
+      additional_funding_required_by_period_end_ugx: fundingNeedByPeriodEnd,
       indicative_financing_required_ugx: roundTo(maxMonthlyGap, 2),
-      total_sales_revenue_ugx: roundTo(totalRevenue, 2),
+      total_sales_revenue_ugx: totalRevenue,
       projected_operating_profit_ugx: operatingProfit,
       projected_project_surplus_after_capital_ugx: projectProfitAfterCapital,
-      break_even_sale_price_per_bird_ugx: totalBirdsSold > 0
-        ? roundTo(totalOperatingCost / totalBirdsSold, 2) : null,
+      break_even_sale_price_per_bird_ugx: (adjustedCurrent.actual_birds_sold + currentRemainingBirdsToSell +
+        batches.reduce((sum, batch) => sum + batch.expected_birds_sold, 0)) > 0
+        ? roundTo(totalOperatingCost / (adjustedCurrent.actual_birds_sold + currentRemainingBirdsToSell +
+          batches.reduce((sum, batch) => sum + batch.expected_birds_sold, 0)), 2) : null,
       batches_complete: true,
       daily_intake_complete: true,
       formula_costs_complete: true,
       financial_assumptions_complete: true,
     },
     assumptions_and_warnings: warnings,
-    model_version: 2,
+    model_version: 3,
   };
 }
