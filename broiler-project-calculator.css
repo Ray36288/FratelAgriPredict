@@ -58,3 +58,59 @@
   body.pc-printing .pc-results { display:block!important; }
   body.pc-printing .pc-batch-report { break-inside:avoid; }
 }
+
+
+/* Investment planner enhancements */
+.pc-intake-status { margin:10px 0 0; padding:10px 12px; border-radius:9px; background:var(--surface-soft); color:var(--ink-muted); font-size:12px; }
+.pc-intake-status.is-ready { color:#236341; background:#f0faf4; }
+.pc-intake-status.is-warning { color:#775a17; background:#fff9e8; }
+.pc-stage-formula-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.pc-stage-formula { min-width:0; border:1px solid var(--line); border-radius:13px; padding:14px; background:var(--surface); }
+.pc-stage-heading,.pc-formula-report-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:12px; }
+.pc-stage-heading h3,.pc-formula-report-heading h3 { margin:0; font-size:15px; }
+.pc-stage-heading p,.pc-formula-report-heading p { margin:4px 0 0; color:var(--ink-muted); font-size:12px; }
+.pc-stage-tag { padding:4px 8px; border-radius:20px; background:var(--surface-soft); color:var(--ink-muted); font-size:10px; white-space:nowrap; }
+.pc-ingredient-list { display:grid; gap:9px; margin:12px 0; }
+.pc-ingredient-row { display:grid; grid-template-columns:minmax(110px,1.2fr) minmax(105px,1fr) minmax(115px,1fr) minmax(100px,auto) auto; gap:8px; align-items:end; padding:10px; border:1px solid var(--line); border-radius:10px; }
+.pc-ingredient-row .form-field { min-width:0; }
+.pc-ingredient-row label { font-size:10px; }
+.pc-ingredient-row input { min-width:0; width:100%; }
+.pc-ingredient-line-cost { min-width:90px; padding-bottom:8px; }
+.pc-ingredient-line-cost span,.pc-formula-summary span { display:block; color:var(--ink-muted); font-size:10px; }
+.pc-ingredient-line-cost strong { display:block; margin-top:4px; font-size:12px; white-space:nowrap; }
+.pc-remove-ingredient { min-height:38px; }
+.pc-add-ingredient { min-height:36px; padding:7px 10px; font-size:12px; }
+.pc-formula-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; padding:11px; margin-top:12px; border-radius:10px; background:var(--surface-soft); }
+.pc-formula-summary strong { display:block; margin-top:5px; font-size:13px; overflow-wrap:anywhere; }
+.pc-formula-cost-kg { padding-left:10px; border-left:1px solid var(--line); }
+.pc-formula-report { display:grid; gap:14px; }
+.pc-formula-report-card { padding:13px; border:1px solid var(--line); border-radius:12px; }
+.pc-formula-report-heading { align-items:center; }
+.pc-formula-report-heading>strong { font-size:17px; white-space:nowrap; }
+.pc-report-scroll { max-width:100%; overflow-x:auto; }
+.pc-daily-report { min-width:950px; }
+.pc-report-scroll table { width:100%; }
+.pc-daily-report td,.pc-daily-report th { white-space:nowrap; }
+.pc-daily-report tfoot th { background:var(--surface-soft); }
+.pc-batch-report-table { min-width:980px; }
+.pc-capex-report { max-width:680px; }
+.pc-capex-report td:last-child,.pc-capex-report th:last-child { text-align:right; }
+.pc-saved-plan-item { align-items:center; }
+@media (max-width:1000px) {
+  .pc-ingredient-row { grid-template-columns:1fr 1fr; }
+  .pc-ingredient-line-cost { padding-bottom:0; }
+  .pc-ingredient-row .pc-remove-ingredient { justify-self:start; }
+}
+@media (max-width:700px) {
+  .pc-stage-formula-grid { grid-template-columns:1fr; }
+  .pc-ingredient-row { grid-template-columns:1fr 1fr; }
+  .pc-ingredient-row .form-field:first-child { grid-column:1/-1; }
+  .pc-formula-summary { grid-template-columns:1fr 1fr; }
+  .pc-formula-cost-kg { padding-left:0; border-left:0; }
+  .pc-saved-plan-item { align-items:flex-start; flex-direction:column; }
+}
+@media print {
+  body.pc-printing .pc-batch-report, body.pc-printing .pc-formula-report-card { break-inside:avoid; }
+  body.pc-printing .pc-report-scroll { overflow:visible; }
+  body.pc-printing .pc-daily-report { min-width:0; font-size:8px; }
+}
