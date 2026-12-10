@@ -187,6 +187,7 @@ test("planner explains the first future batch date when it falls outside a short
     houses: [{ house_id:"only", name:"House A", capacity_birds:1200, turnaround_days:7 }],
   }));
   assert.equal(result.future_batch_count, 0);
+  assert.equal(result.model_version, 4);
   assert.equal(result.placement_window_end_date, "2027-01-01");
   assert.equal(result.next_batch_placement_date, "2027-01-24");
 });
