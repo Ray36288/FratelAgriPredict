@@ -21,7 +21,7 @@
   <script src="broiler-overview-analytics.js?v=20261203-2" defer></script>
   <script src="broiler-capex.js?v=20261203-1" defer></script>
   <script src="agri-forecast-intelligence.js?v=20261209-1" defer></script>
-  <script src="broiler-project-calculator.js?v=20261210-3" defer></script>
+  <script src="broiler-project-calculator.js?v=20261210-4" defer></script>
   <link rel="icon" type="image/svg+xml" href="images/fratel-favicon.svg">
   <link rel="stylesheet" href="fratel-brand.css">
 </head>
@@ -2964,7 +2964,7 @@
               <div class="form-grid">
                 <div class="form-field"><label for="pcChickPrice">Cost per day-old chick (UGX)</label><input id="pcChickPrice" type="number" min="0" step="any" placeholder="UGX per chick" required></div>
                 <div class="form-field"><label for="pcSellingBasis">How will birds be sold?</label><select id="pcSellingBasis"><option value="per_bird">Per bird</option><option value="per_kg">Per kg liveweight</option></select></div>
-                <div class="form-field"><label for="pcSellingPrice">Expected selling price (UGX)</label><input id="pcSellingPrice" type="number" min="0" step="any" placeholder="Based on buyer quotation" required></div>
+                <div class="form-field"><label for="pcSellingPrice">Expected selling price (UGX/bird)</label><input id="pcSellingPrice" type="number" min="0" step="any" placeholder="Based on buyer quotation" required></div>
                 <div class="form-field" id="pcAverageWeightField" hidden><label for="pcAverageWeight">Expected harvest weight (kg/bird)</label><input id="pcAverageWeight" type="number" min="0.001" step="any" placeholder="Expected liveweight"></div>
                 <div class="form-field"><label for="pcVaccines">Vaccines and medication (UGX/batch)</label><input id="pcVaccines" type="number" min="0" step="any" value="0" required></div>
                 <div class="form-field"><label for="pcLitter">Litter and bedding (UGX/batch)</label><input id="pcLitter" type="number" min="0" step="any" value="0" required></div>
