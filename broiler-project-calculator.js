@@ -219,6 +219,38 @@
     updateIntakeStatus();
   }
 
+  function setAutoNumberInput(selector, value, allowZero = true) {
+    const input = $(selector);
+    if (!input) return;
+    const editableBySystem = !input.value || input.dataset.autoSource === "true";
+    if (!editableBySystem) return;
+    const parsed = num(value);
+    if (parsed === null || !Number.isFinite(parsed) || (!allowZero && parsed <= 0)) {
+      if (input.dataset.autoSource === "true") input.value = "";
+      input.dataset.autoSource = "false";
+      return;
+    }
+    input.value = String(parsed);
+    input.dataset.autoSource = "true";
+  }
+
+  function applyCurrentBatchPricingBaseline() {
+    const snapshot = currentBatchSnapshot;
+    if (!snapshot) return;
+    const basis = $("#pcSellingBasis")?.value || "per_bird";
+    const price = basis === "per_kg"
+      ? snapshot.average_sale_price_per_kg_ugx
+      : snapshot.average_sale_price_per_bird_ugx;
+    setAutoNumberInput("#pcSellingPrice", price, false);
+    setAutoNumberInput("#pcAverageWeight", snapshot.latest_average_weight_kg, false);
+    const label = $('label[for="pcSellingPrice"]');
+    if (label) label.textContent = basis === "per_kg"
+      ? "Expected selling price (UGX/kg)"
+      : "Expected selling price (UGX/bird)";
+    $("#pcAverageWeightField").hidden = basis !== "per_kg";
+    $("#pcAverageWeight").required = basis === "per_kg";
+  }
+
   function prefillFromCurrentBatch() {
     const snapshot = selectedBatchSnapshot();
     currentBatchSnapshot = snapshot;
@@ -234,18 +266,14 @@
         " · " + fmt(snapshot.live_birds) + " live birds · " +
         (snapshot.age_confirmed ? "placement age confirmed" : "initial placement age not confirmed");
     }
-    const birds = $("#pcBirdsPerBatch");
-    if (birds && !birds.value) birds.value = String(snapshot.initial_birds || "");
-    const harvest = $("#pcDaysToHarvest");
-    if (harvest && (!harvest.value || harvest.dataset.autoSource === "true") && snapshot.target_age_days) {
-      harvest.value = String(Math.min(50, Math.floor(snapshot.target_age_days)));
-      harvest.dataset.autoSource = "true";
-    }
-    const currentTarget = $("#pcCurrentTargetAge");
-    if (currentTarget && (!currentTarget.value || currentTarget.dataset.autoSource === "true") && snapshot.target_age_days) {
-      currentTarget.value = String(Math.min(50, Math.floor(snapshot.target_age_days)));
-      currentTarget.dataset.autoSource = "true";
-    }
+    setAutoNumberInput("#pcBirdsPerBatch", snapshot.initial_birds, false);
+    setAutoNumberInput("#pcDaysToHarvest", snapshot.target_age_days, false);
+    setAutoNumberInput("#pcCurrentTargetAge", snapshot.target_age_days, false);
+    setAutoNumberInput("#pcMortality", snapshot.actual_mortality_percent, true);
+    setAutoNumberInput("#pcChickPrice", snapshot.chick_price_per_bird_ugx, false);
+    setAutoNumberInput("#pcAverageWeight", snapshot.latest_average_weight_kg, false);
+    applyCurrentBatchPricingBaseline();
+
     const currentFeedCost = $("#pcCurrentActualFeedCost");
     if (currentFeedCost) {
       currentFeedCost.value = snapshot.actual_feed_cost_known
