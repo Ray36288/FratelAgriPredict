@@ -847,6 +847,8 @@
     ].join("");
     $("#pcCurrentBatchFinance").innerHTML = [
       summaryCard("Actual spending to date", money(current.actual_spend_to_date_ugx)),
+      summaryCard("Feed consumed to date", fmt(current.actual_feed_consumed_kg) + " kg"),
+      summaryCard("Projected additional mortality", fmt(current.projected_remaining_mortality_percent) + "%"),
       summaryCard("Actual sales to date", money(current.actual_revenue_to_date_ugx)),
       summaryCard("Expected remaining sales", money(current.expected_remaining_sales_revenue_ugx)),
       summaryCard("Expected total current-batch sales", money(current.projected_sales_revenue_ugx)),
