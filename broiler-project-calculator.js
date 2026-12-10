@@ -28,9 +28,9 @@
     return Number.isFinite(parsed) ? parsed : null;
   };
   const fmt = value => value === null || value === undefined || !Number.isFinite(Number(value))
-    ? "—" : Number(value).toLocaleString("en-UG", { maximumFractionDigits:3 });
+    ? "—" : Number(value).toLocaleString("en-UG", { maximumFractionDigits:6 });
   const money = value => value === null || value === undefined || !Number.isFinite(Number(value))
-    ? "Not complete" : "UGX " + Number(value).toLocaleString("en-UG", { maximumFractionDigits:0 });
+    ? "Not complete" : "UGX " + Number(value).toLocaleString("en-UG", { maximumFractionDigits:2 });
   const dashboard = () => window.FratelAgriPredictDashboard;
   const allBatches = () => dashboard()?.getBatches?.() || [];
   const batchesWithIntake = () => allBatches().filter(batch =>
