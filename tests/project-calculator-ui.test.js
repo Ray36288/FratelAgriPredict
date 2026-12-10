@@ -22,6 +22,16 @@ test("Project Calculator initializes with a local date helper", () => {
   assert.ok(js.includes('$("#pcStartDate").value = localDateValue()'), "init must set the forecast date using the local date helper");
 });
 
+test("Project Calculator defines its status, validation and stale-preview helpers", () => {
+  assert.match(js, /function setStatus\(message, state = ""\)/);
+  assert.match(js, /function setError\(message = ""\)/);
+  assert.match(js, /function invalidatePreview\(\)/);
+  assert.match(js, /host\.classList\.toggle\("is-ready", state === "ready"\)/);
+  assert.match(js, /host\.classList\.toggle\("is-warning", state === "warning"\)/);
+  assert.match(js, /saveButton\.disabled = true/);
+  assert.match(js, /if \(results\) results\.hidden = true/);
+});
+
 test("Project Calculator selects a live farm batch as the forecast baseline", () => {
   assert.match(html, /pcCurrentBatch/);
   assert.match(html, /pcConfirmCurrentBatchAge/);
