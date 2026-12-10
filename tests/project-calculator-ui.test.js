@@ -25,6 +25,14 @@ test("Project Calculator selects a live farm batch as the forecast baseline", ()
   assert.doesNotMatch(html, /pcIntakeTemplate/);
 });
 
+test("Calculator reimports refreshed Variables intake but preserves plan-local edits", () => {
+  assert.match(js, /let currentIntakeProfileEdited = false/);
+  assert.match(js, /if \(selectedId && selectedId === previousId && !currentIntakeProfileEdited\)/);
+  assert.match(js, /renderDailyIntakeEditor\(imported\)/);
+  assert.match(js, /currentIntakeProfileEdited = true/);
+  assert.match(js, /currentIntakeProfileEdited = false/);
+});
+
 test("All daily intake stage tables are open when the calculator loads", () => {
   assert.match(js, /return '<details class="feed-intake-stage" open>'/);
   assert.match(js, /Days 22–50/);
