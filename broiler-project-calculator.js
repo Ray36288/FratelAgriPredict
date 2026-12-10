@@ -744,8 +744,10 @@
     $("#pcPlanForm")?.addEventListener("input", event => {
       updateFormulaCosts();
       updateIntakeStatus();
+      if (event.target?.id === "pcDaysToHarvest" || event.target?.id === "pcBirdsPerBatch") {
+        event.target.dataset.autoSource = "false";
+      }
       invalidatePreview();
-      if (event.target?.id === "pcDaysToHarvest") updateIntakeStatus();
     });
     $("#pcPlanForm")?.addEventListener("change", event => {
       invalidatePreview();
