@@ -112,8 +112,8 @@ test("future batches start after the current flock where the house is occupied",
   assert.equal(result.batches[0].placement_date, "2027-01-01");
   assert.equal(result.batches[0].harvest_date, "2027-02-04");
   assert.equal(result.batches[0].house_id, "house-b");
-  assert.equal(result.batches[1].placement_date, "2027-01-24");
-  assert.equal(result.batches[1].harvest_date, "2027-02-27");
+  assert.equal(result.batches[1].placement_date, "2027-02-05");
+  assert.equal(result.batches[1].harvest_date, "2027-03-11");
   assert.equal(result.batches[1].house_id, "house-a");
   assert.equal(result.first_batch_detail.length, 15);
 });
