@@ -569,6 +569,7 @@
         target_age_days:currentTargetAge,
         initial_birds:Math.max(1, Math.floor(num(snapshot.initial_birds) || 1)),
         live_birds:Math.max(0, Math.floor(num(snapshot.live_birds) || 0)),
+        mortality_birds:Math.max(0, Math.floor(num(snapshot.mortality_birds) || 0)),
         birds_sold:Math.max(0, Math.floor(num(snapshot.birds_sold) || 0)),
         actual_chick_cost_ugx:Math.max(0, num(snapshot.actual_chick_cost_ugx) || 0),
         actual_feed_cost_ugx:currentActualFeedCost,
