@@ -910,10 +910,10 @@
     initialized = true;
 
     $("#pcStartDate").value = localDateValue();
-    $("#pcPlanningMonths").value = "24";
+    $("#pcPlanningPeriodValue").value = "12";
+    $("#pcPlanningPeriodUnit").value = "months";
     renderFormulaBuilder();
-    loadIntakeSources();
-    prefillFromIntakeSource();
+    loadCurrentBatches();
     refreshHouseButtons();
 
     request("/healthz")
@@ -925,15 +925,19 @@
     $("#pcPlanForm")?.addEventListener("submit", preview);
     $("#pcPlanForm")?.addEventListener("input", event => {
       updateFormulaCosts();
+      updateDailyIntakeCalculations();
       updateIntakeStatus();
-      if (event.target?.id === "pcDaysToHarvest" || event.target?.id === "pcBirdsPerBatch") {
-        event.target.dataset.autoSource = "false";
-      }
       invalidatePreview();
     });
     $("#pcPlanForm")?.addEventListener("change", event => {
       invalidatePreview();
-      if (event.target?.id === "pcDaysToHarvest") updateIntakeStatus();
+      if (event.target?.id === "pcCurrentBatch") {
+        currentIntakeSourceId = $("#pcCurrentBatch").value;
+        prefillFromCurrentBatch();
+      }
+      if (event.target?.id === "pcDaysToHarvest" || event.target?.id === "pcCurrentTargetAge") {
+        updateIntakeStatus();
+      }
       if (event.target?.id === "pcSellingBasis") {
         const perKg = $("#pcSellingBasis").value === "per_kg";
         $("#pcAverageWeightField").hidden = !perKg;
@@ -952,11 +956,6 @@
       if (!remove) return;
       remove.closest("[data-house-row]")?.remove();
       refreshHouseButtons();
-      invalidatePreview();
-    });
-    $("#pcIntakeTemplate")?.addEventListener("change", () => {
-      currentIntakeSourceId = $("#pcIntakeTemplate").value;
-      prefillFromIntakeSource();
       invalidatePreview();
     });
 
@@ -980,10 +979,14 @@
           remove.closest("[data-ingredient-row]")?.remove();
         }
         updateFormulaCosts();
+        updateDailyIntakeCalculations();
         invalidatePreview();
       }
     });
-    $("#pcFormulaBuilder")?.addEventListener("input", updateFormulaCosts);
+    $("#pcFormulaBuilder")?.addEventListener("input", () => {
+      updateFormulaCosts();
+      updateDailyIntakeCalculations();
+    });
 
     $("#pcSavedPlansBtn")?.addEventListener("click", loadSavedPlans);
     $("#pcRefreshSavedBtn")?.addEventListener("click", loadSavedPlans);
@@ -997,10 +1000,10 @@
       setTimeout(() => document.body.classList.remove("pc-printing"), 700);
     });
     window.addEventListener("afterprint", () => document.body.classList.remove("pc-printing"));
-    document.addEventListener("agripredict:broiler-data-loaded", refreshIntakeSources);
-    document.addEventListener("agripredict:broiler-data-updated", refreshIntakeSources);
+    document.addEventListener("agripredict:broiler-data-loaded", refreshCurrentBatches);
+    document.addEventListener("agripredict:broiler-data-updated", refreshCurrentBatches);
     document.addEventListener("click", event => {
-      if (event.target.closest('[data-view="project-calculator"]')) refreshIntakeSources();
+      if (event.target.closest('[data-view="project-calculator"]')) refreshCurrentBatches();
     });
   }
 
