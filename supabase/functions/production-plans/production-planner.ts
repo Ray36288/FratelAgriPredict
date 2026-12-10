@@ -594,7 +594,9 @@ export function generateProductionPlan(payload: Dict): Dict {
   const ownerContribution = numberValue(payload.owner_contribution_ugx ?? 0, "Owner contribution", 0);
 
   const currentFeed = calculateRemainingCurrentBatchFeed(adjustedCurrent, intakeCurve, formulas, mortalityPct);
-  const currentRemainingBirdsToSell = Math.max(0, Math.round(liveAtStart * (1 - mortalityPct / 100)));
+  const currentRemainingDaysAtStart = Math.max(0, currentTargetAge - currentAgeAtStart);
+  const currentRemainingBirdsToSell = Math.max(0, Math.round(liveAtStart *
+    (currentRemainingDaysAtStart > 0 ? 1 - mortalityPct / 100 : 1)));
   const currentRemainingSaleQuantity = saleBasis === "per_kg"
     ? currentRemainingBirdsToSell * averageWeight! : currentRemainingBirdsToSell;
   const currentRemainingRevenue = roundTo(currentRemainingSaleQuantity * saleAmount, 2);
@@ -714,14 +716,14 @@ export function generateProductionPlan(payload: Dict): Dict {
     (currentRemainingHarvestDate <= horizonEnd ? currentRemainingRevenue : 0) +
     batches.reduce((sum, batch) => sum + (batch.harvest_date <= horizonEnd ? batch.sales_revenue_ugx : 0), 0), 2);
   const additionalSpendByPeriodEnd = roundTo(spendByPeriodEnd - currentActualSpend, 2);
+  const newSalesByPeriodEnd = Math.max(0, revenueByPeriodEnd - adjustedCurrent.actual_sales_revenue_ugx);
   const fundingNeedByPeriodEnd = roundTo(Math.max(0,
-    additionalSpendByPeriodEnd - ownerContribution), 2);
+    additionalSpendByPeriodEnd - newSalesByPeriodEnd - ownerContribution), 2);
 
   const monthly: Dict[] = [];
   let cursor = monthStart(start);
   const lastHarvest = batches.reduce((latest, batch) =>
-    batch.harvest_date > latest ? batch.harvest_date : latest,
-    currentRemainingHarvestDate > horizonEnd ? currentRemainingHarvestDate : horizonEnd);
+    batch.harvest_date > latest ? batch.harvest_date : latest, currentRemainingHarvestDate);
   const lastMonth = monthStart(lastHarvest);
   let cumulativeCash = 0;
   let peakFundingGap = 0;
@@ -731,8 +733,7 @@ export function generateProductionPlan(payload: Dict): Dict {
       month: key, feed_cost_ugx: 0, chick_and_other_costs_ugx: 0,
       capital_investment_ugx: 0, owner_contribution_ugx: 0, sales_revenue_ugx: 0,
     };
-    const totalOutflow = event.feed_cost_ugx + event.chick_and_other_costs_ugx + event.capital_investment_ugx +
-      event.chick_and_other_costs_ugx;
+    const totalOutflow = event.feed_cost_ugx + event.chick_and_other_costs_ugx + event.capital_investment_ugx;
     const net = event.sales_revenue_ugx + event.owner_contribution_ugx - totalOutflow;
     cumulativeCash += net;
     peakFundingGap = Math.max(peakFundingGap, -cumulativeCash);
