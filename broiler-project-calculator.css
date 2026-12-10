@@ -121,3 +121,20 @@
 .pc-capex-total span,.pc-capex-total strong { font-size:14px; }
 
 .pc-first-batch-meta { margin:12px 0 18px; }
+
+
+/* Project calculator: Variables-style daily intake editor */
+.pc-daily-intake-editor { display:grid; gap:10px; }
+.pc-daily-intake-editor .feed-intake-stage { border:1px solid var(--line); border-radius:11px; overflow:hidden; background:var(--surface); }
+.pc-daily-intake-editor .feed-intake-stage>summary { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; cursor:pointer; background:var(--surface-soft); }
+.pc-daily-intake-editor .feed-intake-stage>summary span { color:var(--ink-muted); font-size:12px; }
+.pc-daily-intake-editor table { min-width:690px; width:100%; }
+.pc-daily-intake-editor td,.pc-daily-intake-editor th { white-space:nowrap; }
+.pc-daily-intake-editor input[data-pc-intake-day] { width:120px; min-width:100px; }
+.pc-daily-intake-editor td input { margin:0; }
+.pc-daily-intake-editor td { vertical-align:middle; }
+.pc-daily-intake-editor tr:focus-within { background:var(--surface-soft); }
+@media print {
+  body.pc-printing .pc-daily-intake-editor { display:none!important; }
+  body.pc-printing #pcDailyIntakeReport { overflow:visible; }
+}
