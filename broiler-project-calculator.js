@@ -208,9 +208,9 @@
 
   function ingredientRowMarkup(stageId) {
     return '<div class="pc-ingredient-row" data-ingredient-row>' +
-      '<div class="form-field"><label>Ingredient</label><input type="text" data-ingredient-name placeholder="Ingredient name" required></div>' +
-      '<div class="form-field"><label>Quantity in recipe (kg)</label><input type="number" data-ingredient-quantity min="0.000001" step="any" placeholder="kg" required></div>' +
-      '<div class="form-field"><label>Price (UGX/kg)</label><input type="number" data-ingredient-price min="0" step="any" placeholder="UGX/kg" required></div>' +
+      '<div class="form-field"><label>Ingredient</label><input type="text" data-ingredient-name placeholder="Ingredient name"></div>' +
+      '<div class="form-field"><label>Quantity in recipe (kg)</label><input type="number" data-ingredient-quantity min="0.000001" step="any" placeholder="kg"></div>' +
+      '<div class="form-field"><label>Price (UGX/kg)</label><input type="number" data-ingredient-price min="0" step="any" placeholder="UGX/kg"></div>' +
       '<div class="pc-ingredient-line-cost"><span>Ingredient cost</span><strong data-line-cost>—</strong></div>' +
       '<button type="button" class="text-button danger-text pc-remove-ingredient" data-remove-ingredient aria-label="Remove ingredient">Remove</button>' +
       '</div>';
@@ -338,9 +338,6 @@
       }
       if (turnaround === null || turnaround < 0 || !Number.isInteger(turnaround)) {
         throw new Error("Enter cleaning / downtime days for " + name + ".");
-      }
-      if (capacity < birds) {
-        throw new Error(name + " cannot hold " + fmt(birds) + " birds. Increase capacity or add another suitable house.");
       }
       return {
         house_id:"scenario-house-" + (index + 1),
