@@ -933,6 +933,9 @@
       updateFormulaCosts();
       updateDailyIntakeCalculations();
       updateIntakeStatus();
+      if (event.target?.id === "pcDaysToHarvest" || event.target?.id === "pcCurrentTargetAge") {
+        event.target.dataset.autoSource = "false";
+      }
       invalidatePreview();
     });
     $("#pcPlanForm")?.addEventListener("change", event => {
