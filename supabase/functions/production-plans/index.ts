@@ -42,7 +42,7 @@ async function handleRequest(req: Request, ctx: any): Promise<Response> {
         status: "ok",
         service: "fratel-agripredict-investment-planner",
         runtime: "supabase-edge-typescript",
-        model_version: 2,
+        model_version: 3,
       });
     }
 
