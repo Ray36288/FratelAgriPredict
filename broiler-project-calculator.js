@@ -383,26 +383,45 @@
   }
 
   function buildPayload() {
-    const harvestDays = readRequiredNumber("#pcDaysToHarvest", "Days to harvest", 1, true);
-    if (harvestDays > 50) throw new Error("A batch cannot exceed 50 production days.");
-    const planningMonths = readRequiredNumber("#pcPlanningMonths", "Planning period", 1, true);
-    if (planningMonths > 24) throw new Error("The investment planning period cannot exceed 24 months.");
-    const birds = readRequiredNumber("#pcBirdsPerBatch", "Birds per batch", 1, true);
+    const harvestDays = readRequiredNumber("#pcDaysToHarvest", "Future batch days to harvest", 1, true);
+    if (harvestDays > 50) throw new Error("A future batch cannot exceed 50 production days.");
+    const currentTargetAge = readRequiredNumber("#pcCurrentTargetAge", "Current batch target harvest age", 1, true);
+    if (currentTargetAge > 50) throw new Error("The current batch target harvest age cannot exceed 50 days.");
+    const periodValue = readRequiredNumber("#pcPlanningPeriodValue", "Planning period", 1, true);
+    const periodUnit = $("#pcPlanningPeriodUnit")?.value || "months";
+    if (!["days", "months", "years"].includes(periodUnit)) {
+      throw new Error("Choose days, months or years for the planning period.");
+    }
+    if ((periodUnit === "days" && periodValue > 3650) ||
+        (periodUnit === "months" && periodValue > 120) ||
+        (periodUnit === "years" && periodValue > 10)) {
+      throw new Error("The planning period cannot exceed 10 years.");
+    }
+    const birds = readRequiredNumber("#pcBirdsPerBatch", "Birds in each future batch", 1, true);
     const mortality = readRequiredNumber("#pcMortality", "Expected mortality percentage", 0);
     if (mortality > 100) throw new Error("Expected mortality cannot exceed 100%.");
     const projectLocation = String($("#pcProjectLocation")?.value || "").trim();
     if (!projectLocation) throw new Error("Enter the location where production will take place.");
     const startDate = String($("#pcStartDate")?.value || "").trim();
-    if (!startDate) throw new Error("Choose the first placement date.");
+    if (!startDate) throw new Error("Choose the forecast start date.");
 
-    const source = sourceBatch();
-    if (!source) throw new Error("Select a saved daily feed intake curve from Variables.");
+    const source = selectedBatchRecord();
+    const snapshot = selectedBatchSnapshot();
+    if (!source || !snapshot) throw new Error("Select the current active farm batch to use as the forecast starting point.");
+    if (!snapshot.age_confirmed) {
+      throw new Error("Record the actual initial age at placement in Batch Information before forecasting from this flock.");
+    }
+    const currentAge = readRequiredNumberFromSnapshot(snapshot.current_age_days, "Current batch age");
+    if (currentAge > currentTargetAge) {
+      throw new Error("The current batch is already older than its target harvest age. Update the target age or close the batch.");
+    }
+
     const intake = dailyIntakeSnapshot();
-    const missingDays = intakeValidation(harvestDays, intake);
+    const requiredIntakeDays = Math.max(harvestDays, currentTargetAge);
+    const missingDays = intakeValidation(requiredIntakeDays, intake);
     if (missingDays.length) {
-      throw new Error("Daily feed intake is missing for flock Day " + missingDays[0] +
-        (missingDays.length > 1 ? " and " + (missingDays.length - 1) + " other day(s)" : "") +
-        ". Complete the intake values under Variables and try again.");
+      throw new Error("Enter daily intake for every flock day through Day " + requiredIntakeDays +
+        ". First missing day: " + missingDays[0] + ".");
     }
 
     const houses = $$("[data-house-row]").map((row, index) => {
@@ -425,10 +444,14 @@
     });
     if (!houses.length) throw new Error("Add at least one poultry house.");
     if (!houses.some(house => house.capacity_birds >= birds)) {
-      throw new Error("At least one poultry house must have enough capacity for this batch.");
+      throw new Error("At least one poultry house must have enough capacity for a future batch.");
+    }
+    const currentHouseName = String(snapshot.house_name || houses[0].name).trim();
+    if (!houses.some(house => house.name.toLowerCase() === currentHouseName.toLowerCase())) {
+      throw new Error("Add the current flock's house to the poultry house list so the planner knows when it becomes available.");
     }
 
-    const formulas = STAGES.map(stage => stageFormulaPayload(stage, harvestDays)).filter(Boolean);
+    const formulas = STAGES.map(stage => stageFormulaPayload(stage, Math.max(harvestDays, currentTargetAge))).filter(Boolean);
     const chickPrice = readRequiredNumber("#pcChickPrice", "Cost per chick", 0);
     const sellingPrice = readRequiredNumber("#pcSellingPrice", "Expected selling price", 0);
     const sellingBasis = $("#pcSellingBasis")?.value || "per_bird";
@@ -448,7 +471,6 @@
     if (!$("#pcCostsComplete")?.checked) {
       throw new Error("Confirm that all regular production costs have been included.");
     }
-
     const capex = {
       buildings_and_land:readRequiredNumber("#pcCapexBuildings", "Land preparation and poultry houses", 0),
       equipment:readRequiredNumber("#pcCapexEquipment", "Feeders, drinkers and equipment", 0),
@@ -457,25 +479,49 @@
     };
     const capitalInvestment = Object.values(capex).reduce((sum, value) => sum + value, 0);
     const ownerContribution = readRequiredNumber("#pcOwnerContribution", "Farmer's own contribution", 0);
+    const currentActualFeedCost = readRequiredNumber("#pcCurrentActualFeedCost", "Current batch feed spend to date", 0);
+    const currentRemainingOther = readRequiredNumber("#pcCurrentRemainingCosts", "Current batch remaining other costs", 0);
 
     const automaticInterval = houses.length === 1
       ? harvestDays + houses[0].turnaround_days
       : harvestDays;
+
     return {
       plan_name:String($("#pcPlanName")?.value || "").trim() || "Broiler investment plan",
       project_location:projectLocation,
       start_date:startDate,
-      planning_months:planningMonths,
+      planning_period_value:periodValue,
+      planning_period_unit:periodUnit,
       batch_interval_days:Math.max(1, automaticInterval),
       days_to_harvest:harvestDays,
       birds_per_batch:birds,
       expected_mortality_percent:mortality,
       houses,
+      current_batch:{
+        id:String(snapshot.id),
+        name:String(snapshot.name || source.name || "Current batch"),
+        as_of_date:localDateValue(),
+        placement_date:snapshot.placement_date,
+        age_confirmed:snapshot.age_confirmed === true,
+        current_age_days:currentAge,
+        target_age_days:currentTargetAge,
+        initial_birds:Math.max(1, Math.floor(num(snapshot.initial_birds) || 1)),
+        live_birds:Math.max(0, Math.floor(num(snapshot.live_birds) || 0)),
+        birds_sold:Math.max(0, Math.floor(num(snapshot.birds_sold) || 0)),
+        actual_chick_cost_ugx:Math.max(0, num(snapshot.actual_chick_cost_ugx) || 0),
+        actual_feed_cost_ugx:currentActualFeedCost,
+        actual_feed_consumed_kg:Math.max(0, num(snapshot.actual_feed_consumed_kg) || 0),
+        actual_other_costs_ugx:Math.max(0, num(snapshot.actual_other_costs_ugx) || 0),
+        actual_sales_revenue_ugx:Math.max(0, num(snapshot.actual_sales_revenue_ugx) || 0),
+        remaining_other_costs_ugx:currentRemainingOther,
+        house_name:currentHouseName
+      },
       daily_intake_kg_per_bird:intake,
       daily_intake_source:{
-        batch_name:String(source.name || source.batchName || "Imported Variables batch"),
+        batch_name:String(snapshot.name || "Current farm batch"),
         imported_at:new Date().toISOString(),
-        days_imported:harvestDays
+        values_edited_in_calculator:true,
+        days_included:requiredIntakeDays
       },
       formulas,
       selling_price:sale,
@@ -486,6 +532,14 @@
       capital_cost_breakdown_ugx:capex,
       owner_contribution_ugx:ownerContribution
     };
+  }
+
+  function readRequiredNumberFromSnapshot(value, label) {
+    const parsed = num(value);
+    if (parsed === null || parsed < 1 || !Number.isInteger(parsed)) {
+      throw new Error(label + " must be recorded as a whole number in Batch Information.");
+    }
+    return parsed;
   }
 
   async function request(path, options = {}) {
