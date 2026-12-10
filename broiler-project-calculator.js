@@ -193,8 +193,30 @@
     } else {
       select.value = batches.length ? String(batches[0].id) : "";
     }
+    const selectionChanged = previous !== select.value;
     currentIntakeSourceId = select.value;
-    prefillFromCurrentBatch();
+    if (selectionChanged || !currentBatchSnapshot) {
+      prefillFromCurrentBatch();
+    } else {
+      refreshCurrentBatchSnapshotOnly();
+    }
+  }
+
+  function refreshCurrentBatchSnapshotOnly() {
+    currentBatchSnapshot = selectedBatchSnapshot();
+    const status = $("#pcCurrentBatchStatus");
+    if (!currentBatchSnapshot) {
+      if (status) status.textContent = "No active batch selected. Select a current flock before generating the forecast.";
+      return;
+    }
+    if (status) {
+      status.textContent = currentBatchSnapshot.name + " · " +
+        (currentBatchSnapshot.current_age_days == null ? "Age not available" : "Day " + fmt(currentBatchSnapshot.current_age_days)) +
+        " · " + fmt(currentBatchSnapshot.live_birds) + " live birds · " +
+        (currentBatchSnapshot.age_confirmed ? "placement age confirmed" : "initial placement age not confirmed");
+    }
+    updateDailyIntakeCalculations();
+    updateIntakeStatus();
   }
 
   function prefillFromCurrentBatch() {
@@ -230,6 +252,7 @@
         ? String(snapshot.actual_feed_cost_ugx ?? 0) : "";
       currentFeedCost.placeholder = snapshot.actual_feed_cost_known
         ? "Imported recorded feed spend" : "Enter actual feed spend to date";
+      currentFeedCost.dataset.autoSource = snapshot.actual_feed_cost_known ? "true" : "false";
     }
     const firstHouse = $("[data-house-row]");
     const houseName = $("[data-house-name]", firstHouse);
@@ -245,9 +268,7 @@
   }
 
   function refreshCurrentBatches() {
-    const previous = $("#pcCurrentBatch")?.value || currentIntakeSourceId;
     loadCurrentBatches();
-    if (previous !== ($("#pcCurrentBatch")?.value || "")) prefillFromCurrentBatch();
     invalidatePreview();
   }
 
@@ -937,7 +958,8 @@
       updateFormulaCosts();
       updateDailyIntakeCalculations();
       updateIntakeStatus();
-      if (event.target?.id === "pcDaysToHarvest" || event.target?.id === "pcCurrentTargetAge") {
+      if (event.target?.id === "pcDaysToHarvest" || event.target?.id === "pcCurrentTargetAge" ||
+          event.target?.id === "pcCurrentActualFeedCost") {
         event.target.dataset.autoSource = "false";
       }
       invalidatePreview();
