@@ -605,6 +605,18 @@
 
     renderFirstBatch(result);
     renderFormulaReport(result, payload);
+    const capexItems = Object.entries(payload.capital_cost_breakdown_ugx || {});
+    const capexLabels = {
+      buildings_and_land:"Land preparation / poultry houses",
+      equipment:"Feeders, drinkers and equipment",
+      utilities_and_biosecurity:"Water, electricity and biosecurity",
+      storage_and_facilities:"Feed store and other facilities"
+    };
+    $("#pcCapitalBreakdownTable").innerHTML = capexItems.map(([key, value]) =>
+      '<div class="pc-capex-row"><span>' + esc(capexLabels[key] || key) +
+      '</span><strong>' + money(value) + '</strong></div>'
+    ).join("") + '<div class="pc-capex-row pc-capex-total"><span>Total capital investment</span><strong>' +
+      money(result.financial_summary.capital_investment_ugx) + '</strong></div>';
     renderFutureBatches(result);
     renderProcurement(result);
     renderCashFlow(result);
