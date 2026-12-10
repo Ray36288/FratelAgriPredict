@@ -18,6 +18,8 @@
   let lastPayload = null;
   let lastResult = null;
   let currentIntakeSourceId = "";
+  let currentIntakeProfile = Array(50).fill(null);
+  let currentBatchSnapshot = null;
 
   const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({
     "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#039;"
@@ -33,61 +35,31 @@
     ? "Not complete" : "UGX " + Number(value).toLocaleString("en-UG", { maximumFractionDigits:2 });
   const dashboard = () => window.FratelAgriPredictDashboard;
   const allBatches = () => dashboard()?.getBatches?.() || [];
-  const batchesWithIntake = () => allBatches().filter(batch =>
-    Array.isArray(batch.dailyFeedIntakeKgPerBird) && batch.dailyFeedIntakeKgPerBird.length > 0
-  );
-  const sourceBatch = () => batchesWithIntake().find(batch =>
-    String(batch.id) === String($("#pcIntakeTemplate")?.value || "")
+  const activeBatches = () => allBatches().filter(batch => {
+    const status = String(batch.status || "active").toLowerCase();
+    return !["completed", "closed", "harvested", "inactive"].includes(status) && batch.active !== false;
+  });
+  const selectedBatchRecord = () => activeBatches().find(batch =>
+    String(batch.id) === String($("#pcCurrentBatch")?.value || "")
   ) || null;
-
-  function setStatus(message, state = "") {
-    const node = $("#pcServiceStatus");
-    if (!node) return;
-    node.textContent = message;
-    node.classList.toggle("is-ready", state === "ready");
-    node.classList.toggle("is-warning", state === "warning");
-  }
-
-  function setError(message) {
-    const node = $("#pcFormError");
-    if (node) node.textContent = message || "";
-  }
-
-  function invalidatePreview() {
-    if (!lastResult) return;
-    lastPayload = null;
-    lastResult = null;
-    const save = $("#pcSaveBtn");
-    if (save) {
-      save.disabled = true;
-      save.textContent = "Save investment plan";
-    }
-    setStatus("Inputs changed. Generate the report again before saving.", "warning");
-  }
-
-  function localDateValue() {
-    const now = new Date();
-    return [
-      now.getFullYear(),
-      String(now.getMonth() + 1).padStart(2, "0"),
-      String(now.getDate()).padStart(2, "0")
-    ].join("-");
-  }
+  const selectedBatchSnapshot = () => {
+    const batch = selectedBatchRecord();
+    return batch ? dashboard()?.getProjectCalculatorBatch?.(batch.id) || null : null;
+  };
 
   function dailyIntakeSnapshot() {
-    const batch = sourceBatch();
-    if (!batch) return [];
-    const saved = Array.isArray(batch.dailyFeedIntakeKgPerBird)
-      ? batch.dailyFeedIntakeKgPerBird : [];
-    return Array.from({ length:50 }, (_, index) => {
-      const value = saved[index];
-      if (value === null || value === undefined || value === "") return null;
-      const parsed = Number(value);
-      return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    const values = Array(50).fill(null);
+    $$("[data-pc-intake-day]").forEach(input => {
+      const day = Number(input.dataset.pcIntakeDay);
+      const value = num(input.value);
+      if (Number.isInteger(day) && day >= 1 && day <= 50 && value !== null && value > 0) {
+        values[day - 1] = value;
+      }
     });
+    return values;
   }
 
-  function intakeValidation(days, curve) {
+  function intakeValidation(days, curve = dailyIntakeSnapshot()) {
     const missing = [];
     for (let age = 1; age <= days; age++) {
       if (!Number.isFinite(curve[age - 1]) || curve[age - 1] <= 0) missing.push(age);
@@ -95,85 +67,182 @@
     return missing;
   }
 
+  function formulaCostPerKg(stageId) {
+    const card = $('[data-formula-stage="' + stageId + '"]');
+    if (!card) return null;
+    let weight = 0, cost = 0, rows = 0, complete = true;
+    $$("[data-ingredient-row]", card).forEach(row => {
+      const name = String($("[data-ingredient-name]", row)?.value || "").trim();
+      const quantity = num($("[data-ingredient-quantity]", row)?.value);
+      const price = num($("[data-ingredient-price]", row)?.value);
+      if (!name && quantity === null && price === null) return;
+      rows++;
+      if (!name || quantity === null || quantity <= 0 || price === null || price < 0) {
+        complete = false;
+        return;
+      }
+      weight += quantity;
+      cost += quantity * price;
+    });
+    return rows && complete && weight > 0 ? cost / weight : null;
+  }
+
+  function intakeStageForDay(day) {
+    return STAGES.find(stage => day >= stage.first &&
+      day <= (stage.id === "finisher" ? 50 : stage.first + 6)) || STAGES[3];
+  }
+
+  function renderDailyIntakeEditor(profile = currentIntakeProfile) {
+    const host = $("#pcDailyIntakeEditor");
+    if (!host) return;
+    currentIntakeProfile = Array.from({ length:50 }, (_, index) => {
+      const value = profile?.[index];
+      const parsed = value === null || value === undefined || value === "" ? null : Number(value);
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    });
+    const liveBirds = Math.max(0, Math.floor(
+      num(currentBatchSnapshot?.live_birds) ??
+      num($("#pcBirdsPerBatch")?.value) ?? 0
+    ));
+    host.innerHTML = STAGES.map((stage, stageIndex) => {
+      const lastDay = stage.id === "finisher" ? 50 : stage.first + 6;
+      const rows = [];
+      for (let day = stage.first; day <= lastDay; day++) {
+        const intake = currentIntakeProfile[day - 1];
+        const grams = intake == null ? null : intake * 1000;
+        const flockKg = intake == null ? null : intake * liveBirds;
+        const formulaCost = formulaCostPerKg(stage.id);
+        const dailyCost = flockKg == null || formulaCost == null ? null : flockKg * formulaCost;
+        rows.push('<tr data-pc-intake-row="' + day + '">' +
+          '<td>Day ' + day + '</td>' +
+          '<td><input type="number" min="0.001" max="1" step="0.001" inputmode="decimal" data-pc-intake-day="' + day + '" aria-label="Day ' + day + ' daily intake kg per bird" value="' + (intake == null ? "" : esc(intake)) + '"></td>' +
+          '<td data-pc-intake-grams="' + day + '">' + (grams == null ? "—" : fmt(grams) + ' g') + '</td>' +
+          '<td data-pc-intake-live-birds="' + day + '">' + fmt(liveBirds) + '</td>' +
+          '<td data-pc-intake-flock-kg="' + day + '">' + (flockKg == null ? "—" : fmt(flockKg) + ' kg') + '</td>' +
+          '<td data-pc-intake-daily-cost="' + day + '">' + (intake == null ? "—" : dailyCost == null ? "Enter stage formula" : money(dailyCost)) + '</td>' +
+        '</tr>');
+      }
+      return '<details class="feed-intake-stage" ' + (stageIndex === 0 ? "open" : "") + '>' +
+        '<summary><strong>' + stage.label + '</strong><span>' + stage.range + '</span></summary>' +
+        '<div class="table-container"><table><thead><tr>' +
+        '<th>Flock age</th><th>Daily intake (kg/bird)</th><th>Equivalent (g/bird/day)</th>' +
+        '<th>Live birds (automatic)</th><th>Daily feed for live flock (kg)</th><th>Cost per day (UGX)</th>' +
+        '</tr></thead><tbody>' + rows.join("") + '</tbody></table></div></details>';
+    }).join("");
+    updateDailyIntakeCalculations();
+    updateIntakeStatus();
+  }
+
+  function updateDailyIntakeCalculations() {
+    const liveBirds = Math.max(0, Math.floor(
+      num(currentBatchSnapshot?.live_birds) ??
+      num($("#pcBirdsPerBatch")?.value) ?? 0
+    ));
+    for (let day = 1; day <= 50; day++) {
+      const input = $('[data-pc-intake-day="' + day + '"]');
+      const intake = num(input?.value);
+      const grams = $('[data-pc-intake-grams="' + day + '"]');
+      const birds = $('[data-pc-intake-live-birds="' + day + '"]');
+      const flock = $('[data-pc-intake-flock-kg="' + day + '"]');
+      const cost = $('[data-pc-intake-daily-cost="' + day + '"]');
+      const stage = intakeStageForDay(day);
+      const flockKg = intake === null ? null : intake * liveBirds;
+      const costPerKg = formulaCostPerKg(stage.id);
+      if (grams) grams.textContent = intake === null ? "—" : fmt(intake * 1000) + " g";
+      if (birds) birds.textContent = fmt(liveBirds);
+      if (flock) flock.textContent = flockKg === null ? "—" : fmt(flockKg) + " kg";
+      if (cost) cost.textContent = intake === null ? "—" : costPerKg === null
+        ? "Enter stage formula" : money(flockKg * costPerKg);
+    }
+  }
+
   function updateIntakeStatus() {
     const status = $("#pcIntakeStatus");
     if (!status) return;
-    const batch = sourceBatch();
-    if (!batch) {
-      status.textContent = "Select a saved batch. No intake values are copied until you choose one.";
-      status.classList.add("is-warning");
-      return;
-    }
-    const days = Math.max(1, Math.min(50, Math.floor(num($("#pcDaysToHarvest")?.value) || 50)));
-    const curve = dailyIntakeSnapshot();
-    const missing = intakeValidation(days, curve);
-    const complete = days - missing.length;
+    const harvestDays = Math.max(1, Math.min(50, Math.floor(num($("#pcDaysToHarvest")?.value) || 50)));
+    const currentTarget = Math.max(1, Math.min(50, Math.floor(num(currentBatchSnapshot?.target_age_days) || harvestDays)));
+    const requiredDays = Math.max(harvestDays, currentTarget);
+    const missing = intakeValidation(requiredDays);
+    const complete = requiredDays - missing.length;
     status.textContent = missing.length
-      ? "Imported " + complete + " of " + days + " required days. Missing flock day(s): " +
+      ? complete + " of " + requiredDays + " required days entered. Missing: " +
         missing.slice(0, 12).join(", ") + (missing.length > 12 ? "…" : "") +
-        ". Complete these days in Variables before generating the report."
-      : "Daily intake imported for all " + days + " production days. The calculator uses a private copy for this plan.";
+        ". Enter the actual values; the calculator will not fill missing days."
+      : "Daily intake is complete through Day " + requiredDays + ". These entries are a private copy for this investment plan.";
     status.classList.toggle("is-warning", missing.length > 0);
     status.classList.toggle("is-ready", missing.length === 0);
   }
 
-  function loadIntakeSources() {
-    const select = $("#pcIntakeTemplate");
+  function loadCurrentBatches() {
+    const select = $("#pcCurrentBatch");
     if (!select) return;
     const previous = select.value || currentIntakeSourceId;
-    const sources = batchesWithIntake();
-    select.innerHTML = '<option value="">Choose a saved batch intake curve</option>' +
-      sources.map(batch => {
-        const saved = batch.dailyFeedIntakeKgPerBird || [];
-        const count = saved.slice(0, 50).filter(value =>
-          value !== null && value !== "" && Number.isFinite(Number(value)) && Number(value) > 0
-        ).length;
-        const label = batch.name || batch.batchName || ("Batch " + String(batch.id).slice(0, 8));
-        return '<option value="' + esc(batch.id) + '">' + esc(label) +
-          " · " + count + "/50 days entered</option>";
+    const batches = activeBatches();
+    select.innerHTML = '<option value="">Choose the current active batch</option>' +
+      batches.map(batch => {
+        const snapshot = dashboard()?.getProjectCalculatorBatch?.(batch.id);
+        const name = snapshot?.name || batch.name || ("Batch " + String(batch.id).slice(0, 8));
+        const age = snapshot?.current_age_days;
+        const birds = snapshot?.live_birds;
+        return '<option value="' + esc(batch.id) + '">' + esc(name) +
+          (age ? " · Day " + fmt(age) : "") +
+          (birds != null ? " · " + fmt(birds) + " live birds" : "") + '</option>';
       }).join("");
-    if (sources.some(batch => String(batch.id) === String(previous))) {
+    if (batches.some(batch => String(batch.id) === String(previous))) {
       select.value = previous;
-    } else if (sources.length === 1) {
-      select.value = String(sources[0].id);
     } else {
-      select.value = "";
+      select.value = batches.length ? String(batches[0].id) : "";
     }
     currentIntakeSourceId = select.value;
-    updateIntakeStatus();
+    prefillFromCurrentBatch();
   }
 
-  function refreshIntakeSources() {
-    const previousId = $("#pcIntakeTemplate")?.value || currentIntakeSourceId;
-    loadIntakeSources();
-    if (previousId !== ($("#pcIntakeTemplate")?.value || "")) prefillFromIntakeSource();
-    updateIntakeStatus();
-    invalidatePreview();
-  }
-
-  function prefillFromIntakeSource() {
-    const batch = sourceBatch();
-    if (!batch) {
-      updateIntakeStatus();
+  function prefillFromCurrentBatch() {
+    const snapshot = selectedBatchSnapshot();
+    currentBatchSnapshot = snapshot;
+    const status = $("#pcCurrentBatchStatus");
+    if (!snapshot) {
+      if (status) status.textContent = "No active batch selected. Select a current flock before generating the forecast.";
+      renderDailyIntakeEditor(Array(50).fill(null));
       return;
     }
+    if (status) {
+      status.textContent = snapshot.name + " · " +
+        (snapshot.current_age_days == null ? "Age not available" : "Day " + fmt(snapshot.current_age_days)) +
+        " · " + fmt(snapshot.live_birds) + " live birds · " +
+        (snapshot.age_confirmed ? "placement age confirmed" : "initial placement age not confirmed");
+    }
     const birds = $("#pcBirdsPerBatch");
-    if (birds && (!birds.value || birds.dataset.autoSource === "true")) {
-      const count = num(batch.initialBirds);
-      if (count && count > 0) birds.value = String(Math.round(count));
-      birds.dataset.autoSource = "true";
-    }
+    if (birds && !birds.value) birds.value = String(snapshot.initial_birds || "");
     const harvest = $("#pcDaysToHarvest");
-    if (harvest && (!harvest.value || harvest.dataset.autoSource === "true")) {
-      const target = num(batch.targetAgeDays);
-      if (target && target > 0) harvest.value = String(Math.min(50, Math.floor(target)));
-      harvest.dataset.autoSource = "true";
+    if (harvest && !harvest.value && snapshot.target_age_days) {
+      harvest.value = String(Math.min(50, Math.floor(snapshot.target_age_days)));
     }
-    const houseName = $("[data-house-name]");
-    if (houseName && !houseName.value) {
-      houseName.value = String(batch.house || batch.houseName || "");
+    const currentFeedCost = $("#pcCurrentActualFeedCost");
+    if (currentFeedCost) {
+      currentFeedCost.value = snapshot.actual_feed_cost_known
+        ? String(snapshot.actual_feed_cost_ugx ?? 0) : "";
+      currentFeedCost.placeholder = snapshot.actual_feed_cost_known
+        ? "Imported recorded feed spend" : "Enter actual feed spend to date";
     }
+    const firstHouse = $("[data-house-row]");
+    const houseName = $("[data-house-name]", firstHouse);
+    if (houseName && !houseName.value && snapshot.house_name) houseName.value = snapshot.house_name;
+    const intake = Array.from({ length:50 }, (_, index) => {
+      const value = snapshot.daily_intake_kg_per_bird?.[index];
+      const parsed = value === null || value === undefined || value === "" ? null : Number(value);
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    });
+    currentIntakeProfile = intake;
+    renderDailyIntakeEditor(intake);
     updateIntakeStatus();
+  }
+
+  function refreshCurrentBatches() {
+    const previous = $("#pcCurrentBatch")?.value || currentIntakeSourceId;
+    loadCurrentBatches();
+    if (previous !== ($("#pcCurrentBatch")?.value || "")) prefillFromCurrentBatch();
+    invalidatePreview();
   }
 
   function houseRowMarkup(name = "", capacity = "", turnaround = "") {
