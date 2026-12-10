@@ -631,9 +631,13 @@
     const host = $("#pcFormulaReport");
     if (!host) return;
     const currentBatch = result.current_batch;
-    const stageRows = currentBatch?.feed?.stage_requirements || [];
+    const batchResults = [currentBatch, ...(result.batches || [])].filter(Boolean);
     const html = (payload.formulas || []).map(formula => {
-      const stage = stageRows.find(row => String(row.stage).toLowerCase() === formula.stage);
+      const stageRows = batchResults
+        .flatMap(batch => batch.feed?.stage_requirements || [])
+        .filter(row => String(row.stage).toLowerCase() === formula.stage);
+      const stageFeedKg = stageRows.reduce((sum, row) => sum + Number(row.required_feed_kg || 0), 0);
+      const stageFeedCost = stageRows.reduce((sum, row) => sum + Number(row.feed_cost_ugx || 0), 0);
       const recipeWeight = formula.items.reduce((sum, item) => sum + item.quantity_kg, 0);
       const recipeCost = formula.items.reduce((sum, item) => sum + item.quantity_kg * item.unit_price_ugx_per_kg, 0);
       const ingredients = formula.items.map(item =>
@@ -647,8 +651,8 @@
         '<div class="table-container pc-report-scroll"><table><thead><tr><th>Ingredient</th><th>Recipe quantity</th><th>Price/kg</th><th>Ingredient cost</th></tr></thead><tbody>' +
         ingredients + '</tbody><tfoot><tr><th>TOTAL</th><th>' + fmt(recipeWeight) + ' kg</th><th></th><th>' +
         money(recipeCost) + '</th></tr></tfoot></table></div>' +
-        '<p class="form-help">Used in current batch after forecast start: ' + fmt(stage?.required_feed_kg) +
-        ' kg · Remaining stage feed cost: ' + money(stage?.feed_cost_ugx) + '</p></section>';
+        '<p class="form-help">Required across the current and scheduled future batches: ' + fmt(stageFeedKg) +
+        ' kg · Estimated stage feed cost: ' + money(stageFeedCost) + '</p></section>';
     }).join("");
     host.innerHTML = html || '<p class="empty-message">No stage formulas were returned.</p>';
   }
@@ -766,7 +770,7 @@
       summaryCard("Full project spending commitment", money(summary.total_project_investment_ugx)),
       summaryCard("Spending by end of selected period", money(summary.spend_by_period_end_ugx)),
       summaryCard("Additional money to spend by period end", money(summary.additional_spend_by_period_end_ugx)),
-      summaryCard("Sales received / expected by period end", money(summary.revenue_by_period_end_ugx)),
+      summaryCard("Sales revenue by period end (actual + expected)", money(summary.revenue_by_period_end_ugx)),
       summaryCard("Projected surplus by period end", money(summary.projected_surplus_by_period_end_ugx)),
       summaryCard("Additional funding needed by period end", money(summary.additional_funding_required_by_period_end_ugx)),
       summaryCard("Full-cycle project profit after capital", money(summary.projected_project_surplus_after_capital_ugx))
