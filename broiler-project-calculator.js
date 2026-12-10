@@ -19,6 +19,7 @@
   let lastResult = null;
   let currentIntakeSourceId = "";
   let currentIntakeProfile = Array(50).fill(null);
+  let currentIntakeProfileEdited = false;
   let currentBatchSnapshot = null;
 
   const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -299,12 +300,30 @@
       return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
     });
     currentIntakeProfile = intake;
+    currentIntakeProfileEdited = false;
     renderDailyIntakeEditor(intake);
     updateIntakeStatus();
   }
 
   function refreshCurrentBatches() {
+    const previousId = currentIntakeSourceId || $("#pcCurrentBatch")?.value || "";
     loadCurrentBatches();
+    const selectedId = currentIntakeSourceId;
+    // Import a newer Variables curve when the farmer has not edited this
+    // scenario's private copy. Never overwrite edits made in this calculator.
+    if (selectedId && selectedId === previousId && !currentIntakeProfileEdited) {
+      const snapshot = selectedBatchSnapshot();
+      if (snapshot) {
+        currentBatchSnapshot = snapshot;
+        const imported = Array.from({ length:50 }, (_, index) => {
+          const value = snapshot.daily_intake_kg_per_bird?.[index];
+          const parsed = value === null || value === undefined || value === "" ? null : Number(value);
+          return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+        });
+        currentIntakeProfile = imported;
+        renderDailyIntakeEditor(imported);
+      }
+    }
     invalidatePreview();
   }
 
@@ -1001,6 +1020,13 @@
 
     $("#pcPlanForm")?.addEventListener("submit", preview);
     $("#pcPlanForm")?.addEventListener("input", event => {
+      if (event.target?.matches("[data-pc-intake-day]")) {
+        currentIntakeProfileEdited = true;
+        const day = Number(event.target.dataset.pcIntakeDay);
+        if (Number.isInteger(day) && day >= 1 && day <= 50) {
+          currentIntakeProfile[day - 1] = num(event.target.value);
+        }
+      }
       updateFormulaCosts();
       updateDailyIntakeCalculations();
       updateIntakeStatus();
