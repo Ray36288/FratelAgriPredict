@@ -1,511 +1,812 @@
-/* FratelAgriPredict Project Calculator — Supabase TypeScript planner connector. */
+/* FratelAgriPredict — independent broiler investment planner.
+ * Only the daily intake curve is copied from Variables. All other planning
+ * assumptions and formula recipes are entered and saved within this scenario.
+ */
 (() => {
   "use strict";
+
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const STAGES = [
-    {id:"brooding", label:"Brooding", control:"#pcFormulaBrooding"},
-    {id:"starter", label:"Starter", control:"#pcFormulaStarter"},
-    {id:"grower", label:"Grower", control:"#pcFormulaGrower"},
-    {id:"finisher", label:"Finisher", control:"#pcFormulaFinisher"}
+    { id:"brooding", label:"Brooding", range:"Days 1–7", first:1 },
+    { id:"starter", label:"Starter", range:"Days 8–14", first:8 },
+    { id:"grower", label:"Grower", range:"Days 15–21", first:15 },
+    { id:"finisher", label:"Finisher", range:"Days 22–50", first:22 }
   ];
+
+  let initialized = false;
   let lastPayload = null;
   let lastResult = null;
-  let lastSavedPlanId = null;
-  let initialized = false;
+  let currentIntakeSourceId = "";
 
   const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({
-    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"
+    "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#039;"
   })[char]);
-  const numeric = value => {
-    if (value == null || value === "") return null;
-    const result = Number(value);
-    return Number.isFinite(result) ? result : null;
+  const num = value => {
+    if (value === null || value === undefined || String(value).trim() === "") return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
   };
-  const fmt = value => value == null ? "—" : Number(value).toLocaleString("en-UG", {maximumFractionDigits:2});
-  const money = value => value == null ? "—" : "UGX " + fmt(value);
-  const normalizeStage = value => {
-    const raw=String(value||"").toLowerCase().trim().replace(/[–—]/g,"-").replace(/[_-]+/g," ");
-    if(/^(brooding|broiler brooding|pre ?starter)/.test(raw))return "brooding";
-    if(/^(starter|starting)/.test(raw))return "starter";
-    if(/^(grower|growing)/.test(raw))return "grower";
-    if(/^(finisher|finishing|finish)/.test(raw))return "finisher";
-    return raw.trim();
-  };
+  const fmt = value => value === null || value === undefined || !Number.isFinite(Number(value))
+    ? "—" : Number(value).toLocaleString("en-UG", { maximumFractionDigits:3 });
+  const money = value => value === null || value === undefined || !Number.isFinite(Number(value))
+    ? "Not complete" : "UGX " + Number(value).toLocaleString("en-UG", { maximumFractionDigits:0 });
   const dashboard = () => window.FratelAgriPredictDashboard;
-  const feedApp = () => window.AgriPredictFeed;
   const allBatches = () => dashboard()?.getBatches?.() || [];
-  const feedState = () => feedApp()?.state || {};
-  const activeFormulas = () => (Array.isArray(feedState().formulas) ? feedState().formulas : [])
-    .filter(formula => String(formula.status || "active").trim().toLowerCase() === "active");
+  const batchesWithIntake = () => allBatches().filter(batch =>
+    Array.isArray(batch.dailyFeedIntakeKgPerBird) && batch.dailyFeedIntakeKgPerBird.length > 0
+  );
+  const sourceBatch = () => batchesWithIntake().find(batch =>
+    String(batch.id) === String($("#pcIntakeTemplate")?.value || "")
+  ) || null;
 
-  function setStatus(message, state="") {
-    const element=$("#pcServiceStatus");
-    if(!element)return;
-    element.textContent=message;
-    element.classList.toggle("is-ready",state==="ready");
-    element.classList.toggle("is-warning",state==="warning");
+  function setStatus(message, state = "") {
+    const node = $("#pcServiceStatus");
+    if (!node) return;
+    node.textContent = message;
+    node.classList.toggle("is-ready", state === "ready");
+    node.classList.toggle("is-warning", state === "warning");
   }
+
   function setError(message) {
-    const element=$("#pcFormError");
-    if(element)element.textContent=message||"";
+    const node = $("#pcFormError");
+    if (node) node.textContent = message || "";
   }
-  function stockFor(ingredientId) {
-    const movements=Array.isArray(feedState().rawMovements)?feedState().rawMovements:[];
-    return Math.max(0,movements.filter(row=>String(row.ingredientId)===String(ingredientId))
-      .reduce((sum,row)=>sum+(numeric(row.quantity)||0),0));
-  }
-  function ingredientFor(id) {
-    try { return feedApp()?.getIngredient?.(id) || (feedState().ingredients||[]).find(x=>String(x.id)===String(id)) || null; }
-    catch (_) { return null; }
-  }
-  function formulasForStage(stageId) {
-    return activeFormulas().filter(formula=>normalizeStage(formula.stage||formula.productionStage||formula.feedStage)===stageId);
-  }
-  function fillSelect(select, formulas, placeholder) {
-    if(!select)return;
-    const previous=select.value;
-    select.innerHTML='<option value="">'+esc(placeholder)+'</option>'+formulas.map(formula=>{
-      const price=numeric(formula.costPerKg);
-      return '<option value="'+esc(formula.id)+'">'+esc(formula.name)+(price==null?"":" · "+money(price)+"/kg")+'</option>';
-    }).join("");
-    if(formulas.some(formula=>String(formula.id)===previous))select.value=previous;
-  }
-  function loadInputs() {
-    const batchSelect=$("#pcIntakeTemplate");
-    const batches=allBatches();
-    const oldBatch=batchSelect?.value||"";
-    if(batchSelect){
-      batchSelect.innerHTML='<option value="">Select a saved batch intake curve</option>'+batches.map(batch=>{
-        const hasCurve=Array.isArray(batch.dailyFeedIntakeKgPerBird)&&batch.dailyFeedIntakeKgPerBird.some(v=>v!=null&&v!=="");
-        const title=batch.name||batch.batchName||("Batch "+String(batch.id).slice(0,8));
-        return '<option value="'+esc(batch.id)+'">'+esc(title)+(hasCurve?"":" · no intake values")+'</option>';
-      }).join("");
-      if(batches.some(batch=>String(batch.id)===oldBatch))batchSelect.value=oldBatch;
+
+  function invalidatePreview() {
+    if (!lastResult) return;
+    lastPayload = null;
+    lastResult = null;
+    const save = $("#pcSaveBtn");
+    if (save) {
+      save.disabled = true;
+      save.textContent = "Save investment plan";
     }
-    STAGES.forEach(stage=>fillSelect($(stage.control),formulasForStage(stage.id),"Select "+stage.label+" formula"));
-    renderIngredientInputs();
+    setStatus("Inputs changed. Generate the report again before saving.", "warning");
   }
-  function selectedFormulas() {
-    return STAGES.map(stage=>{
-      const id=$(stage.control)?.value;
-      return id ? activeFormulas().find(formula=>String(formula.id)===String(id)) : null;
-    }).filter(Boolean);
+
+  function localDateValue() {
+    const now = new Date();
+    return [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, "0"),
+      String(now.getDate()).padStart(2, "0")
+    ].join("-");
   }
-  function renderIngredientInputs() {
-    const host=$("#pcIngredientInputs");
-    const adjustments=$("#pcFormulaAdjustments");
-    if(!host)return;
-    const formulas=selectedFormulas();
-    if(adjustments){
-      adjustments.innerHTML=formulas.length?formulas.map(formula=>{
-        const rows=(formula.items||[]).map(item=>{
-          const id=String(item.ingredientId||item.ingredient_id||"");
-          const ingredient=ingredientFor(id);
-          return '<tr><td>'+esc(ingredient?.name||item.name||id)+'</td><td><input class="pc-recipe-quantity" type="number" min="0.001" step="any" data-recipe-formula="'+esc(formula.id)+'" data-recipe-ingredient="'+esc(id)+'" value="'+esc(item.quantity??item.quantity_kg??"")+'" aria-label="Temporary recipe quantity for '+esc(ingredient?.name||item.name||id)+' in '+esc(formula.name)+'"></td></tr>';
-        }).join("");
-        const stage=normalizeStage(formula.stage||formula.productionStage||formula.feedStage);
-        const label=STAGES.find(x=>x.id===stage)?.label||stage;
-        return '<div class="pc-formula-adjustment"><strong>'+esc(label)+' · '+esc(formula.name)+'</strong><div class="table-container"><table><thead><tr><th>Ingredient</th><th>Recipe quantity (kg)</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';
-      }).join(""):'<p class="empty-message">Select saved formulas to make temporary recipe adjustments.</p>';
+
+  function dailyIntakeSnapshot() {
+    const batch = sourceBatch();
+    if (!batch) return [];
+    const saved = Array.isArray(batch.dailyFeedIntakeKgPerBird)
+      ? batch.dailyFeedIntakeKgPerBird : [];
+    return Array.from({ length:50 }, (_, index) => {
+      const value = saved[index];
+      if (value === null || value === undefined || value === "") return null;
+      const parsed = Number(value);
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    });
+  }
+
+  function intakeValidation(days, curve) {
+    const missing = [];
+    for (let age = 1; age <= days; age++) {
+      if (!Number.isFinite(curve[age - 1]) || curve[age - 1] <= 0) missing.push(age);
     }
-    const unique=new Map();
-    formulas.forEach(formula=>(formula.items||[]).forEach(item=>{
-      const id=String(item.ingredientId||item.ingredient_id||"");
-      if(!id)return;
-      const ingredient=ingredientFor(id);
-      const currentPrice=numeric(ingredient?.currentPrice??ingredient?.price??item.unitPrice??item.unit_price);
-      const entry=unique.get(id)||{
-        id,name:ingredient?.name||item.name||id,price:currentPrice,
-        stock:stockFor(id),formulaUses:[]
-      };
-      entry.formulaUses.push(formula.name);
-      unique.set(id,entry);
-    }));
-    if(!unique.size){
-      host.innerHTML='<p class="empty-message">Select saved formulas to see ingredient prices and available stock.</p>';
+    return missing;
+  }
+
+  function updateIntakeStatus() {
+    const status = $("#pcIntakeStatus");
+    if (!status) return;
+    const batch = sourceBatch();
+    if (!batch) {
+      status.textContent = "Select a saved batch. No intake values are copied until you choose one.";
+      status.classList.add("is-warning");
       return;
     }
-    host.innerHTML='<table><thead><tr><th>Ingredient</th><th>Used in formulas</th><th>In stock (kg)</th><th>Planning price (UGX/kg)</th></tr></thead><tbody>'+
-      [...unique.values()].map(item=>'<tr><td><strong>'+esc(item.name)+'</strong></td><td>'+esc([...new Set(item.formulaUses)].join(", "))+'</td><td>'+fmt(item.stock)+'</td><td><input class="pc-ingredient-price" type="number" min="0" step="any" data-ingredient-price="'+esc(item.id)+'" value="'+(item.price==null?"":esc(item.price))+'" placeholder="Enter price" aria-label="Planning price for '+esc(item.name)+'"></td></tr>').join("")+
-      '</tbody></table>';
+    const days = Math.max(1, Math.min(50, Math.floor(num($("#pcDaysToHarvest")?.value) || 50)));
+    const curve = dailyIntakeSnapshot();
+    const missing = intakeValidation(days, curve);
+    const complete = days - missing.length;
+    status.textContent = missing.length
+      ? "Imported " + complete + " of " + days + " required days. Missing flock day(s): " +
+        missing.slice(0, 12).join(", ") + (missing.length > 12 ? "…" : "") +
+        ". Complete these days in Variables before generating the report."
+      : "Daily intake imported for all " + days + " production days. The calculator uses a private copy for this plan.";
+    status.classList.toggle("is-warning", missing.length > 0);
+    status.classList.toggle("is-ready", missing.length === 0);
   }
-  function addHouseRow(name="",capacity="",turnaround="") {
-    const host=$("#pcHouseRows");
-    if(!host)return;
-    const row=document.createElement("div");
-    row.className="pc-house-row";
-    row.dataset.houseRow="";
-    row.innerHTML='<div class="form-field"><label>House name</label><input type="text" data-house-name required placeholder="e.g. House A"></div>'+
-      '<div class="form-field"><label>Capacity (birds)</label><input type="number" data-house-capacity min="1" step="1" required placeholder="Capacity"></div>'+
-      '<div class="form-field"><label>Cleaning / turnaround (days)</label><input type="number" data-house-turnaround min="0" step="1" required placeholder="Days"></div>'+
-      '<button type="button" class="text-button danger-text pc-remove-house" data-remove-house>Remove</button>';
-    row.querySelector("[data-house-name]").value=name;
-    row.querySelector("[data-house-capacity]").value=capacity;
-    row.querySelector("[data-house-turnaround]").value=turnaround;
-    host.appendChild(row);
-    refreshHouseRemoveButtons();
-  }
-  function refreshHouseRemoveButtons() {
-    const rows=$$("[data-house-row]");
-    rows.forEach(row=>{
-      const button=row.querySelector("[data-remove-house]");
-      if(button)button.disabled=rows.length===1;
-    });
-  }
-  function buildPayload() {
-    const value=id=>String($(id)?.value||"").trim();
-    const requiredNumber=(id,label,min=0,integer=false)=>{
-      const raw=value(id),n=numeric(raw);
-      if(n==null||n<min||(integer&&!Number.isInteger(n)))throw new Error(label+" is required"+(integer?" as a whole number.":"."));
-      return n;
-    };
-    const sourceBatch=allBatches().find(batch=>String(batch.id)===value("#pcIntakeTemplate"));
-    if(!sourceBatch)throw new Error("Select a batch with the daily intake curve you want to use.");
-    const intake=Array.isArray(sourceBatch.dailyFeedIntakeKgPerBird)?sourceBatch.dailyFeedIntakeKgPerBird.slice():[];
-    if(!intake.some(x=>x!=null&&x!==""))throw new Error("The selected batch has no saved daily intake values. Enter and save its intake curve under Variables first.");
-    const planningMonths=requiredNumber("#pcPlanningMonths","Planning period",1,true);
-    const batchInterval=requiredNumber("#pcBatchInterval","Days between batches",1,true);
-    const harvestDays=requiredNumber("#pcDaysToHarvest","Days to harvest",1,true);
-    const birds=requiredNumber("#pcBirdsPerBatch","Birds per batch",1,true);
-    const houses=$$("[data-house-row]").map((row,index)=>({
-      house_id:"planned-house-"+(index+1),
-      name:row.querySelector("[data-house-name]").value.trim(),
-      capacity_birds:requiredNumberWithin(row.querySelector("[data-house-capacity]"),"House capacity",1,true),
-      turnaround_days:requiredNumberWithin(row.querySelector("[data-house-turnaround]"),"House turnaround days",0,true),
-    }));
-    if(houses.some(h=>!h.name))throw new Error("Enter a name for every poultry house.");
-    if(!houses.some(h=>h.capacity_birds>=birds))throw new Error("At least one poultry house must have capacity for the selected birds per batch.");
 
-    const selected=[];
-    for(const stage of STAGES){
-      const formulaId=value(stage.control);
-      const formula=formulaId?activeFormulas().find(x=>String(x.id)===formulaId):null;
-      const stageRequired=harvestDays>=({brooding:1,starter:8,grower:15,finisher:22}[stage.id]);
-      if(stageRequired&&!formula)throw new Error("Select a saved "+stage.label+" formula. This stage is required before harvest.");
-      if(!formula)continue;
-      const items=(formula.items||[]).map(item=>{
-        const id=String(item.ingredientId||item.ingredient_id||"");
-        const ingredient=ingredientFor(id);
-        const priceInput=$('[data-ingredient-price="'+CSS.escape(id)+'"]');
-        const entered=priceInput?.value;
-        const price=numeric(entered!==undefined?entered:(ingredient?.currentPrice??ingredient?.price??item.unitPrice??item.unit_price));
-        return {
-          ingredient_id:id,
-          ingredient_name:ingredient?.name||item.name||id,
-          quantity_kg:numeric($('[data-recipe-formula="'+CSS.escape(String(formula.id))+'"][data-recipe-ingredient="'+CSS.escape(id)+'"]')?.value ?? item.quantity ?? item.quantity_kg),
-          unit_price_ugx_per_kg:price
-        };
-      });
-      if(items.some(item=>!item.ingredient_id||item.quantity_kg==null||item.quantity_kg<=0))throw new Error("A selected formula has an invalid ingredient quantity. Check it in Feed Management.");
-      selected.push({
-        formula_id:String(formula.id),name:formula.name,stage:stage.id,items
-      });
+  function loadIntakeSources() {
+    const select = $("#pcIntakeTemplate");
+    if (!select) return;
+    const previous = select.value || currentIntakeSourceId;
+    const sources = batchesWithIntake();
+    select.innerHTML = '<option value="">Choose a saved batch intake curve</option>' +
+      sources.map(batch => {
+        const saved = batch.dailyFeedIntakeKgPerBird || [];
+        const count = saved.slice(0, 50).filter(value =>
+          value !== null && value !== "" && Number.isFinite(Number(value)) && Number(value) > 0
+        ).length;
+        const label = batch.name || batch.batchName || ("Batch " + String(batch.id).slice(0, 8));
+        return '<option value="' + esc(batch.id) + '">' + esc(label) +
+          " · " + count + "/50 days entered</option>";
+      }).join("");
+    if (sources.some(batch => String(batch.id) === String(previous))) {
+      select.value = previous;
+    } else if (sources.length === 1) {
+      select.value = String(sources[0].id);
+    } else {
+      select.value = "";
     }
-    const ingredientIds=[...new Set(selected.flatMap(f=>f.items.map(item=>item.ingredient_id)))];
-    const priceOverrides={};
-    const stock={};
-    ingredientIds.forEach(id=>{
-      const priceInput=$('[data-ingredient-price="'+CSS.escape(id)+'"]');
-      const price=numeric(priceInput?.value);
-      if(price!=null)priceOverrides[id]=price;
-      else {
-        const ingredient=ingredientFor(id);
-        const item=selected.flatMap(f=>f.items).find(x=>x.ingredient_id===id);
-        const fallback=numeric(ingredient?.currentPrice??ingredient?.price??item?.unit_price_ugx_per_kg);
-        if(fallback!=null)priceOverrides[id]=fallback;
-      }
-      stock[id]=stockFor(id);
-    });
-    const payload={
-      plan_name:value("#pcPlanName")||"Broiler production plan",
-      start_date:value("#pcStartDate"),
-      planning_months:planningMonths,
-      batch_interval_days:batchInterval,
-      days_to_harvest:harvestDays,
-      birds_per_batch:birds,
-      houses,
-      daily_intake_kg_per_bird:intake,
-      formulas:selected,
-      ingredient_prices_ugx_per_kg:priceOverrides,
-      opening_ingredient_stock_kg:stock,
-    };
-    const mortality=numeric(value("#pcMortality"));
-    if(mortality!=null)payload.expected_mortality_percent=mortality;
-    const salePrice=numeric(value("#pcSellingPrice"));
-    if(salePrice!=null){
-      const basis=value("#pcSellingBasis");
-      const selling={basis,amount_ugx:salePrice};
-      if(basis==="per_kg"){
-        const weight=requiredNumber("#pcAverageWeight","Expected harvest weight",0.001,false);
-        selling.average_harvest_weight_kg=weight;
-      }
-      payload.selling_price=selling;
-    }
-    const chickPrice=numeric(value("#pcChickPrice"));
-    if(chickPrice!=null)payload.chick_price_per_bird_ugx=chickPrice;
-    const otherCosts={
-      vaccines_medication:numeric(value("#pcVaccines"))||0,
-      litter_bedding:numeric(value("#pcLitter"))||0,
-      heating_electricity:numeric(value("#pcHeating"))||0,
-      labour:numeric(value("#pcLabour"))||0,
-      transport_marketing:numeric(value("#pcTransport"))||0,
-      other:numeric(value("#pcOtherCosts"))||0
-    };
-    if(Object.values(otherCosts).some(x=>x>0)||$("#pcCostsComplete")?.checked){
-      payload.other_costs_per_batch_ugx=otherCosts;
-    }
-    payload.non_feed_costs_complete=!!$("#pcCostsComplete")?.checked;
-    return payload;
+    currentIntakeSourceId = select.value;
+    updateIntakeStatus();
   }
-  function requiredNumberWithin(input,label,min,integer) {
-    const value=numeric(input?.value);
-    if(value==null||value<min||(integer&&!Number.isInteger(value)))throw new Error(label+" is required"+(integer?" as a whole number.":"."));
+
+  function prefillFromIntakeSource() {
+    const batch = sourceBatch();
+    if (!batch) {
+      updateIntakeStatus();
+      return;
+    }
+    const birds = $("#pcBirdsPerBatch");
+    if (birds && (!birds.value || birds.dataset.autoSource === "true")) {
+      const count = num(batch.initialBirds);
+      if (count && count > 0) birds.value = String(Math.round(count));
+      birds.dataset.autoSource = "true";
+    }
+    const harvest = $("#pcDaysToHarvest");
+    if (harvest && (!harvest.value || harvest.dataset.autoSource === "true")) {
+      const target = num(batch.targetAgeDays);
+      if (target && target > 0) harvest.value = String(Math.min(50, Math.floor(target)));
+      harvest.dataset.autoSource = "true";
+    }
+    const houseName = $("[data-house-name]");
+    if (houseName && !houseName.value) {
+      houseName.value = String(batch.house || batch.houseName || "");
+    }
+    updateIntakeStatus();
+  }
+
+  function houseRowMarkup(name = "", capacity = "", turnaround = "") {
+    return '<div class="pc-house-row" data-house-row>' +
+      '<div class="form-field"><label>House name / location</label><input type="text" data-house-name value="' + esc(name) + '" placeholder="e.g. House A" required></div>' +
+      '<div class="form-field"><label>Maximum bird capacity</label><input type="number" data-house-capacity min="1" step="1" value="' + esc(capacity) + '" placeholder="Birds" required></div>' +
+      '<div class="form-field"><label>Cleaning / downtime (days)</label><input type="number" data-house-turnaround min="0" step="1" value="' + esc(turnaround) + '" placeholder="Days" required></div>' +
+      '<button type="button" class="text-button danger-text pc-remove-house" data-remove-house>Remove</button>' +
+      '</div>';
+  }
+
+  function addHouseRow(name = "", capacity = "", turnaround = "") {
+    const host = $("#pcHouseRows");
+    if (!host) return;
+    host.insertAdjacentHTML("beforeend", houseRowMarkup(name, capacity, turnaround));
+    refreshHouseButtons();
+  }
+
+  function refreshHouseButtons() {
+    const rows = $$("[data-house-row]");
+    rows.forEach(row => {
+      const button = $("[data-remove-house]", row);
+      if (button) button.disabled = rows.length <= 1;
+    });
+  }
+
+  function formulaMarkup(stage) {
+    return '<section class="pc-stage-formula" data-formula-stage="' + stage.id + '">' +
+      '<div class="pc-stage-heading"><div><h3>' + stage.label + '</h3><p>' + stage.range + '</p></div>' +
+      '<span class="pc-stage-tag">Stage formula</span></div>' +
+      '<div class="form-field"><label>Formula name</label><input type="text" data-formula-name placeholder="e.g. ' + stage.label + ' Mix"></div>' +
+      '<div class="pc-ingredient-list" data-ingredient-list>' + ingredientRowMarkup(stage.id) + '</div>' +
+      '<button type="button" class="btn btn-outline pc-add-ingredient" data-add-ingredient="' + stage.id + '">+ Add ingredient</button>' +
+      '<div class="pc-formula-summary">' +
+        '<div><span>Total recipe weight</span><strong data-stage-weight="' + stage.id + '">— kg</strong></div>' +
+        '<div><span>Total recipe cost</span><strong data-stage-cost="' + stage.id + '">—</strong></div>' +
+        '<div class="pc-formula-cost-kg"><span>Formula cost per kg</span><strong data-stage-cost-per-kg="' + stage.id + '">—</strong></div>' +
+      '</div></section>';
+  }
+
+  function ingredientRowMarkup(stageId) {
+    return '<div class="pc-ingredient-row" data-ingredient-row>' +
+      '<div class="form-field"><label>Ingredient</label><input type="text" data-ingredient-name placeholder="Ingredient name" required></div>' +
+      '<div class="form-field"><label>Quantity in recipe (kg)</label><input type="number" data-ingredient-quantity min="0.000001" step="any" placeholder="kg" required></div>' +
+      '<div class="form-field"><label>Price (UGX/kg)</label><input type="number" data-ingredient-price min="0" step="any" placeholder="UGX/kg" required></div>' +
+      '<div class="pc-ingredient-line-cost"><span>Ingredient cost</span><strong data-line-cost>—</strong></div>' +
+      '<button type="button" class="text-button danger-text pc-remove-ingredient" data-remove-ingredient aria-label="Remove ingredient">Remove</button>' +
+      '</div>';
+  }
+
+  function renderFormulaBuilder() {
+    const host = $("#pcFormulaBuilder");
+    if (!host) return;
+    host.innerHTML = STAGES.map(formulaMarkup).join("");
+    updateFormulaCosts();
+  }
+
+  function updateFormulaCosts() {
+    STAGES.forEach(stage => {
+      const card = $('[data-formula-stage="' + stage.id + '"]');
+      if (!card) return;
+      let weight = 0, cost = 0, complete = true, any = false;
+      $$("[data-ingredient-row]", card).forEach(row => {
+        const name = String($("[data-ingredient-name]", row)?.value || "").trim();
+        const quantity = num($("[data-ingredient-quantity]", row)?.value);
+        const price = num($("[data-ingredient-price]", row)?.value);
+        if (!name && quantity === null && price === null) {
+          const line = $("[data-line-cost]", row);
+          if (line) line.textContent = "—";
+          return;
+        }
+        any = true;
+        if (!name || quantity === null || quantity <= 0 || price === null || price < 0) {
+          complete = false;
+          const line = $("[data-line-cost]", row);
+          if (line) line.textContent = "Complete row";
+          return;
+        }
+        const lineCost = quantity * price;
+        weight += quantity;
+        cost += lineCost;
+        const line = $("[data-line-cost]", row);
+        if (line) line.textContent = money(lineCost);
+      });
+      const weightNode = $('[data-stage-weight="' + stage.id + '"]');
+      const costNode = $('[data-stage-cost="' + stage.id + '"]');
+      const perKgNode = $('[data-stage-cost-per-kg="' + stage.id + '"]');
+      if (weightNode) weightNode.textContent = any && complete && weight > 0 ? fmt(weight) + " kg" : "— kg";
+      if (costNode) costNode.textContent = any && complete && weight > 0 ? money(cost) : "—";
+      if (perKgNode) perKgNode.textContent = any && complete && weight > 0 ? money(cost / weight) + "/kg" : "—";
+    });
+  }
+
+  function readRequiredNumber(selector, label, minimum = 0, integer = false) {
+    const raw = $(selector)?.value;
+    const value = num(raw);
+    if (value === null || value < minimum || (integer && !Number.isInteger(value))) {
+      throw new Error(label + " is required" + (integer ? " as a whole number." : "."));
+    }
     return value;
   }
-  async function request(path, options={}) {
-    const client=window.supabaseClient;
-    if(!client?.functions?.invoke)throw new Error("Supabase production planner is not available. Reload the page and sign in again.");
-    const auth=client.auth;
-    if(!auth)throw new Error("Supabase login is not available. Sign in again and reload the page.");
-    const {data:sessionData,error:sessionError}=await auth.getSession();
-    if(sessionError)throw sessionError;
-    if(!sessionData?.session?.access_token)throw new Error("Your login session has expired. Sign in again.");
 
-    let action="", requestBody={};
-    if(path==="/healthz"||path==="/health") {
-      action="health";
-    } else if(path==="/v1/production-plans/preview") {
-      action="preview";
-      requestBody.payload=typeof options.body==="string"?JSON.parse(options.body):(options.body||{});
-    } else if(path==="/v1/production-plans") {
-      if(String(options.method||"GET").toUpperCase()==="POST") {
-        action="save";
-        requestBody.payload=typeof options.body==="string"?JSON.parse(options.body):(options.body||{});
-      } else {
-        action="list";
+  function stageFormulaPayload(stage, harvestDays) {
+    if (harvestDays < stage.first) return null;
+    const card = $('[data-formula-stage="' + stage.id + '"]');
+    const name = String($("[data-formula-name]", card)?.value || "").trim();
+    if (!name) throw new Error("Enter a name for the " + stage.label + " formula.");
+    const seen = new Set();
+    const items = [];
+    $$("[data-ingredient-row]", card).forEach((row, index) => {
+      const ingredientName = String($("[data-ingredient-name]", row)?.value || "").trim();
+      const quantityRaw = $("[data-ingredient-quantity]", row)?.value;
+      const priceRaw = $("[data-ingredient-price]", row)?.value;
+      const quantity = num(quantityRaw);
+      const price = num(priceRaw);
+      if (!ingredientName && quantity === null && price === null) return;
+      if (!ingredientName || quantity === null || quantity <= 0 || price === null || price < 0) {
+        throw new Error("Complete ingredient " + (index + 1) + " in the " + stage.label + " formula.");
       }
-    } else if(path.startsWith("/v1/production-plans/")) {
-      action="get";
-      requestBody.plan_id=decodeURIComponent(path.slice("/v1/production-plans/".length));
-    } else {
-      throw new Error("Unknown production planner request.");
+      const ingredientId = ingredientName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      if (!ingredientId) throw new Error("Enter a valid ingredient name in the " + stage.label + " formula.");
+      if (seen.has(ingredientId)) throw new Error(ingredientName + " appears more than once in the " + stage.label + " formula.");
+      seen.add(ingredientId);
+      items.push({
+        ingredient_id:ingredientId,
+        ingredient_name:ingredientName,
+        quantity_kg:quantity,
+        unit_price_ugx_per_kg:price
+      });
+    });
+    if (!items.length) throw new Error("Add at least one ingredient to the " + stage.label + " formula.");
+    return {
+      formula_id:"scenario-" + stage.id,
+      name,
+      stage:stage.id,
+      items
+    };
+  }
+
+  function buildPayload() {
+    const harvestDays = readRequiredNumber("#pcDaysToHarvest", "Days to harvest", 1, true);
+    if (harvestDays > 50) throw new Error("A batch cannot exceed 50 production days.");
+    const planningMonths = readRequiredNumber("#pcPlanningMonths", "Planning period", 1, true);
+    if (planningMonths > 24) throw new Error("The investment planning period cannot exceed 24 months.");
+    const birds = readRequiredNumber("#pcBirdsPerBatch", "Birds per batch", 1, true);
+    const mortality = readRequiredNumber("#pcMortality", "Expected mortality percentage", 0);
+    if (mortality > 100) throw new Error("Expected mortality cannot exceed 100%.");
+    const projectLocation = String($("#pcProjectLocation")?.value || "").trim();
+    if (!projectLocation) throw new Error("Enter the location where production will take place.");
+    const startDate = String($("#pcStartDate")?.value || "").trim();
+    if (!startDate) throw new Error("Choose the first placement date.");
+
+    const source = sourceBatch();
+    if (!source) throw new Error("Select a saved daily feed intake curve from Variables.");
+    const intake = dailyIntakeSnapshot();
+    const missingDays = intakeValidation(harvestDays, intake);
+    if (missingDays.length) {
+      throw new Error("Daily feed intake is missing for flock Day " + missingDays[0] +
+        (missingDays.length > 1 ? " and " + (missingDays.length - 1) + " other day(s)" : "") +
+        ". Complete the intake values under Variables and try again.");
     }
 
-    const {data,error}=await client.functions.invoke("production-plans",{body:{action,...requestBody}});
-    if(error) {
-      let message=error.message||"Supabase production planner request failed.";
+    const houses = $$("[data-house-row]").map((row, index) => {
+      const name = String($("[data-house-name]", row)?.value || "").trim();
+      const capacity = num($("[data-house-capacity]", row)?.value);
+      const turnaround = num($("[data-house-turnaround]", row)?.value);
+      if (!name) throw new Error("Enter a name / location for poultry house " + (index + 1) + ".");
+      if (capacity === null || capacity < 1 || !Number.isInteger(capacity)) {
+        throw new Error("Enter the maximum bird capacity for " + name + ".");
+      }
+      if (turnaround === null || turnaround < 0 || !Number.isInteger(turnaround)) {
+        throw new Error("Enter cleaning / downtime days for " + name + ".");
+      }
+      if (capacity < birds) {
+        throw new Error(name + " cannot hold " + fmt(birds) + " birds. Increase capacity or add another suitable house.");
+      }
+      return {
+        house_id:"scenario-house-" + (index + 1),
+        name,
+        capacity_birds:capacity,
+        turnaround_days:turnaround
+      };
+    });
+    if (!houses.length) throw new Error("Add at least one poultry house.");
+    if (!houses.some(house => house.capacity_birds >= birds)) {
+      throw new Error("At least one poultry house must have enough capacity for this batch.");
+    }
+
+    const formulas = STAGES.map(stage => stageFormulaPayload(stage, harvestDays)).filter(Boolean);
+    const chickPrice = readRequiredNumber("#pcChickPrice", "Cost per chick", 0);
+    const sellingPrice = readRequiredNumber("#pcSellingPrice", "Expected selling price", 0);
+    const sellingBasis = $("#pcSellingBasis")?.value || "per_bird";
+    const sale = { basis:sellingBasis, amount_ugx:sellingPrice };
+    if (sellingBasis === "per_kg") {
+      sale.average_harvest_weight_kg = readRequiredNumber("#pcAverageWeight", "Expected harvest weight", 0.001);
+    }
+
+    const otherCosts = {
+      vaccines_medication:readRequiredNumber("#pcVaccines", "Vaccines and medication", 0),
+      litter_bedding:readRequiredNumber("#pcLitter", "Litter and bedding", 0),
+      heating_water_electricity:readRequiredNumber("#pcHeating", "Heating, water and electricity", 0),
+      labour:readRequiredNumber("#pcLabour", "Labour", 0),
+      transport_marketing:readRequiredNumber("#pcTransport", "Transport and marketing", 0),
+      other:readRequiredNumber("#pcOtherCosts", "Other operating costs", 0)
+    };
+    if (!$("#pcCostsComplete")?.checked) {
+      throw new Error("Confirm that all regular production costs have been included.");
+    }
+
+    const capex = {
+      buildings_and_land:readRequiredNumber("#pcCapexBuildings", "Land preparation and poultry houses", 0),
+      equipment:readRequiredNumber("#pcCapexEquipment", "Feeders, drinkers and equipment", 0),
+      utilities_and_biosecurity:readRequiredNumber("#pcCapexUtilities", "Water, electricity and biosecurity", 0),
+      storage_and_facilities:readRequiredNumber("#pcCapexStorage", "Feed storage and other facilities", 0)
+    };
+    const capitalInvestment = Object.values(capex).reduce((sum, value) => sum + value, 0);
+    const ownerContribution = readRequiredNumber("#pcOwnerContribution", "Farmer's own contribution", 0);
+
+    const automaticInterval = houses.length === 1
+      ? harvestDays + houses[0].turnaround_days
+      : harvestDays;
+    return {
+      plan_name:String($("#pcPlanName")?.value || "").trim() || "Broiler investment plan",
+      project_location:projectLocation,
+      start_date:startDate,
+      planning_months:planningMonths,
+      batch_interval_days:Math.max(1, automaticInterval),
+      days_to_harvest:harvestDays,
+      birds_per_batch:birds,
+      expected_mortality_percent:mortality,
+      houses,
+      daily_intake_kg_per_bird:intake,
+      daily_intake_source:{
+        batch_name:String(source.name || source.batchName || "Imported Variables batch"),
+        imported_at:new Date().toISOString(),
+        days_imported:harvestDays
+      },
+      formulas,
+      selling_price:sale,
+      chick_price_per_bird_ugx:chickPrice,
+      other_costs_per_batch_ugx:otherCosts,
+      non_feed_costs_complete:true,
+      capital_investment_ugx:capitalInvestment,
+      capital_cost_breakdown_ugx:capex,
+      owner_contribution_ugx:ownerContribution
+    };
+  }
+
+  async function request(path, options = {}) {
+    const client = window.supabaseClient;
+    if (!client?.functions?.invoke) {
+      throw new Error("The secure investment planner is not available. Reload the page and sign in again.");
+    }
+    if (!client.auth) throw new Error("Your Supabase login is unavailable. Sign in again.");
+    const { data:sessionData, error:sessionError } = await client.auth.getSession();
+    if (sessionError) throw sessionError;
+    if (!sessionData?.session?.access_token) throw new Error("Your login session has expired. Sign in again.");
+
+    let action = "", requestBody = {};
+    if (path === "/healthz" || path === "/health") {
+      action = "health";
+    } else if (path === "/v1/production-plans/preview") {
+      action = "preview";
+      requestBody.payload = typeof options.body === "string" ? JSON.parse(options.body) : (options.body || {});
+    } else if (path === "/v1/production-plans") {
+      if (String(options.method || "GET").toUpperCase() === "POST") {
+        action = "save";
+        requestBody.payload = typeof options.body === "string" ? JSON.parse(options.body) : (options.body || {});
+      } else {
+        action = "list";
+      }
+    } else if (path.startsWith("/v1/production-plans/")) {
+      action = "get";
+      requestBody.plan_id = decodeURIComponent(path.slice("/v1/production-plans/".length));
+    } else {
+      throw new Error("Unknown investment planner request.");
+    }
+
+    const { data, error } = await client.functions.invoke("production-plans", { body:{ action, ...requestBody } });
+    if (error) {
+      let message = error.message || "Investment planner request failed.";
       try {
-        const context=error.context;
-        if(context&&typeof context.clone==="function") {
-          const details=await context.clone().json();
-          message=details?.detail||details?.message||message;
+        const context = error.context;
+        if (context && typeof context.clone === "function") {
+          const details = await context.clone().json();
+          message = details?.detail || details?.message || message;
         }
       } catch (_) {}
       throw new Error(message);
     }
     return data;
   }
-  function summaryCard(label,value,sub="") {
-    return '<div class="pc-summary-card"><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</div>';
+
+  function summaryCard(label, value, note = "") {
+    return '<div class="pc-summary-card"><span>' + esc(label) + '</span><strong>' +
+      esc(value) + '</strong>' + (note ? '<small>' + esc(note) + '</small>' : '') + '</div>';
   }
-  function renderResult(result) {
-    lastResult=result;
-    $("#pcResults").hidden=false;
-    $("#pcResultTitle").textContent=result.plan_name||"Production plan";
-    $("#pcResultDates").textContent=result.scheduled_batch_count+" batches · placements from "+result.planning_start_date+" to "+result.placement_window_end_date+" · last harvest "+result.last_scheduled_harvest_date;
-    const summary=result.financial_summary||{};
-    $("#pcSummaryCards").innerHTML=[
-      summaryCard("Scheduled batches",fmt(result.scheduled_batch_count)),
-      summaryCard("Total birds placed",fmt(result.scheduled_batch_count*result.birds_per_batch)),
-      summaryCard("Total feed required",summary.total_feed_required_kg==null?"Incomplete":fmt(summary.total_feed_required_kg)+" kg"),
-      summaryCard("Ingredient purchase cost",money(summary.total_ingredient_purchase_cost_ugx)),
-      summaryCard("Total production cost",money(summary.total_production_cost_ugx)),
-      summaryCard("Expected sales revenue",money(summary.total_sales_revenue_ugx)),
-      summaryCard("Estimated net profit",money(summary.estimated_net_profit_ugx)),
-      summaryCard("Expected birds sold",fmt(summary.expected_birds_sold)),
-      summaryCard(
-        "Break-even selling price",
-        money(lastPayload?.selling_price?.basis==="per_kg"
-          ? summary.break_even_sale_price_per_kg_ugx
-          : summary.break_even_sale_price_per_bird_ugx),
-        lastPayload?.selling_price?.basis==="per_kg" ? "per kg liveweight" : "per bird"
-      ),
-      summaryCard("Last scheduled harvest",result.last_scheduled_harvest_date)
+
+  function renderFirstBatch(result) {
+    const batch = result.batches?.[0];
+    const host = $("#pcFirstBatchTable");
+    if (!host || !batch) {
+      if (host) host.innerHTML = '<p class="empty-message">The first batch schedule is not available.</p>';
+      return;
+    }
+    const rows = (batch.feed?.daily_detail || []).map(row =>
+      '<tr><td>' + esc(row.date) + '</td>' +
+      '<td>Day ' + fmt(row.flock_age_day) + '</td>' +
+      '<td>' + esc(row.stage) + '</td>' +
+      '<td>' + fmt(row.daily_intake_kg_per_bird) + '</td>' +
+      '<td>' + fmt(row.equivalent_g_per_bird_day) + '</td>' +
+      '<td>' + fmt(row.live_birds) + '</td>' +
+      '<td>' + fmt(row.daily_feed_for_live_flock_kg) + '</td>' +
+      '<td>' + money(row.cost_per_day_ugx) + '</td></tr>'
+    ).join("");
+    const totalFeed = batch.feed?.feed_required_kg;
+    const totalCost = batch.feed?.feed_cost_ugx;
+    host.innerHTML = rows
+      ? '<table class="pc-daily-report"><thead><tr>' +
+        '<th>Date</th><th>Flock age</th><th>Stage</th>' +
+        '<th>Daily intake (kg/bird)</th><th>Equivalent (g/bird/day)</th>' +
+        '<th>Live birds (automatic)</th><th>Daily feed for live flock (kg)</th>' +
+        '<th>Cost per day (UGX)</th></tr></thead><tbody>' + rows +
+        '</tbody><tfoot><tr><th colspan="6">TOTAL — Batch 1</th><th>' + fmt(totalFeed) +
+        ' kg</th><th>' + money(totalCost) + '</th></tr></tfoot></table>'
+      : '<p class="empty-message">No detailed daily feed rows were returned.</p>';
+  }
+
+  function renderFormulaReport(result, payload) {
+    const host = $("#pcFormulaReport");
+    if (!host) return;
+    const firstBatch = result.batches?.[0];
+    const stageRows = firstBatch?.feed?.stage_requirements || [];
+    const html = (payload.formulas || []).map(formula => {
+      const stage = stageRows.find(row => row.stage.toLowerCase() === formula.stage);
+      const recipeWeight = formula.items.reduce((sum, item) => sum + item.quantity_kg, 0);
+      const recipeCost = formula.items.reduce((sum, item) => sum + item.quantity_kg * item.unit_price_ugx_per_kg, 0);
+      const ingredients = formula.items.map(item =>
+        '<tr><td>' + esc(item.ingredient_name) + '</td><td>' + fmt(item.quantity_kg) +
+        ' kg</td><td>' + money(item.unit_price_ugx_per_kg) + '</td><td>' +
+        money(item.quantity_kg * item.unit_price_ugx_per_kg) + '</td></tr>'
+      ).join("");
+      return '<section class="pc-formula-report-card"><div class="pc-formula-report-heading"><div><h3>' +
+        esc(formula.name) + '</h3><p>' + esc(formula.stage) + ' · Recipe weight ' + fmt(recipeWeight) +
+        ' kg</p></div><strong>' + money(recipeCost / recipeWeight) + '/kg</strong></div>' +
+        '<div class="table-container pc-report-scroll"><table><thead><tr><th>Ingredient</th><th>Recipe quantity</th><th>Price/kg</th><th>Ingredient cost</th></tr></thead><tbody>' +
+        ingredients + '</tbody><tfoot><tr><th>TOTAL</th><th>' + fmt(recipeWeight) + ' kg</th><th></th><th>' +
+        money(recipeCost) + '</th></tr></tfoot></table></div>' +
+        '<p class="form-help">Used in Batch 1: ' + fmt(stage?.required_feed_kg) +
+        ' kg · Stage feed cost: ' + money(stage?.feed_cost_ugx) + '</p></section>';
+    }).join("");
+    host.innerHTML = html || '<p class="empty-message">No stage formulas were returned.</p>';
+  }
+
+  function renderFutureBatches(result) {
+    const host = $("#pcFutureBatchTable");
+    if (!host) return;
+    const rows = (result.batches || []).slice(1).map(batch =>
+      '<tr><td>' + fmt(batch.batch_number) + '</td><td>' + esc(batch.placement_date) +
+      '</td><td>' + esc(batch.harvest_date) + '</td><td>' + esc(batch.house_name) +
+      '</td><td>' + fmt(batch.birds_placed) + '</td><td>' + fmt(batch.expected_birds_sold) +
+      '</td><td>' + fmt(batch.feed.feed_required_kg) + ' kg</td><td>' + money(batch.feed.feed_cost_ugx) +
+      '</td><td>' + money(batch.total_operating_cost_ugx) + '</td><td>' +
+      money(batch.sales_revenue_ugx) + '</td><td>' +
+      money(batch.estimated_operating_profit_ugx) + '</td></tr>'
+    ).join("");
+    host.innerHTML = rows
+      ? '<table><thead><tr><th>Batch</th><th>Placement</th><th>Harvest</th><th>House</th>' +
+        '<th>Chicks placed</th><th>Expected birds sold</th><th>Feed required</th><th>Feed cost</th>' +
+        '<th>Operating cost</th><th>Sales</th><th>Operating profit</th></tr></thead><tbody>' + rows +
+        '</tbody></table>'
+      : '<p class="empty-message">Only the first batch fits inside this planning period. Increase the planning period to see later batches.</p>';
+  }
+
+  function renderProcurement(result) {
+    const host = $("#pcProcurementTable");
+    if (!host) return;
+    const rows = (result.ingredient_procurement || []).map(item =>
+      '<tr><td><strong>' + esc(item.ingredient_name) + '</strong></td><td>' +
+      fmt(item.required_kg) + ' kg</td><td>' + money(item.weighted_average_price_ugx_per_kg) +
+      '</td><td>' + money(item.ingredient_cost_ugx) + '</td></tr>'
+    ).join("");
+    host.innerHTML = rows
+      ? '<table><thead><tr><th>Ingredient</th><th>Total quantity required</th><th>Weighted average price/kg</th><th>Total ingredient cost</th></tr></thead><tbody>' +
+        rows + '</tbody><tfoot><tr><th>TOTAL</th><th>' +
+        fmt(result.financial_summary.total_feed_required_kg) + ' kg</th><th></th><th>' +
+        money(result.financial_summary.total_feed_cost_ugx) +
+        '</th></tr></tfoot></table>'
+      : '<p class="empty-message">No ingredient requirements are available.</p>';
+  }
+
+  function renderCashFlow(result) {
+    const host = $("#pcCashFlowTable");
+    if (!host) return;
+    const rows = (result.monthly_cash_flow || []).map(item =>
+      '<tr><td>' + esc(item.month) + '</td><td>' + money(item.feed_cost_ugx) +
+      '</td><td>' + money(item.chick_and_other_costs_ugx) + '</td><td>' +
+      money(item.capital_investment_ugx) + '</td><td>' + money(item.owner_contribution_ugx) +
+      '</td><td>' + money(item.sales_revenue_ugx) + '</td><td>' +
+      money(item.net_cash_flow_ugx) + '</td><td>' +
+      money(item.cumulative_cash_position_ugx) + '</td><td>' +
+      money(item.funding_gap_ugx) + '</td></tr>'
+    ).join("");
+    host.innerHTML = rows
+      ? '<table><thead><tr><th>Month</th><th>Feed expenses</th><th>Chicks & other costs</th>' +
+        '<th>Setup / capital</th><th>Farmer contribution</th><th>Sales income</th>' +
+        '<th>Net cash flow</th><th>Cumulative position</th><th>Funding gap</th></tr></thead><tbody>' +
+        rows + '</tbody></table>'
+      : '<p class="empty-message">Monthly cash flow is not available.</p>';
+  }
+
+  function renderResult(result, payload) {
+    lastResult = result;
+    $("#pcResults").hidden = false;
+    $("#pcResultTitle").textContent = result.plan_name || "Broiler investment plan";
+    $("#pcResultDates").textContent = result.project_location + " · " +
+      result.scheduled_batch_count + " batches · placement window " +
+      result.planning_start_date + " to " + result.placement_window_end_date +
+      " · final harvest " + result.last_scheduled_harvest_date;
+
+    const summary = result.financial_summary || {};
+    $("#pcSummaryCards").innerHTML = [
+      summaryCard("Batches planned", fmt(result.scheduled_batch_count)),
+      summaryCard("Total birds placed", fmt(summary.total_birds_placed)),
+      summaryCard("Expected birds sold", fmt(summary.expected_birds_sold)),
+      summaryCard("Total feed required", fmt(summary.total_feed_required_kg) + " kg"),
+      summaryCard("Total feed cost", money(summary.total_feed_cost_ugx)),
+      summaryCard("Total operating cost", money(summary.total_operating_cost_ugx)),
+      summaryCard("One-time capital investment", money(summary.capital_investment_ugx)),
+      summaryCard("Total project investment", money(summary.total_project_investment_ugx)),
+      summaryCard("Expected sales revenue", money(summary.total_sales_revenue_ugx)),
+      summaryCard("Operating profit", money(summary.projected_operating_profit_ugx)),
+      summaryCard("Surplus after capital costs", money(summary.projected_project_surplus_after_capital_ugx)),
+      summaryCard("Indicative funding required", money(summary.indicative_financing_required_ugx),
+        "Peak cumulative cash shortfall after own contribution")
     ].join("");
 
-    const procurement=result.ingredient_procurement||[];
-    $("#pcProcurementTable").innerHTML=procurement.length?'<table><thead><tr><th>Ingredient</th><th>Total required</th><th>Opening stock</th><th>Need to buy</th><th>Price/kg</th><th>Purchase cost</th></tr></thead><tbody>'+
-      procurement.map(x=>'<tr><td><strong>'+esc(x.ingredient_name)+'</strong></td><td>'+fmt(x.required_kg)+' kg</td><td>'+fmt(x.opening_stock_kg)+' kg</td><td>'+fmt(x.purchase_kg)+' kg</td><td>'+money(x.unit_price_ugx_per_kg)+'</td><td>'+money(x.estimated_purchase_cost_ugx)+'</td></tr>').join("")+'</tbody></table>'
-      :'<p class="empty-message">No ingredient requirement could be calculated. Check the daily intake and stage formula selections.</p>';
+    renderFirstBatch(result);
+    renderFormulaReport(result, payload);
+    renderFutureBatches(result);
+    renderProcurement(result);
+    renderCashFlow(result);
 
-    $("#pcBatchReports").innerHTML=(result.batches||[]).map(batch=>{
-      const feed=batch.feed||{};
-      const stageRows=(feed.stage_requirements||[]).map(stage=>'<tr><td>'+esc(stage.stage)+'</td><td>'+esc(stage.formula_name||"Formula missing")+'</td><td>'+fmt(stage.required_feed_kg)+' kg</td><td>'+money(stage.known_feed_cost_ugx)+'</td></tr>').join("");
-      const itemRows=(batch.ingredient_procurement||[]).map(item=>'<tr><td>'+esc(item.ingredient_name)+'</td><td>'+fmt(item.required_kg)+' kg</td><td>'+fmt(item.purchase_kg)+' kg</td><td>'+money(item.estimated_purchase_cost_ugx)+'</td></tr>').join("");
-      return '<details class="pc-batch-report"><summary><span>Batch '+batch.batch_number+' · '+esc(batch.house_name)+'</span><span>'+esc(batch.placement_date)+' → '+esc(batch.harvest_date)+'</span></summary>'+
-        '<div class="pc-batch-report-body">'+
-        '<div class="pc-batch-metrics">'+
-        '<div class="pc-batch-metric"><span>Birds placed</span><strong>'+fmt(batch.birds_placed)+'</strong></div>'+
-        '<div class="pc-batch-metric"><span>Feed required</span><strong>'+(feed.feed_required_kg==null?"Incomplete":fmt(feed.feed_required_kg)+" kg")+'</strong></div>'+
-        '<div class="pc-batch-metric"><span>Feed cost</span><strong>'+money(feed.feed_cost_ugx)+'</strong></div>'+
-        '<div class="pc-batch-metric"><span>Birds expected sold</span><strong>'+fmt(batch.expected_birds_sold)+'</strong></div>'+
-        '<div class="pc-batch-metric"><span>Sales revenue</span><strong>'+money(batch.sales_revenue_ugx)+'</strong></div>'+
-        '<div class="pc-batch-metric"><span>Estimated profit</span><strong>'+money(batch.estimated_profit_ugx)+'</strong></div>'+
-        '</div><h4>Feed by stage</h4><div class="table-container"><table><thead><tr><th>Stage</th><th>Selected formula</th><th>Feed required</th><th>Known feed cost</th></tr></thead><tbody>'+stageRows+'</tbody></table></div>'+
-        '<h4>Ingredient requirements</h4><div class="table-container"><table><thead><tr><th>Ingredient</th><th>Required</th><th>Purchase quantity</th><th>Purchase cost</th></tr></thead><tbody>'+itemRows+'</tbody></table></div>'+
-        '<p class="form-help">'+(feed.missing_intake_days?.length?"Missing intake on flock days: "+feed.missing_intake_days.join(", "):"Daily intake values are complete for this harvest age.")+
-        (feed.missing_formula_stages?.length?" Missing formulas: "+feed.missing_formula_stages.join(", "):"")+'</p>'+
-        '</div></details>';
-    }).join("");
-
-    const cash=result.monthly_cash_flow||[];
-    $("#pcCashFlowTable").innerHTML=cash.length?'<table><thead><tr><th>Month</th><th>Ingredient purchases</th><th>Other costs</th><th>Sales</th><th>Net cash flow</th><th>Status</th></tr></thead><tbody>'+
-      cash.map(x=>'<tr><td>'+esc(x.month)+'</td><td>'+money(x.known_ingredient_purchases_ugx)+'</td><td>'+money(x.known_other_production_costs_ugx)+'</td><td>'+money(x.known_sales_revenue_ugx)+'</td><td>'+money(x.known_net_cash_flow_ugx)+'</td><td>'+(x.complete?"Complete":"Missing inputs")+'</td></tr>').join("")+
-      '</tbody></table>':'<p class="empty-message">Monthly cash flow is not available.</p>';
-
-    const warnings=result.assumptions_and_warnings||[];
-    $("#pcWarnings").innerHTML=warnings.length?warnings.map(x=>'<li>'+esc(x)+'</li>').join(""):"<li>No outstanding assumptions were reported.</li>";
-    $("#pcSaveBtn").disabled=false;
-    $("#pcResults").scrollIntoView({behavior:"smooth",block:"start"});
+    const warnings = result.assumptions_and_warnings || [];
+    $("#pcWarnings").innerHTML = warnings.length
+      ? warnings.map(item => "<li>" + esc(item) + "</li>").join("")
+      : "<li>No additional warnings were returned.</li>";
+    $("#pcSaveBtn").disabled = false;
+    $("#pcResults").scrollIntoView({ behavior:"smooth", block:"start" });
   }
+
   function showSavedPlans(rows) {
-    const host=$("#pcSavedPlansList");
-    if(!host)return;
-    host.innerHTML=rows.length?rows.map(row=>'<div class="pc-saved-plan-item"><div><strong>'+esc(row.assumptions?.plan_name||"Production plan")+'</strong><small>'+esc(row.generated_at||"Saved")+' · '+(row.horizon_days||"—")+' days</small></div><div><strong>'+money(row.projected_profit)+'</strong><small>Projected profit</small></div><button type="button" class="btn btn-outline" data-open-plan="'+esc(row.id)+'">Open report</button></div>').join(""):'<p class="empty-message">No saved production plans were found for this farm.</p>';
-    $("#pcSavedPlans").hidden=false;
+    const host = $("#pcSavedPlansList");
+    if (!host) return;
+    host.innerHTML = rows.length ? rows.map(row =>
+      '<div class="pc-saved-plan-item"><div><strong>' + esc(row.plan_name || "Investment plan") +
+      '</strong><small>' + esc(row.generated_at || "Saved") + ' · ' + fmt(row.horizon_days) +
+      ' days</small></div><div><strong>' + money(row.projected_profit) +
+      '</strong><small>Projected surplus after capital</small></div><div><strong>' +
+      money(row.projected_financing_required) + '</strong><small>Indicative financing</small></div>' +
+      '<button type="button" class="btn btn-outline" data-open-plan="' + esc(row.id) +
+      '">Open report</button></div>'
+    ).join("") : '<p class="empty-message">No saved investment plans were found.</p>';
+    $("#pcSavedPlans").hidden = false;
   }
+
   async function loadSavedPlans() {
-    try{
-      setStatus("Loading saved production plans…");
-      const rows=await request("/v1/production-plans");
-      showSavedPlans(Array.isArray(rows)?rows:[]);
-      setStatus("Saved plans loaded.", "ready");
-    }catch(error){
-      setStatus(error.message,"warning");
+    try {
+      setStatus("Loading saved investment plans…");
+      const rows = await request("/v1/production-plans");
+      showSavedPlans(Array.isArray(rows) ? rows : []);
+      setStatus("Your saved investment plans are loaded.", "ready");
+    } catch (error) {
+      setStatus(error.message || "Could not load saved investment plans.", "warning");
     }
   }
+
   async function openSavedPlan(planId) {
-    try{
-      setStatus("Opening saved production plan…");
-      const saved=await request("/v1/production-plans/"+encodeURIComponent(planId));
-      lastPayload=saved.input_snapshot||null;
-      if(!saved.result_snapshot)throw new Error("The saved report is missing its calculation snapshot.");
-      renderResult(saved.result_snapshot);
-      $("#pcSaveBtn").disabled=true;
-      $("#pcSaveBtn").textContent="Already saved";
-      setStatus("Saved production report opened. This is the original saved snapshot.", "ready");
-    }catch(error){
-      setStatus(error.message||"Could not open this saved plan.","warning");
+    try {
+      setStatus("Opening saved investment plan…");
+      const saved = await request("/v1/production-plans/" + encodeURIComponent(planId));
+      if (!saved.result_snapshot) throw new Error("The saved report is missing its calculation snapshot.");
+      lastPayload = saved.input_snapshot || null;
+      lastResult = saved.result_snapshot;
+      renderResult(saved.result_snapshot, saved.input_snapshot || { formulas:[] });
+      $("#pcSaveBtn").disabled = true;
+      $("#pcSaveBtn").textContent = "Already saved";
+      setStatus("Saved original report opened. Current farm records were not changed.", "ready");
+    } catch (error) {
+      setStatus(error.message || "Could not open the saved investment plan.", "warning");
     }
   }
+
   async function preview(event) {
     event?.preventDefault();
     setError("");
-    const button=$("#pcPreviewBtn");
-    button.disabled=true;
-    button.textContent="Calculating…";
-    try{
-      lastPayload=buildPayload();
-      lastResult=await request("/v1/production-plans/preview",{
-        method:"POST",body:JSON.stringify(lastPayload)
+    const button = $("#pcPreviewBtn");
+    button.disabled = true;
+    button.textContent = "Calculating…";
+    try {
+      lastPayload = buildPayload();
+      updateIntakeStatus();
+      lastResult = await request("/v1/production-plans/preview", {
+        method:"POST",
+        body:JSON.stringify(lastPayload)
       });
-      renderResult(lastResult);
-      lastSavedPlanId=null;
-      $("#pcSaveBtn").disabled=false;
-      $("#pcSaveBtn").textContent="Save as production plan";
-      setStatus("Calculation complete. These are temporary scenario results; farm records have not been changed.", "ready");
-    }catch(error){
-      setError(error.message||"The production plan could not be calculated.");
-      setStatus("Check the planning inputs and Supabase connection.", "warning");
-      $("#pcSaveBtn").disabled=true;
-    }finally{
-      button.disabled=false;
-      button.textContent="Calculate production plan";
+      renderResult(lastResult, lastPayload);
+      $("#pcSaveBtn").disabled = false;
+      $("#pcSaveBtn").textContent = "Save investment plan";
+      setStatus("Investment plan calculated. No operational farm records were changed.", "ready");
+    } catch (error) {
+      setError(error.message || "The investment plan could not be calculated.");
+      setStatus("Review the highlighted planning inputs.", "warning");
+      $("#pcSaveBtn").disabled = true;
+    } finally {
+      button.disabled = false;
+      button.textContent = "Generate investment plan";
     }
   }
+
   async function savePlan() {
-    if(!lastPayload||!lastResult)return;
-    const button=$("#pcSaveBtn");
-    button.disabled=true;
-    button.textContent="Saving…";
+    if (!lastPayload || !lastResult) return;
+    const button = $("#pcSaveBtn");
+    button.disabled = true;
+    button.textContent = "Saving…";
     setError("");
-    try{
-      const response=await request("/v1/production-plans",{
-        method:"POST",body:JSON.stringify(lastPayload)
+    try {
+      const response = await request("/v1/production-plans", {
+        method:"POST",
+        body:JSON.stringify(lastPayload)
       });
-      lastSavedPlanId=response.plan_id;
-      setStatus("Production plan saved to your farm records. Plan ID: "+lastSavedPlanId,"ready");
-      button.textContent="Plan saved";
+      button.textContent = "Plan saved";
+      setStatus("Investment plan saved privately. It is separate from operational farm records.", "ready");
+      if (response?.result) {
+        lastPayload = response.result ? lastPayload : null;
+      }
       await loadSavedPlans();
-    }catch(error){
-      setError(error.message||"The production plan could not be saved.");
-      setStatus("Saving failed. Your temporary scenario is still available.", "warning");
-      button.disabled=false;
-      button.textContent="Save as production plan";
+    } catch (error) {
+      setError(error.message || "The investment plan could not be saved.");
+      setStatus("Saving failed. Your calculated report remains available.", "warning");
+      button.disabled = false;
+      button.textContent = "Save investment plan";
     }
   }
+
   function init() {
-    if(initialized||!$("#projectCalculatorPage"))return;
-    initialized=true;
-    const now=new Date();
-    $("#pcStartDate").value=[now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0")].join("-");
-    loadInputs();
-    request("/healthz").then(()=>setStatus("Supabase production planner is available. Your signed-in session is ready.", "ready"))
-      .catch(error=>setStatus(/sign in|session has expired/i.test(error.message)
-        ?"Sign in to use the Supabase production planner."
-        :"Supabase production planner is not responding: "+error.message, "warning"));
-    $("#pcPlanForm")?.addEventListener("submit",preview);
-    const invalidatePreview=()=>{
-      if(!lastResult)return;
-      lastPayload=null;
-      lastResult=null;
-      lastSavedPlanId=null;
-      $("#pcSaveBtn").disabled=true;
-      $("#pcSaveBtn").textContent="Save as production plan";
-      setStatus("Inputs changed. Calculate the plan again before saving.", "warning");
-    };
-    $("#pcPlanForm")?.addEventListener("input",invalidatePreview);
-    $("#pcPlanForm")?.addEventListener("change",invalidatePreview);
-    $("#pcSaveBtn")?.addEventListener("click",savePlan);
-    $("#pcAddHouseBtn")?.addEventListener("click",()=>addHouseRow());
-    $("#pcHouseRows")?.addEventListener("click",event=>{
-      const button=event.target.closest("[data-remove-house]");
-      if(!button)return;
-      button.closest("[data-house-row]")?.remove();
-      refreshHouseRemoveButtons();
+    if (initialized || !$("#projectCalculatorPage")) return;
+    initialized = true;
+
+    $("#pcStartDate").value = localDateValue();
+    $("#pcPlanningMonths").value = "24";
+    renderFormulaBuilder();
+    loadIntakeSources();
+    prefillFromIntakeSource();
+    refreshHouseButtons();
+
+    request("/healthz")
+      .then(() => setStatus("Secure investment planner is connected. Your signed-in account is ready.", "ready"))
+      .catch(error => setStatus(/sign in|session has expired/i.test(error.message)
+        ? "Sign in to use the investment planner."
+        : "Investment planner is not responding: " + error.message, "warning"));
+
+    $("#pcPlanForm")?.addEventListener("submit", preview);
+    $("#pcPlanForm")?.addEventListener("input", event => {
+      updateFormulaCosts();
+      updateIntakeStatus();
+      invalidatePreview();
+      if (event.target?.id === "pcDaysToHarvest") updateIntakeStatus();
     });
-    $("#pcIntakeTemplate")?.addEventListener("change",()=>{
-      const batch=allBatches().find(x=>String(x.id)===$("#pcIntakeTemplate").value);
-      const houseName=batch?.house||batch?.houseName||"";
-      const rows=$$("[data-house-row]");
-      if(rows.length===1&&!rows[0].querySelector("[data-house-name]").value)rows[0].querySelector("[data-house-name]").value=houseName;
+    $("#pcPlanForm")?.addEventListener("change", event => {
+      invalidatePreview();
+      if (event.target?.id === "pcDaysToHarvest") updateIntakeStatus();
+      if (event.target?.id === "pcSellingBasis") {
+        const perKg = $("#pcSellingBasis").value === "per_kg";
+        $("#pcAverageWeightField").hidden = !perKg;
+        $("#pcAverageWeight").required = perKg;
+      }
     });
-    STAGES.forEach(stage=>$(stage.control)?.addEventListener("change",renderIngredientInputs));
-    $("#pcSellingBasis")?.addEventListener("change",()=>{
-      const kg=$("#pcSellingBasis").value==="per_kg";
-      $("#pcAverageWeightField").hidden=!kg;
+
+    $("#pcSaveBtn")?.addEventListener("click", savePlan);
+    $("#pcAddHouseBtn")?.addEventListener("click", () => addHouseRow());
+    $("#pcHouseRows")?.addEventListener("click", event => {
+      const remove = event.target.closest("[data-remove-house]");
+      if (!remove) return;
+      remove.closest("[data-house-row]")?.remove();
+      refreshHouseButtons();
+      invalidatePreview();
     });
-    $("#pcAverageWeightField").hidden=true;
-    $("#pcSavedPlansBtn")?.addEventListener("click",loadSavedPlans);
-    $("#pcRefreshSavedBtn")?.addEventListener("click",loadSavedPlans);
-    $("#pcSavedPlansList")?.addEventListener("click",event=>{
-      const button=event.target.closest("[data-open-plan]");
-      if(button)openSavedPlan(button.dataset.openPlan);
+    $("#pcIntakeTemplate")?.addEventListener("change", () => {
+      currentIntakeSourceId = $("#pcIntakeTemplate").value;
+      prefillFromIntakeSource();
+      invalidatePreview();
     });
-    $("#pcPrintBtn")?.addEventListener("click",()=>{
+
+    $("#pcFormulaBuilder")?.addEventListener("click", event => {
+      const add = event.target.closest("[data-add-ingredient]");
+      if (add) {
+        const stageId = add.dataset.addIngredient;
+        const list = $('[data-formula-stage="' + stageId + '"] [data-ingredient-list]');
+        list?.insertAdjacentHTML("beforeend", ingredientRowMarkup(stageId));
+        invalidatePreview();
+        return;
+      }
+      const remove = event.target.closest("[data-remove-ingredient]");
+      if (remove) {
+        const card = remove.closest("[data-formula-stage]");
+        const list = $("[data-ingredient-list]", card);
+        const rows = $$("[data-ingredient-row]", list);
+        if (rows.length <= 1) {
+          $$("input", rows[0]).forEach(input => input.value = "");
+        } else {
+          remove.closest("[data-ingredient-row]")?.remove();
+        }
+        updateFormulaCosts();
+        invalidatePreview();
+      }
+    });
+    $("#pcFormulaBuilder")?.addEventListener("input", updateFormulaCosts);
+
+    $("#pcSavedPlansBtn")?.addEventListener("click", loadSavedPlans);
+    $("#pcRefreshSavedBtn")?.addEventListener("click", loadSavedPlans);
+    $("#pcSavedPlansList")?.addEventListener("click", event => {
+      const button = event.target.closest("[data-open-plan]");
+      if (button) openSavedPlan(button.dataset.openPlan);
+    });
+    $("#pcPrintBtn")?.addEventListener("click", () => {
       document.body.classList.add("pc-printing");
       window.print();
-      setTimeout(()=>document.body.classList.remove("pc-printing"),700);
+      setTimeout(() => document.body.classList.remove("pc-printing"), 700);
     });
-    window.addEventListener("afterprint",()=>document.body.classList.remove("pc-printing"));
-    document.addEventListener("agripredict:feed-data-updated",loadInputs);
-    document.addEventListener("agripredict:broiler-data-updated",loadInputs);
-    document.addEventListener("agripredict:broiler-data-loaded",loadInputs);
-    document.addEventListener("click",event=>{
-      if(event.target.closest('[data-view="project-calculator"]'))loadInputs();
+    window.addEventListener("afterprint", () => document.body.classList.remove("pc-printing"));
+    document.addEventListener("agripredict:broiler-data-loaded", loadIntakeSources);
+    document.addEventListener("agripredict:broiler-data-updated", loadIntakeSources);
+    document.addEventListener("click", event => {
+      if (event.target.closest('[data-view="project-calculator"]')) loadIntakeSources();
     });
   }
-  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});
-  else init();
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init, { once:true });
+  } else {
+    init();
+  }
 })();
