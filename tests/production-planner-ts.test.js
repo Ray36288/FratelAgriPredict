@@ -131,11 +131,11 @@ test("planner respects the current flock house cleaning downtime", () => {
 test("planner totals current and future flock costs, sales and funding", () => {
   const result = generateProductionPlan(makePayload());
   const summary = result.financial_summary;
-  const summedFeed = result.current_batch.feed.daily_detail.reduce((sum, row) =>
+  const forecastFeed = result.current_batch.feed.daily_detail.reduce((sum, row) =>
     sum + row.daily_feed_for_live_flock_kg, 0) +
     result.batches.reduce((sum, batch) => sum + batch.feed.daily_detail.reduce((daily, row) =>
       daily + row.daily_feed_for_live_flock_kg, 0), 0);
-  assert.equal(summary.total_feed_required_kg, Number(summedFeed.toFixed(6)));
+  assert.equal(summary.total_feed_required_kg, Number((400 + forecastFeed).toFixed(6)));
   assert.equal(summary.expected_birds_sold, 50 + 903 + 950 + 950 + 950);
   assert.equal(summary.total_chick_purchase_cost_ugx, 10000000);
   assert.equal(summary.capital_investment_ugx, 2000000);
