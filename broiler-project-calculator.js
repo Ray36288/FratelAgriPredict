@@ -984,8 +984,8 @@
       updateFormulaCosts();
       updateDailyIntakeCalculations();
       updateIntakeStatus();
-      if (event.target?.id === "pcDaysToHarvest" || event.target?.id === "pcCurrentTargetAge" ||
-          event.target?.id === "pcCurrentActualFeedCost") {
+      if (["pcDaysToHarvest", "pcCurrentTargetAge", "pcCurrentActualFeedCost",
+          "pcBirdsPerBatch", "pcMortality", "pcChickPrice", "pcSellingPrice", "pcAverageWeight"].includes(event.target?.id)) {
         event.target.dataset.autoSource = "false";
       }
       invalidatePreview();
@@ -1000,13 +1000,7 @@
         updateIntakeStatus();
       }
       if (event.target?.id === "pcSellingBasis") {
-        const perKg = $("#pcSellingBasis").value === "per_kg";
-        $("#pcAverageWeightField").hidden = !perKg;
-        $("#pcAverageWeight").required = perKg;
-        const sellingLabel = $('label[for="pcSellingPrice"]');
-        if (sellingLabel) sellingLabel.textContent = perKg
-          ? "Expected selling price (UGX/kg)"
-          : "Expected selling price (UGX/bird)";
+        applyCurrentBatchPricingBaseline();
       }
     });
 
