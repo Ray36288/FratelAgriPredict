@@ -740,7 +740,7 @@
       '<th>Equivalent grams/bird/day</th><th>Live birds</th>' +
       '<th>Daily feed for flock</th><th>Formula price/kg</th><th>Cost per day</th>' +
       '</tr></thead><tbody>' + rows + '</tbody></table>' +
-      '<p class="form-help">This appendix reproduces the farmer-entered daily feed-intake profile. The live-bird and flock-cost columns are indicative of the current flock at the forecast starting point; future batch calculations use each batch's own bird count and mortality schedule.</p>';
+      '<p class="form-help">This appendix reproduces the farmer-entered daily feed-intake profile. The live-bird and flock-cost columns are indicative of the current flock at the forecast starting point; future batch calculations use the bird count and mortality schedule for each batch.</p>';
   }
 
   function renderResult(result, payload) {
