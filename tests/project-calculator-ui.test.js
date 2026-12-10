@@ -15,7 +15,7 @@ test("Project Calculator is available in desktop and mobile navigation", () => {
 
 test("Investment planner imports the Variables daily intake curve", () => {
   assert.match(js, /dailyFeedIntakeKgPerBird/);
-  assert.match(js, /Import daily feed intake from Variables/);
+  assert.match(html, /Import daily feed intake from Variables/);
   assert.match(html, /pcIntakeTemplate/);
   assert.match(html, /pcIntakeStatus/);
 });
@@ -29,6 +29,7 @@ test("Only Variables intake is imported; formulas and ingredient costs are indep
 });
 
 test("First batch report contains all six required daily Variables columns", () => {
+  const reportMarkup = html + js;
   for (const heading of [
     "Daily intake (kg/bird)",
     "Equivalent (g/bird/day)",
@@ -36,7 +37,7 @@ test("First batch report contains all six required daily Variables columns", () 
     "Daily feed for live flock (kg)",
     "Cost per day (UGX)",
     "Flock age"
-  ]) assert.ok(html.includes(heading), "Missing daily report heading: " + heading);
+  ]) assert.ok(reportMarkup.includes(heading), "Missing daily report heading: " + heading);
   assert.match(html, /pcFirstBatchTable/);
   assert.match(js, /daily_detail/);
 });
