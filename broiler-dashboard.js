@@ -512,7 +512,6 @@
     if (view === "capex") window.FratelBroilerCapex?.refresh?.().catch(error => notify(error.message || "CAPEX assets could not be loaded."));
     if (view === "health") renderHealth();
     if (view === "feed") renderFeed();
-    if (view === "prices") renderPrices();
     if (view === "batch-settings") renderBatchSettings();
   }
 
@@ -1084,8 +1083,7 @@
       try { await saveData(); } catch (error) { $("#recordError").textContent = "Could not save online: " + error.message; return; }
       closeModal();
       renderDashboard();
-      renderPrices();
-
+  
       notify("Price change saved to your online farm records. Previous prices were preserved.");
       return;
     }
@@ -1237,7 +1235,7 @@
       capex: () => window.FratelBroilerCapex?.render?.(),
       health: renderHealth,
       feed: renderFeed,
-      prices: renderPrices,
+
       "batch-settings": renderBatchSettings
     };
 
@@ -2090,7 +2088,6 @@
     const dailyCost=flockDailyKg==null||costPerKg==null?null:flockDailyKg*costPerKg;
     if(dailyCostCell)dailyCostCell.textContent=raw===""?"—":dailyCost==null?"Not available":money(dailyCost);
     $("#feedIntakeProfileStatus").textContent="Unsaved intake edit. Gram equivalent, daily flock requirement and cost per day are recalculated automatically. Press Save intake curve to store it with this batch.";
-    renderLivePriceSimulation();
     scheduleFeedIntakeAutoSave();
   });
 
@@ -2099,195 +2096,6 @@
     const batch=getBatch();
     if($('[data-page="variables"]')?.classList.contains("active"))renderFeedIntakeProfile(batch);
   });
-
-  function renderLivePriceSimulation() {
-    const output=$("#priceSimulationOutput");
-    if(!output)return;
-    const change=number($("#priceSimulationChange")?.value);
-    const changeLabel=$("#priceChangeValue");
-    if(changeLabel)changeLabel.textContent=(change>0?"+":"")+change+"%";
-    const days=number($("#priceSimulationHorizon")?.value)||60;
-    const scope=$("#priceSimulationScope")?.value||"active";
-    const selectedBatch=getBatch();
-    const batches=scope==="farm"?data.batches:[selectedBatch].filter(Boolean);
-    if(!batches.length){
-      output.innerHTML='<p class="empty-message">Create or select a broiler batch before running this simulation.</p>';
-      return;
-    }
-    let baselineFeed=0,feedCost=0,currentRevenue=0,recordedCosts=0,priceBasisAvailable=true,feedForecastAvailable=true;
-    const rows=batches.map(batch=>{
-      const estimate=estimateBatchFeed(batch,days);
-      const stageCosts=estimateStageFeedCost(estimate.dailyRows||[]);
-      if(estimate.projected==null)feedForecastAvailable=false;
-      else{
-        baselineFeed+=estimate.projected;
-        if(stageCosts.cost==null)priceBasisAvailable=false;
-        else feedCost+=stageCosts.cost;
-      }
-      currentRevenue+=estimate.stats.revenue;
-      recordedCosts+=estimate.stats.totalCosts;
-      return {name:batch.name||"Batch",feed:estimate.projected,cost:stageCosts.cost};
-    });
-    const simulatedFeedCost=feedForecastAvailable?feedCost*(1+change/100):null;
-    const delta=simulatedFeedCost==null?null:simulatedFeedCost-feedCost;
-    const projectedCost=simulatedFeedCost==null?null:recordedCosts+simulatedFeedCost;
-    const projectedProfit=projectedCost==null?null:currentRevenue-projectedCost;
-    const rowsHtml=rows.map(row=>'<tr><td>'+escapeHTML(row.name)+'</td><td>'+(row.feed==null?"Not available":formatNumber(row.feed)+" kg")+'</td><td>'+(row.cost==null?"Formula needed":money(row.cost))+'</td><td>'+(row.cost!=null?money(row.cost*(1+change/100)):"—")+'</td></tr>').join("");
-    const basisText=priceBasisAvailable
-      ?"Simulation only: actual formula costs and transactions are unchanged. Feed costs use the active saved formula cost/kg for each intake stage."
-      :"The slider is active, but a complete stage-cost basis is missing. Save an active formula with a valid cost/kg for each stage used in this forecast.";
-    output.innerHTML=
-      '<div class="simulation-results-grid">'+
-        '<div class="simulation-result"><span>Forecast feed requirement</span><strong>'+(feedForecastAvailable?formatNumber(baselineFeed)+" kg":"Not available")+'</strong></div>'+
-        '<div class="simulation-result"><span>Current formula-based feed budget</span><strong>'+(feedForecastAvailable&&priceBasisAvailable?money(feedCost):"Not available")+'</strong></div>'+
-        '<div class="simulation-result"><span>Simulated feed budget</span><strong>'+(feedForecastAvailable&&priceBasisAvailable?money(simulatedFeedCost):"Not available")+'</strong></div>'+
-        '<div class="simulation-result"><span>Budget impact</span><strong class="'+(delta>0?"negative-value":"positive-value")+'">'+(feedForecastAvailable&&priceBasisAvailable?((delta>0?"+":"")+money(delta)):"—")+'</strong></div>'+
-        '<div class="simulation-result"><span>Estimated costs incl. forecast feed</span><strong>'+(feedForecastAvailable&&priceBasisAvailable?money(projectedCost):"Not available")+'</strong></div>'+
-        '<div class="simulation-result"><span>Illustrative profit / loss</span><strong>'+(feedForecastAvailable&&priceBasisAvailable?money(projectedProfit):"Not available")+'</strong></div>'+
-      '</div>'+
-      '<div class="table-container"><table><thead><tr><th>Batch</th><th>Forecast feed</th><th>Formula-based feed cost</th><th>Simulated feed cost</th></tr></thead><tbody>'+rowsHtml+'</tbody></table></div>'+
-      '<p class="form-help">'+basisText+' Feed demand uses the saved day-by-day intake curve, future flock age and recorded flock movements. The profit figure is illustrative, not a final-batch profit forecast.</p>';
-  }
-
-  document.addEventListener("click", event => {
-    if (event.target.closest('[data-view="prices"]')) {
-      setTimeout(renderLivePriceSimulation, 0);
-    }
-  });
-  $("#priceSimulationChange")?.addEventListener("input", renderLivePriceSimulation);
-  ["priceSimulationHorizon","priceSimulationScope"].forEach(id => {
-    $(`#${id}`)?.addEventListener("input", renderLivePriceSimulation);
-    $(`#${id}`)?.addEventListener("change", renderLivePriceSimulation);
-  });
-  document.addEventListener("agripredict:feed-data-updated",()=>{
-    const batch=getBatch();
-    if($('[data-page="variables"]')?.classList.contains("active"))renderFeedIntakeProfile(batch);
-    renderLivePriceSimulation();
-  });
-  document.addEventListener("agripredict:broiler-data-updated", renderLivePriceSimulation);
-  $("#runPriceSimulationBtn")?.addEventListener("click", renderLivePriceSimulation);
-
-function renderPriceSimulation() {
-    renderLivePriceSimulation();
-  }
-
-  function renderExpenseAllocation(batch) {
-    const output = $("#priceExpenseAllocation");
-    if (!output) return;
-    if (!batch) {
-      output.innerHTML = '<p class="empty-message">Select a batch to view its expense breakdown.</p>';
-      return;
-    }
-    const stats = calculate(batch);
-    const categories = [
-      ["Chick purchase", stats.chickCost],
-      ["Feed consumed", stats.feedCost],
-      ["Health and treatment", stats.healthCost]
-    ];
-    const otherExpenses = {};
-    stats.records.filter(record => record.type === "expense").forEach(record => {
-      const category = String(record.category || "Other").trim() || "Other";
-      otherExpenses[category] = (otherExpenses[category] || 0) + number(record.amount);
-    });
-    Object.entries(otherExpenses).forEach(([category, amount]) => categories.push([category, amount]));
-    const rows = categories.filter(([, amount]) => amount > 0).sort((a, b) => b[1] - a[1]);
-    const total = rows.reduce((sum, [, amount]) => sum + amount, 0);
-    if (!(total > 0)) {
-      output.innerHTML = '<p class="empty-message">No costs have been recorded for this batch yet. Record chick, feed, health or farm expenses to see where money is going.</p>';
-      return;
-    }
-    output.innerHTML = `
-      <div class="expense-allocation-total" style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--border-color,#e5e7eb)">
-        <span>Total recorded costs for ${escapeHTML(batch.name || "selected batch")}</span>
-        <strong>${money(total)}</strong>
-      </div>
-      <div class="expense-allocation-list" style="display:grid;gap:16px;padding-top:16px">
-        ${rows.map(([category, amount]) => {
-          const share = amount / total * 100;
-          return `
-            <div class="expense-allocation-row">
-              <div class="expense-allocation-label" style="display:flex;justify-content:space-between;gap:12px;margin-bottom:6px">
-                <strong>${escapeHTML(category)}</strong>
-                <span>${money(amount)} · ${formatNumber(share)}%</span>
-              </div>
-              <div class="expense-allocation-track" role="progressbar" aria-label="${escapeHTML(category)} share of recorded costs" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${share.toFixed(1)}" style="height:12px;background:var(--surface-muted,#e5e7eb);border-radius:999px;overflow:hidden">
-                <div class="expense-allocation-fill" style="width:${Math.max(0, Math.min(100, share))}%;height:100%;background:var(--accent-color,#27845b);border-radius:999px"></div>
-              </div>
-            </div>`;
-        }).join("")}
-      </div>
-      <p class="form-help">This breakdown uses recorded costs for the selected batch: chick placement, feed consumption, health costs and farm expenses. It is not cash-flow or unpaid supplier balances.</p>`;
-  }
-
-  function renderPrices() {
-    const batch = getBatch();
-
-    if (!batch) {
-      renderExpenseAllocation(null);
-      return;
-    }
-    renderExpenseAllocation(batch);
-
-    const prices = [...(batch.priceChanges || [])]
-      .sort((a, b) => String(b.date).localeCompare(String(a.date)));
-
-    const latest = [];
-
-    prices.forEach(price => {
-      const key = `${price.category}-${price.item}`;
-
-      if (!latest.some(item => `${item.category}-${item.item}` === key)) {
-        latest.push(price);
-      }
-    });
-
-    $("#currentPrices").innerHTML = latest.length
-      ? `
-        <table>
-          <thead>
-            <tr><th>Category</th><th>Item</th><th>Supplier</th><th>Current price</th><th>Effective date</th></tr>
-          </thead>
-          <tbody>
-            ${latest.map(price => `
-              <tr>
-                <td>${escapeHTML(price.category)}</td>
-                <td>${escapeHTML(price.item)}</td>
-                <td>${escapeHTML(price.supplier || "--")}</td>
-                <td>${money(price.price)} ${escapeHTML(price.unit || "")}</td>
-                <td>${formatDate(price.date)}</td>
-              </tr>
-            `).join("")}
-          </tbody>
-        </table>`
-      : '<p class="empty-message">No price information available.</p>';
-
-    $("#priceHistory").innerHTML = prices.length
-      ? `
-        <table>
-          <thead>
-            <tr><th>Effective date</th><th>Category</th><th>Item</th><th>Supplier</th><th>Price</th><th>Notes</th></tr>
-          </thead>
-          <tbody>
-            ${prices.map(price => `
-              <tr>
-                <td>${formatDate(price.date)}</td>
-                <td>${escapeHTML(price.category)}</td>
-                <td>${escapeHTML(price.item)}</td>
-                <td>${escapeHTML(price.supplier || "--")}</td>
-                <td>${money(price.price)} ${escapeHTML(price.unit || "")}</td>
-                <td>${escapeHTML(price.notes || "--")}</td>
-              </tr>
-            `).join("")}
-          </tbody>
-        </table>`
-      : '<p class="empty-message">No price changes recorded yet.</p>';
-
-    renderLivePriceSimulation();
-  }
-
-  /* =======================================================
-     BATCH SETTINGS
-  ======================================================= */
 
   function renderBatchSettings() {
     const batch = getBatch();
