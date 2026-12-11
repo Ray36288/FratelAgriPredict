@@ -70,7 +70,7 @@ test("legacy pre-starter formulas map to Brooding and remain editable", () => {
   assert.match(feedUI, /savedStage==="pre-starter"\|\|savedStage==="prestarter"\?"brooding":formula\.stage\|\|""/);
 });
 
-test("Predictions uses the supplied daily intake curve instead of stage-average assumptions", () => {
+test("feed-cost calculations use the supplied daily intake curve instead of stage-average assumptions", () => {
   assert.match(dashboard, /name:"Brooding",startDay:1,endDay:7/);
   assert.match(dashboard, /name:"Starter",startDay:8,endDay:14/);
   assert.match(dashboard, /name:"Grower",startDay:15,endDay:21/);
@@ -165,7 +165,7 @@ test("Variables uses the live batch bird count and recalculates grams and flock 
   assert.doesNotMatch(html, /3-day feed for 1,000 birds/);
 });
 
-test("Feed Management reuses the same Predictions intake curve and no longer asks for a second daily rate", () => {
+test("Feed Management reuses the same Variables intake curve and no longer asks for a second daily rate", () => {
   assert.match(dashboard, /getFeedForecast: \(batchId, days\)/);
   assert.match(dashboard, /projectedFeedRequirement: estimate\.projected/);
   assert.match(feedUI, /APP\.forecastBatch\(batchId,requestedDays\)/);
@@ -175,7 +175,7 @@ test("Feed Management reuses the same Predictions intake curve and no longer ask
   assert.match(feedEngine, /getFeedForecast\?\.\(batchId, Number\(daysAhead\)\)/);
 });
 
-test("Variables and Predictions use the saved batch start date without a second date entry", () => {
+test("Variables and the investment planner use the saved batch start date without a second date entry", () => {
   assert.match(html, /id="initialAgeDays"/);
   assert.match(html, /id="calculatedHatchDate"/);
   assert.match(html, /id="placementDate"/);
@@ -202,7 +202,7 @@ test("Overview lifecycle bar displays the original brooding, starter, grower and
   assert.match(dashboard, /classList\.toggle\("is-current", isCurrent\)/);
 });
 
-test("Predictions calculates harvest date from placement date, initial age and target age", () => {
+test("Overview calculates harvest date from placement date, initial age and target age", () => {
   assert.match(dashboard, /function targetHarvestDate\(batch, targetAge\)/);
   assert.match(dashboard, /addDaysToISODate\(basis\.date, age - basis\.initialAgeDays\)/);
   assert.match(dashboard, /const remainingDays = age != null && targetAge != null/);
