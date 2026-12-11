@@ -24,19 +24,16 @@ test("finished-feed valuation uses recorded production cost before current formu
   assert.match(feedUI, /return Math\.max\(0, n\(formula\.costPerKg\)\)/);
 });
 
-test("price simulation uses active formula costs for each intake stage", () => {
-  assert.match(dashboard, /priceSimulationChange.*addEventListener\("input", renderLivePriceSimulation\)/);
-  assert.doesNotMatch(dashboard, /feedPriceAssumption/);
+test("remaining feed-cost calculations use active formula costs for each intake stage", () => {
   assert.match(dashboard, /function formulaForIntakeStage\(stageId\)/);
   assert.match(dashboard, /function estimateStageFeedCost\(dailyRows\)/);
   assert.match(dashboard, /function formulaCostPerKg\(formula\)/);
   assert.match(dashboard, /byStage:Object\.values\(byStage\)/);
   assert.match(dashboard, /const lineCost=feedKg\*\(costPerKg\?\?0\)/);
   assert.match(dashboard, /Number\(formula\?\.costPerKg\)/);
-  assert.match(dashboard, /agripredict:feed-data-updated/);
   assert.match(dashboard, /function estimateBatchFeed\(batch, days\)/);
+  assert.match(dashboard, /getFarmSnapshot: \(batchId, daysToCompletion\)/);
 });
-
 test("Overview retains its recorded-weight history chart without the Growth & Progress page", () => {
   assert.match(dashboard, /function renderGrowthChart\(\)/);
   assert.match(html, /id="growthChart"/);
