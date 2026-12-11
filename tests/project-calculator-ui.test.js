@@ -94,7 +94,12 @@ test("Report separates current flock returns, next batches and end-period spendi
   assert.match(js, /Current batch projected profit/);
   assert.match(js, /Spending by end of selected period/);
   assert.match(js, /Additional money to spend by period end/);
-  assert.match(js, /Full project spending commitment/);
+  assert.match(js, /Total project investment/);
+  assert.match(js, /Farmer's own contribution/);
+  assert.match(js, /Farmer contribution share/);
+  assert.match(js, /farmerContributionPercent/);
+  assert.match(js, /Indicative external financing required/);
+  assert.match(js, /farmerContribution \/ totalProjectInvestment \* 100/);
   assert.match(engine, /spend_by_period_end_ugx/);
   assert.match(engine, /additional_funding_required_by_period_end_ugx/);
 });
