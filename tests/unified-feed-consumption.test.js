@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const dashboard = await readFile(new URL("../broiler-dashboard.js", import.meta.url), "utf8");
+const dashboardHtml = await readFile(new URL("../broiler-dashboard.html", import.meta.url), "utf8");
 const feedUI = await readFile(new URL("../broiler-feed-ui.js", import.meta.url), "utf8");
 const feedEngine = await readFile(new URL("../broiler-feed.js", import.meta.url), "utf8");
 const cloudData = await readFile(new URL("../cloud-data.js", import.meta.url), "utf8");
@@ -82,11 +83,11 @@ test("recorded broiler sales expose a confirmed delete action with rollback on s
 
 
 test("Price Management is removed while recorded batch financial totals remain", () => {
-  assert.doesNotMatch(dashboard, /data-view="prices"|data-page="prices"|Price Management|priceExpenseAllocation/);
+  assert.doesNotMatch(dashboardHtml, /data-view="prices"|data-page="prices"|Price Management|priceExpenseAllocation/);
   assert.doesNotMatch(dashboard, /function renderExpenseAllocation\(batch\)/);
-  assert.match(dashboard, /id="totalCosts"/);
-  assert.match(dashboard, /id="totalRevenue"/);
-  assert.match(dashboard, /id="profit"/);
+  assert.match(dashboardHtml, /id="totalCosts"/);
+  assert.match(dashboardHtml, /id="totalRevenue"/);
+  assert.match(dashboardHtml, /id="profit"/);
 });
 test("stock movement persistence skips zero tombstones and enforces database precision", async () => {
   const cloud = await readFile(new URL("../cloud-data.js", import.meta.url), "utf8");
