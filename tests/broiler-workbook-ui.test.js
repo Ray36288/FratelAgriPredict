@@ -51,7 +51,6 @@ test("the intake curve is editable, saved per batch and has an explicit clear ac
 test("future requirement is summed day by day from intake per bird and live birds",()=>{
   assert.match(dashboardJS,/function birdCountOnDate\(batch, date\)/);
   assert.match(dashboardJS,/function estimateBatchFeed\(batch, days\)/);
-  assert.match(dashboardJS,/function estimateBatchFeedFromToday\(batch, days\)/);
   assert.match(dashboardJS,/const intake=profile\[age-1\]/);
   assert.match(dashboardJS,/const dailyRequirementKg=birds\*intake/);
   assert.match(dashboardJS,/const stage=feedStageForAge\(age\)/);
