@@ -876,6 +876,11 @@
       " · last forecast harvest " + result.last_scheduled_harvest_date;
 
     const summary = result.financial_summary || {};
+    const totalProjectInvestment = Number(summary.total_project_investment_ugx || 0);
+    const farmerContribution = Number(summary.owner_contribution_ugx || 0);
+    const farmerContributionPercent = totalProjectInvestment > 0
+      ? farmerContribution / totalProjectInvestment * 100
+      : null;
     $("#pcSummaryCards").innerHTML = [
       summaryCard("Current batch projected sales", money(result.current_batch?.projected_sales_revenue_ugx)),
       summaryCard("Current batch projected profit", money(result.current_batch?.projected_operating_profit_ugx)),
@@ -885,15 +890,21 @@
       summaryCard("Full forecast feed cost", money(summary.total_feed_cost_ugx)),
       summaryCard("Full operating cost", money(summary.total_operating_cost_ugx)),
       summaryCard("Setup / capital investment", money(summary.capital_investment_ugx)),
-      summaryCard("Full project spending commitment", money(summary.total_project_investment_ugx)),
+      summaryCard("Total project investment", money(summary.total_project_investment_ugx),
+        "Full operating costs plus one-time setup and capital investment"),
+      summaryCard("Farmer's own contribution", money(summary.owner_contribution_ugx),
+        "Farmer funds entered as available at the start of the plan"),
+      summaryCard("Farmer contribution share", farmerContributionPercent === null
+        ? "—" : fmt(farmerContributionPercent) + "%",
+        "Farmer contribution as a share of total project investment"),
       summaryCard("Spending by end of selected period", money(summary.spend_by_period_end_ugx)),
       summaryCard("Additional money to spend by period end", money(summary.additional_spend_by_period_end_ugx)),
       summaryCard("Sales revenue by period end (actual + expected)", money(summary.revenue_by_period_end_ugx)),
       summaryCard("Projected surplus by period end", money(summary.projected_surplus_by_period_end_ugx)),
       summaryCard("Additional funding needed by period end", money(summary.additional_funding_required_by_period_end_ugx),
         "After expected sales income and the farmer's contribution"),
-      summaryCard("Peak financing requirement", money(summary.indicative_financing_required_ugx),
-        "Highest projected cash shortfall during the planned batch cycles"),
+      summaryCard("Indicative external financing required", money(summary.indicative_financing_required_ugx),
+        "Peak projected cash shortfall after farmer contribution and expected sales"),
       summaryCard("Full-cycle project profit after capital", money(summary.projected_project_surplus_after_capital_ugx))
     ].join("");
 
