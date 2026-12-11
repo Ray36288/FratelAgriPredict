@@ -1285,7 +1285,7 @@
       ? "Enter the placement date and initial age at placement in Batch Information to calculate flock age."
       : displayedStage === "Harvest"
         ? `The flock is at its target harvest age of Day ${stats.age} (age counted from ${ageBasisLabel}).`
-        : `Flock age is Day ${stats.age} from ${ageBasisLabel}. ${displayedStage} is the active stage; Predictions uses its daily intake values and active formula cost per kg.`;
+        : `Flock age is Day ${stats.age} from ${ageBasisLabel}. ${displayedStage} is the active stage; daily intake values in Variables and active formula cost per kg drive the remaining feed estimate.`;
 
     const targetDate = targetHarvestDate(batch, stats.targetAge);
     $("#targetDate").textContent = targetDate ? formatDate(targetDate) : "Not set";
@@ -1320,6 +1320,35 @@
 
     $("#feedConsumed").textContent =
       `${formatNumber(stats.feedConsumed)} kg`;
+
+    // Keep the remaining-feed calculation visible on Overview.
+    // It uses the saved daily intake curve, current live-bird movements and
+    // active stage formula costs; today's recorded feed is deducted.
+    const feedSnapshot = window.FratelAgriPredictDashboard?.getFarmSnapshot?.(batch.id);
+    const remainingFeedCostNode = $("#remainingFeedCost");
+    const remainingFeedCostNote = $("#remainingFeedCostNote");
+    if (remainingFeedCostNode) {
+      remainingFeedCostNode.textContent = feedSnapshot?.remainingFeedCost == null
+        ? "Not available"
+        : money(feedSnapshot.remainingFeedCost);
+    }
+    if (remainingFeedCostNote) {
+      if (feedSnapshot?.remainingFeedCost != null) {
+        remainingFeedCostNote.textContent =
+          formatNumber(feedSnapshot.remainingFeedRequirementKg) +
+          " kg remaining to harvest; today's recorded feed is deducted.";
+      } else if (feedSnapshot?.missingDays?.length) {
+        remainingFeedCostNote.textContent =
+          "Enter daily intake for flock Day " + feedSnapshot.missingDays.slice(0, 8).join(", ") +
+          (feedSnapshot.missingDays.length > 8 ? "..." : "") + ".";
+      } else if (feedSnapshot?.missingCostStages?.length) {
+        remainingFeedCostNote.textContent =
+          "Complete the saved formula cost for: " + feedSnapshot.missingCostStages.join(", ") + ".";
+      } else {
+        remainingFeedCostNote.textContent =
+          "Confirm the flock age and harvest target, then complete daily intake and stage formula costs.";
+      }
+    }
 
     $("#latestWeight").textContent = stats.latestWeight
       ? `${formatNumber(stats.latestWeight.averageWeight)} kg`
