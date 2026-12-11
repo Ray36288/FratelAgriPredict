@@ -17,7 +17,7 @@
   <script src="cloud-data.js?v=20261207-1" defer></script>
   <script src="broiler-feed.js?v=20261206-6" defer></script>
   <script src="broiler-feed-ui.js?v=20261211-1" defer></script>
-  <script src="broiler-dashboard.js?v=20261211-2" defer></script>
+  <script src="broiler-dashboard.js?v=20261211-3" defer></script>
   <script src="broiler-overview-analytics.js?v=20261203-2" defer></script>
   <script src="broiler-capex.js?v=20261203-1" defer></script>
 
@@ -746,6 +746,12 @@
             </article>
 
             <article class="metric-card">
+              <span class="metric-label">Remaining feed cost to harvest</span>
+              <strong class="metric-value" id="remainingFeedCost">Not available</strong>
+              <small id="remainingFeedCostNote">Complete daily intake values and saved stage formula costs to calculate this amount.</small>
+            </article>
+
+            <article class="metric-card">
               <span class="metric-label">Latest average weight</span>
               <strong class="metric-value" id="latestWeight">--</strong>
               <small id="weightDate">No weight record yet</small>
@@ -945,10 +951,7 @@
                     </div>
         </section>
 
-        <!-- =================================================
-             GROWTH & PROGRESS
-        ================================================== -->
-        
+
 
 
 
