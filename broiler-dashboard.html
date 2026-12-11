@@ -17,7 +17,7 @@
   <script src="cloud-data.js?v=20261207-1" defer></script>
   <script src="broiler-feed.js?v=20261206-6" defer></script>
   <script src="broiler-feed-ui.js?v=20261211-1" defer></script>
-  <script src="broiler-dashboard.js?v=20261211-3" defer></script>
+  <script src="broiler-dashboard.js?v=20261211-4" defer></script>
   <script src="broiler-overview-analytics.js?v=20261203-2" defer></script>
   <script src="broiler-capex.js?v=20261203-1" defer></script>
 
@@ -376,17 +376,7 @@
             <span class="nav-icon">♧</span>
             <span>Feed Management</span>
           </button>
-
-          <button
-            type="button"
-            class="sidebar-link"
-            data-view="prices"
-          >
-            <span class="nav-icon">◇</span>
-            <span>Price Management</span>
-          </button>
-
-          <span class="sidebar-label">BUSINESS</span>
+<span class="sidebar-label">BUSINESS</span>
 
           <button
             type="button"
@@ -479,8 +469,7 @@
 <button type="button" data-view="variables">Variables</button>
 <button type="button" data-view="health">Health</button>
                 <button type="button" data-view="feed">Feed Management</button>
-                <button type="button" data-view="prices">Price Management</button>
-                <span class="quick-nav-heading">BUSINESS</span>
+<span class="quick-nav-heading">BUSINESS</span>
                 <button type="button" data-view="financials">Financials</button>
                 <button type="button" data-view="capex">CAPEX &amp; Assets</button>
                 <button type="button" data-view="reports">Reports</button>
@@ -618,15 +607,7 @@
                 <small>Consumption and feed tracking</small>
                 <span class="menu-card-arrow">→</span>
               </button>
-
-              <button type="button" class="app-menu-card" data-view="prices">
-                <span class="menu-card-icon">◇</span>
-                <strong>Price Management</strong>
-                <small>Manage changing farm prices</small>
-                <span class="menu-card-arrow">→</span>
-              </button>
-
-              <button type="button" class="app-menu-card" data-view="reports">
+<button type="button" class="app-menu-card" data-view="reports">
                 <span class="menu-card-icon">▤</span>
                 <strong>Reports</strong>
                 <small>Review and export farm data</small>
@@ -2304,129 +2285,7 @@
              PRICE MANAGEMENT
         ================================================== -->
 
-        <section class="app-page" id="pricesPage" data-page="prices">
-
-          <div class="page-heading">
-            <div>
-              <span class="eyebrow">PRICE CONTROL</span>
-              <h1>Price Management</h1>
-              <p>Manage changing prices without losing historical cost information.</p>
-            </div>
-
-            <button type="button" class="btn btn-primary" data-record="feed_price">
-              + Change price
-            </button>
-          </div>
-
-
-          <div class="price-introduction">
-            <div class="price-introduction-icon">◇</div>
-            <div>
-              <strong>Historical prices are preserved</strong>
-              <p>
-                Price changes apply from their effective date. Previously
-                consumed feed and recorded transactions retain their original costs.
-              </p>
-            </div>
-          </div>
-
-
-          <div class="price-category-grid">
-
-            <button type="button" class="price-category-card" data-price-category="feed">
-              <span class="price-category-icon">♧</span>
-              <strong>Feed prices</strong>
-              <small>Starter, grower and finisher feed.</small>
-              <span class="card-arrow">→</span>
-            </button>
-
-            <button type="button" class="price-category-card" data-price-category="chick">
-              <span class="price-category-icon">🐣</span>
-              <strong>Chick prices</strong>
-              <small>Day-old chick purchase prices.</small>
-              <span class="card-arrow">→</span>
-            </button>
-
-            <button type="button" class="price-category-card" data-price-category="input">
-              <span class="price-category-icon">▣</span>
-              <strong>Other input prices</strong>
-              <small>Medication, bedding and supplies.</small>
-              <span class="card-arrow">→</span>
-            </button>
-
-            <button type="button" class="price-category-card" data-price-category="selling">
-              <span class="price-category-icon">⇧</span>
-              <strong>Selling prices</strong>
-              <small>Price per bird or kilogram.</small>
-              <span class="card-arrow">→</span>
-            </button>
-
-          </div>
-
-
-          <article class="content-panel">
-            <div class="panel-heading">
-              <div>
-                <h2>Where the money goes</h2>
-                <p>Recorded costs grouped by what the farm is spending on for the selected batch.</p>
-              </div>
-            </div>
-            <div id="priceExpenseAllocation" class="expense-allocation-chart" aria-live="polite">
-              <p class="empty-message">Loading expense breakdown…</p>
-            </div>
-          </article>
-
-          <article class="content-panel">
-            <div class="panel-heading">
-              <div>
-                <h2>Current prices</h2>
-                <p>Latest recorded prices for this batch.</p>
-              </div>
-            </div>
-
-            <div id="currentPrices" class="table-container">
-              <p class="empty-message">No price information available.</p>
-            </div>
-          </article>
-
-
-          <article class="content-panel">
-            <div class="panel-heading">
-              <div>
-                <h2>Price change history</h2>
-                <p>Review previous prices and their effective dates.</p>
-              </div>
-            </div>
-
-            <div id="priceHistory" class="table-container">
-              <p class="empty-message">No price changes recorded yet.</p>
-            </div>
-          </article>
-
-          <article class="content-panel price-simulation-panel">
-            <div class="panel-heading">
-              <div>
-                <h2>Price trend simulation</h2>
-                <p>Explore possible price movements using your latest recorded prices.</p>
-              </div>
-              <span class="page-status">Planning tool</span>
-            </div>
-            <div class="simulation-controls">
-              <div class="form-field"><label for="priceSimulationScope">Apply to</label><select id="priceSimulationScope"><option value="active">Active batch</option><option value="farm">Whole farm (all batches)</option></select></div>
-              <div class="form-field"><label for="priceSimulationHorizon">Forecast period</label><select id="priceSimulationHorizon"><option value="14">2 weeks</option><option value="30">1 month</option><option value="60" selected>2 months</option><option value="90">3 months</option><option value="180">6 months</option><option value="365">1 year</option></select></div>
-            </div>
-            <div class="price-slider-wrap">
-              <div class="slider-heading"><label for="priceSimulationChange">Simulated feed price movement</label><strong id="priceChangeValue">0%</strong></div>
-              <input type="range" id="priceSimulationChange" min="-50" max="100" step="1" value="0">
-              <div class="slider-limits"><span>−50% lower</span><span>Current price</span><span>+100% higher</span></div>
-            </div>
-            <div id="priceSimulationOutput" class="price-simulation-output" aria-live="polite">
-              <p class="empty-message">Move the slider to see the estimated financial impact.</p>
-            </div>
-            <p class="form-help">Simulated prices are planning estimates only. They do not alter your recorded price history or farm transactions.</p>
-          </article>
-
-        </section>
+        
 
 
         <!-- =================================================
