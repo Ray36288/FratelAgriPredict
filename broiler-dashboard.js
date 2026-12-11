@@ -2065,7 +2065,7 @@
     scheduleFeedIntakeAutoSave();
   });
 
-  $("#batchSelect")?.addEventListener("change",()=>{const batch=getBatch();if(!batch)return;if($('[data-page="variables"]')?.classList.contains("active"))renderFeedIntakeProfile(batch);else});
+  $("#batchSelect")?.addEventListener("change",()=>{const batch=getBatch();if(!batch)return;if($('[data-page="variables"]')?.classList.contains("active"))renderFeedIntakeProfile(batch);});
   document.addEventListener("agripredict:broiler-data-updated",()=>{
     const batch=getBatch();
     if($('[data-page="variables"]')?.classList.contains("active"))renderFeedIntakeProfile(batch);
