@@ -38,21 +38,18 @@ test("price simulation uses active formula costs for each intake stage", () => {
   assert.match(dashboard, /function estimateBatchFeedFromToday\(batch, days\)/);
 });
 
-test("growth progress is based on the latest valid measured weight against target weight", () => {
-  assert.match(dashboard, /growthWeightProgressBar/);
-  assert.match(dashboard, /growthWeightProgressValue/);
-  assert.match(dashboard, /averageWeight\) > 0/);
-  assert.match(html, /id="growthWeightProgressNote"/);
+test("Overview retains its recorded-weight history chart without the Growth & Progress page", () => {
+  assert.match(dashboard, /function renderGrowthChart\(\)/);
+  assert.match(html, /id="growthChart"/);
+  assert.doesNotMatch(html, /id="growthPage"|data-page="growth"/);
 });
-
-test("initial-weight growth rate uses elapsed days to the actual measurement date", () => {
-  assert.match(dashboard, /measurementDay - placementDay/);
+test("the standalone Growth & Progress renderer is removed", () => {
+  assert.doesNotMatch(dashboard, /function renderGrowth\(/);
+  assert.match(dashboard, /function renderGrowthChart\(\)/);
+  assert.doesNotMatch(html, /id="performanceFCR"|id="performanceADG"|id="growthWeightProgressBar"/);
 });
-
 test("Variables shows four formula-derived cost-per-kg values instead of one manual price", () => {
   assert.match(html, /id="feedStageFormulaCosts"/);
-  assert.match(html, /id="predictedFeedCost"/);
-  assert.match(html, /Feed cost required to reach harvest/);
   assert.match(html, /option value="brooding"/);
   assert.doesNotMatch(html, /id="feedPriceAssumption"/);
   assert.match(dashboard, /function formulaForIntakeStage\(stageId\)/);
@@ -75,26 +72,11 @@ test("feed-cost calculations use the supplied daily intake curve instead of stag
   assert.match(dashboard, /name:"Starter",startDay:8,endDay:14/);
   assert.match(dashboard, /name:"Grower",startDay:15,endDay:21/);
   assert.match(dashboard, /name:"Finisher",startDay:22,endDay:null/);
-  assert.match(dashboard, /rangeLabel:"Days 1–7"/);
-  assert.match(dashboard, /rangeLabel:"Days 8–14"/);
-  assert.match(dashboard, /rangeLabel:"Days 15–21"/);
-  assert.match(dashboard, /rangeLabel:"Day 22 onward"/);
-  assert.ok(dashboard.includes('if(["prestarter","pre-starter","broiler-brooding"].includes(stage))return "brooding";'));
   assert.match(dashboard, /const intake=profile\[age-1\]/);
   assert.match(dashboard, /const dailyRequirementKg=birds\*intake/);
-  assert.match(dashboard, /const stage=feedStageForAge\(age\)/);
   assert.match(dashboard, /function feedStageForAge\(age\)/);
-  assert.match(dashboard, /stage\.endDay==null\|\|flockAge<=stage\.endDay/);
-  assert.match(dashboard, /const alive = birdCountOnDate\(batch, today\(\)\)/);
-  assert.match(dashboard, /const currentLiveBirds=birdCountOnDate\(batch,today\(\)\)/);
-  assert.match(dashboard, /grossSales = currentLiveBirds \* expectedPrice/);
-  assert.doesNotMatch(dashboard, /feedStandardDefaults|dailyFeedStandard|editable Starter, Grower and Finisher planning standards/);
-  assert.match(dashboard, /Farmer's target average weight/);
-  assert.match(html, /id="predictedHarvestNote"/);
-  assert.match(html, /id="predictedFeedNote"/);
+  assert.doesNotMatch(html, /data-page="predictions"|id="predictionsPage"/);
 });
-
-
 test("50-day intake profile starts empty and uses only farmer-entered values", () => {
   assert.doesNotMatch(dashboard, /DEFAULT_DAILY_FEED_INTAKE_KG_PER_BIRD/);
   assert.match(dashboard, /Math\.max\(50,targetAge,saved\.length\)/);
@@ -209,23 +191,12 @@ test("Overview calculates harvest date from placement date, initial age and targ
   assert.match(dashboard, /delete batch\.targetMarketDate/);
   assert.doesNotMatch(dashboard, /batch\.targetMarketDate\s*=/);
   assert.match(html, /id="calculatedTargetHarvestDate"/);
-  assert.ok(html.includes('id="predictedHarvestDate"'));
 });
 
-test("Predictions uses existing batch setup values before daily records exist", () => {
-  assert.match(dashboard, /batch\.initialBirds/);
-  assert.match(dashboard, /batch\.hatchDate/);
-  assert.match(dashboard, /batch\.placementDate/);
-  assert.match(dashboard, /batch\.targetAgeDays|stats\.targetAge/);
-  assert.match(dashboard, /batch\.initialWeight/);
-  assert.match(dashboard, /batch\.targetWeight/);
-  assert.match(dashboard, /batch\.expectedPrice/);
-  assert.match(dashboard, /batch\.priceBasis/);
-  assert.match(html, /id="predictedGrossSales"/);
-  assert.match(dashboard, /Setup-based gross sales scenario/);
+test("the removed Predictions page has no remaining output elements", () => {
+  assert.doesNotMatch(html, /id="predictedGrossSales"|id="predictedHarvestDate"|id="predictedFeed"/);
+  assert.doesNotMatch(dashboard, /function renderPredictions\(/);
 });
-
-
 test("editing Batch Information saves placement date and initial age at placement",()=>{
   assert.match(dashboard,/batch\.placementDate = values\.placementDate/);
   assert.match(dashboard,/batch\.initialAgeDays = initialAgeDays/);
@@ -262,24 +233,14 @@ test("stage formula matching normalises Finisher aliases and saved status whites
   assert.ok(dashboard.includes("formula.stage,formula.productionStage,formula.feedStage"));
 });
 
-test("Predictions separates full-cycle feed requirement from remaining future feed",()=>{
-  assert.match(dashboard,/function estimateBatchLifecycleFeed\(batch\)/);
-  assert.match(dashboard,/const lifecycleCost=estimateStageFeedCost/);
-  assert.match(html,/id="predictedFeedLifecycleBreakdown"/);
-  assert.match(dashboard,/lifecycleEstimate\.missingDays\.length/);
-  assert.match(dashboard,/Missing daily intake on flock day/);
+test("the separate Predictions lifecycle breakdown is removed", () => {
+  assert.doesNotMatch(html, /id="predictedFeedLifecycleBreakdown"|id="predictedFeedCost"|data-page="predictions"/);
+  assert.doesNotMatch(dashboard, /function renderPredictions\(|function estimateBatchLifecycleFeed\(/);
 });
-
-
-test("Predictions no longer renders the separate Feed cost required by stage section",()=>{
-  assert.doesNotMatch(html, /Feed cost required by stage/);
-  assert.doesNotMatch(html, /predictedFeedCostBreakdown/);
-  assert.match(html, /id="predictedFeedLifecycleBreakdown"/);
-  assert.match(html, /id="predictedFeedCost"/);
-  assert.match(dashboard, /const stageCost=estimateStageFeedCost\(estimate\.dailyRows\|\|\[\]\)/);
+test("Forecasting Intelligence outputs and entry point are removed", () => {
+  assert.doesNotMatch(html, /data-page="forecasting"|Forecasting Intelligence|agri-forecast-intelligence\.js/);
+  assert.doesNotMatch(dashboard, /getFeedAvailabilityForecast/);
 });
-
-
 test("Feed formulation is organised as a guided four-step workflow",()=>{
   assert.match(html,/formula-step-guide/);
   assert.match(html,/Formula details/);
@@ -293,17 +254,14 @@ test("Feed formulation is organised as a guided four-step workflow",()=>{
 });
 
 
-test("Predictions includes today's outstanding ration and subtracts recorded consumption for today",()=>{
-  assert.match(dashboard,/estimateBatchFeedFromToday\(batch,Math\.max\(0,stats\.remainingDays\?\?0\)\)/);
-  assert.match(dashboard,/getRecords\(batch\)\.filter\(record=>record\.type==="feed"&&isoDate\(record\.date\)===todayDate\)/);
-  assert.match(dashboard,/const feedKg=Math\.max\(0,dailyRequirementKg-consumedFeedKg\)/);
-  assert.match(dashboard,/Days counted \(including today\)/);
-  assert.match(html,/Feed already recorded as consumed today is deducted/);
+test("Overview farm snapshot keeps its remaining-feed calculation and formula costing", () => {
+  assert.match(dashboard, /getFarmSnapshot: \(batchId, daysToCompletion\)/);
+  assert.match(dashboard, /estimateBatchFeedRange\(batch, requestedDays, true, true\)/);
+  assert.match(dashboard, /const stageCost = estimateStageFeedCost\(estimate\.dailyRows \|\| \[\]\)/);
+  assert.match(dashboard, /consumedFeedKg=offset===0\?todayFeedConsumed:0/);
 });
-
 test("Feed Management keeps its forecast horizon tomorrow-forward",()=>{
   assert.match(dashboard,/function estimateBatchFeed\(batch, days\)\s*\{\s*return estimateBatchFeedRange\(batch,days,false\)/);
-  assert.match(dashboard,/function estimateBatchFeedFromToday\(batch, days\)\s*\{\s*return estimateBatchFeedRange\(batch,days,true\)/);
 });
 
 test("Brooding formula matching accepts legacy stage labels and stage fields", () => {
