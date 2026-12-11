@@ -285,7 +285,7 @@
     const activeFeedCost = n(activeSummary?.feedCost)+activeLegacyCost;
     set("#feedTotalStock",`${fmt(finishedTotal)} kg`); set("#feedTotalConsumed",`${fmt(consumed)} kg`); set("#feedAverageCost",Number(avg)>0?money(avg):"Not available"); set("#rawMaterialStock",`${fmt(rawTotal)} kg`); set("#feedCostPerBird",activeSummary&&activeSummary.liveBirds>0&&activeFeedCost>0?money(activeFeedCost/activeSummary.liveBirds):"Not available");
     const activeForecast=activeBatch?APP.forecastBatch(activeBatch.id,28):null;
-    set("#feedProjectedNeed",activeForecast?.projectedFeedRequirement==null?(state.batches.length?"Not available — complete intake profile in Predictions":"—"):`${fmt(activeForecast.projectedFeedRequirement)} kg`);
+    set("#feedProjectedNeed",activeForecast?.projectedFeedRequirement==null?(state.batches.length?"Not available — complete intake profile in Variables":"—"):`${fmt(activeForecast.projectedFeedRequirement)} kg`);
     const alerts=ingredients.filter(x=>APP.rawStock(x.id)<=0).map(x=>`<p class="alert-item">${esc(x.name)}: no recorded stock</p>`);
     const alertBox=$("#feedStockAlerts"); if(alertBox)alertBox.innerHTML=alerts.join("")||'<p class="empty-state">No low-stock alerts.</p>';
     const cat=$("#feedCategorySummary"); if(cat)cat.innerHTML=ingredients.length?ingredients.reduce((acc,x)=>{acc[x.category]=(acc[x.category]||0)+Math.max(0,APP.rawStock(x.id));return acc;},{} ) && Object.entries(ingredients.reduce((a,x)=>(a[x.category]=(a[x.category]||0)+Math.max(0,APP.rawStock(x.id)),a),{})).map(([k,v])=>`<p>${esc(k)} <strong>${fmt(v)} kg</strong></p>`).join(""):'<p class="empty-state">No ingredients yet.</p>';
@@ -753,7 +753,7 @@
         }
         if(baseline.projectedFeedRequirement==null){
           ["forecastFeedRequirement","forecastFeedCost","forecastFeedShortage"].forEach(id=>setText(id,"Not available"));
-          return notify(baseline.note||"Complete the daily intake profile in Predictions before forecasting.");
+          return notify(baseline.note||"Complete the daily intake profile in Variables before forecasting.");
         }
         const requirement=baseline.projectedFeedRequirement;
         const priceRaw=String($("#forecastFeedPrice")?.value||"").trim();
@@ -784,7 +784,7 @@
           out.textContent="A valid saved flock date and future target harvest date are required.";return;
         }
         if(baseline.projectedFeedRequirement==null){
-          out.textContent=baseline.note||"Complete the daily intake profile in Predictions before comparing scenarios.";return;
+          out.textContent=baseline.note||"Complete the daily intake profile in Variables before comparing scenarios.";return;
         }
         if(!Number.isInteger(birds)||birds<=0){out.textContent="No valid live-bird count is available for this batch.";return;}
         if(price==null){out.textContent="Enter a feed cost per kg or record actual feed production costs before comparing cost scenarios.";return;}
