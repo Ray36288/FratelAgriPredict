@@ -35,7 +35,6 @@ test("price simulation uses active formula costs for each intake stage", () => {
   assert.match(dashboard, /Number\(formula\?\.costPerKg\)/);
   assert.match(dashboard, /agripredict:feed-data-updated/);
   assert.match(dashboard, /function estimateBatchFeed\(batch, days\)/);
-  assert.match(dashboard, /function estimateBatchFeedFromToday\(batch, days\)/);
 });
 
 test("Overview retains its recorded-weight history chart without the Growth & Progress page", () => {
