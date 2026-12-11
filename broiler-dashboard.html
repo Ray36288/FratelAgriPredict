@@ -17,11 +17,11 @@
   <script src="cloud-data.js?v=20261207-1" defer></script>
   <script src="broiler-feed.js?v=20261206-6" defer></script>
   <script src="broiler-feed-ui.js?v=20261206-5" defer></script>
-  <script src="broiler-dashboard.js?v=20261210-4" defer></script>
+  <script src="broiler-dashboard.js?v=20261211-2" defer></script>
   <script src="broiler-overview-analytics.js?v=20261203-2" defer></script>
   <script src="broiler-capex.js?v=20261203-1" defer></script>
-  <script src="agri-forecast-intelligence.js?v=20261209-1" defer></script>
-  <script src="broiler-project-calculator.js?v=20261211-1" defer></script>
+
+  <script src="broiler-project-calculator.js?v=20261211-2" defer></script>
   <link rel="icon" type="image/svg+xml" href="images/fratel-favicon.svg">
   <link rel="stylesheet" href="fratel-brand.css">
 </head>
@@ -357,37 +357,9 @@
             <span class="nav-icon">✎</span>
             <span>Daily Records</span>
           </button>
+<button type="button" class="sidebar-link" data-view="variables"><span class="nav-icon">⚙</span><span>Variables</span></button>
 
-          <button
-            type="button"
-            class="sidebar-link"
-            data-view="growth"
-          >
-            <span class="nav-icon">↗</span>
-            <span>Growth & Progress</span>
-          </button>
-
-          <button type="button" class="sidebar-link" data-view="variables"><span class="nav-icon">⚙</span><span>Variables</span></button>
-
-          <button
-            type="button"
-            class="sidebar-link"
-            data-view="predictions"
-          >
-            <span class="nav-icon">◈</span>
-            <span>Predictions</span>
-          </button>
-
-          <button
-            type="button"
-            class="sidebar-link"
-            data-view="forecasting"
-          >
-            <span class="nav-icon">⌁</span>
-            <span>Forecasting Intelligence</span>
-          </button>
-
-          <button
+<button
             type="button"
             class="sidebar-link"
             data-view="health"
@@ -504,10 +476,8 @@
                 <button type="button" data-view="overview">Overview</button>
                 <span class="quick-nav-heading">FLOCK MANAGEMENT</span>
                 <button type="button" data-view="daily-records">Daily Records</button>
-                <button type="button" data-view="growth">Growth &amp; Progress</button>
-                <button type="button" data-view="variables">Variables</button>
-                <button type="button" data-view="predictions">Predictions</button>
-                <button type="button" data-view="health">Health</button>
+<button type="button" data-view="variables">Variables</button>
+<button type="button" data-view="health">Health</button>
                 <button type="button" data-view="feed">Feed Management</button>
                 <button type="button" data-view="prices">Price Management</button>
                 <span class="quick-nav-heading">BUSINESS</span>
@@ -620,23 +590,8 @@
                 <small>Record daily farm activities</small>
                 <span class="menu-card-arrow">→</span>
               </button>
-
-              <button type="button" class="app-menu-card" data-view="growth">
-                <span class="menu-card-icon">↗</span>
-                <strong>Growth & Progress</strong>
-                <small>Monitor flock development</small>
-                <span class="menu-card-arrow">→</span>
-              </button>
-
-              <button type="button" class="app-menu-card" data-view="variables"><span class="app-menu-icon">⚙</span><strong>Variables</strong><small>Edit daily intake values used by Predictions.</small></button>
-            <button type="button" class="app-menu-card" data-view="predictions">
-                <span class="menu-card-icon">◈</span>
-                <strong>Predictions</strong>
-                <small>Explore lifecycle forecasts</small>
-                <span class="menu-card-arrow">→</span>
-              </button>
-
-              <button type="button" class="app-menu-card" data-view="financials">
+<button type="button" class="app-menu-card" data-view="variables"><span class="app-menu-icon">⚙</span><strong>Variables</strong><small>Edit daily feed intake values used in production planning.</small></button>
+<button type="button" class="app-menu-card" data-view="financials">
                 <span class="menu-card-icon">＄</span>
                 <strong>Financials</strong>
                 <small>Costs, revenue and returns</small>
@@ -807,10 +762,7 @@
                   <h2>Growth performance</h2>
                   <p>Recorded weight measurements.</p>
                 </div>
-                <button type="button" class="text-button" data-view="growth">
-                  View details →
-                </button>
-              </div>
+</div>
 
               <div id="growthChart" class="chart-container">
                 <div class="empty-state">
@@ -996,85 +948,7 @@
         <!-- =================================================
              GROWTH & PROGRESS
         ================================================== -->
-        <section class="app-page" id="growthPage" data-page="growth">
-          <div class="page-heading">
-            <div>
-              <span class="eyebrow">FLOCK DEVELOPMENT</span>
-              <h1>Growth &amp; Progress</h1>
-              <p>Track measured bird weights, growth rate, feed conversion and mortality for the selected batch.</p>
-            </div>
-          </div>
-
-          <div class="overview-metrics">
-            <article class="metric-card">
-              <span class="metric-label">Latest recorded weight</span>
-              <strong class="metric-value" id="growthLatestWeight">--</strong>
-              <small>Most recent measured average</small>
-            </article>
-<article class="metric-card">
-              <span class="metric-label">Target weight</span>
-              <strong class="metric-value" id="growthTargetWeight">--</strong>
-              <small>Batch production target</small>
-            </article>
-
-            <article class="metric-card">
-              <span class="metric-label">Flock age</span>
-              <strong class="metric-value" id="growthAge">--</strong>
-              <small>Days since hatch</small>
-            </article>
-
-          
-          </div>
-
-
-
-          <article class="content-panel">
-            <div class="panel-heading"><div><h2>Production performance indicators</h2><p>Calculated from recorded feed, weight and mortality information.</p></div></div>
-            <div class="performance-kpi-grid">
-              <div><span>FCR</span><strong id="performanceFCR">--</strong><small>Feed consumed ÷ live-weight gain</small></div>
-              <div><span>ADG</span><strong id="performanceADG">--</strong><small>Average daily weight gain</small></div>
-              <div><span>Mortality rate</span><strong id="performanceMortality">--</strong><small>Deaths ÷ birds placed</small></div>
-              <div><span>Target vs actual</span><strong id="performanceTargetGap">--</strong><small>Latest measured weight against target</small></div>
-            </div>
-            <p class="form-help" id="performanceMethodNote">Indicators appear when the required records are available.</p>
-          </article>
-
-          <article class="content-panel">
-            <div class="panel-heading">
-              <div>
-                <h2>Weight development</h2>
-                <p>Compare actual recorded weights against the target.</p>
-              </div>
-            </div>
-
-            <div class="growth-weight-progress" aria-live="polite">
-              <div><strong>Weight progress</strong><span id="growthWeightProgressValue">Not available</span></div>
-              <div class="growth-weight-progress-track"><div id="growthWeightProgressBar"></div></div>
-              <p id="growthWeightProgressNote" class="form-help">Record a bird weight and set a target weight to calculate progress.</p>
-            </div>
-            <div id="growthDetailChart" class="chart-container">
-              <div class="empty-state">
-                <p>Record bird weights to build your growth chart.</p>
-              </div>
-            </div>
-          </article>
-
-
-          <article class="content-panel">
-            <div class="panel-heading">
-              <div>
-                <h2>Growth records</h2>
-                <p>Historical weight measurements.</p>
-              </div>
-            </div>
-
-            <div id="weightHistory" class="table-container">
-              <p class="empty-message">No weight records available.</p>
-            </div>
-          </article>
-
         
-        </section>
 
 
 
@@ -1152,166 +1026,11 @@
         <!-- =================================================
              FORECASTING INTELLIGENCE
         ================================================== -->
-        <section class="app-page" id="forecastIntelligencePage" data-page="forecasting">
-          <div class="page-heading afi-page-heading">
-            <div>
-              <span class="eyebrow">AGRICULTURAL DECISION SCIENCE</span>
-              <h1>Forecasting Intelligence</h1>
-              <p>Farm-record-led predictions, agricultural interpretation and early risk signals.</p>
-            </div>
-            <div class="afi-heading-actions">
-              <div class="afi-horizon-control">
-                <label for="afiHorizonAmount">Forecast period</label>
-                <div class="afi-horizon-inputs">
-                  <input id="afiHorizonAmount" type="number" min="1" max="3650" step="1" value="1" inputmode="numeric" aria-label="Forecast period amount">
-                  <select id="afiHorizonUnit" aria-label="Forecast period unit">
-                    <option value="days">Days</option><option value="weeks">Weeks</option><option value="months" selected>Months</option>
-                  </select>
-                </div>
-                <small id="afiHorizonResolved">1 month · 30 days</small>
-              </div>
-              <div class="afi-save-actions">
-                <button type="button" class="btn btn-outline" id="afiRefresh">Refresh intelligence</button>
-                <button type="button" class="btn btn-primary" id="afiSaveSnapshot">Save forecast</button>
-                <small id="afiSaveStatus" aria-live="polite">Snapshots are saved to your farm account.</small>
-              </div>
-            </div>
-          </div>
-
-          <div class="afi-hero">
-            <div><span class="eyebrow">FRATEL AGRICULTURAL INTELLIGENCE ENGINE</span><h2>What is likely to happen next on this farm?</h2><p>Forecasts combine recorded transactions and flock performance with agricultural science. Estimates are only produced where the available records support them.</p></div>
-            <div class="afi-hero-mark"><span>F</span><small>DATA · SCIENCE · DECISIONS</small></div>
-          </div>
-
-          <div class="afi-stat-grid">
-            <article class="afi-stat"><span>Active ingredients</span><strong id="afiIngredientCount">0</strong><small>Ingredient catalogue</small></article>
-            <article class="afi-stat"><span>Dated price observations</span><strong id="afiPurchaseCount">0</strong><small>Landed purchase records</small></article>
-            <article class="afi-stat"><span>Active formulations</span><strong id="afiFormulaCount">0</strong><small>Feed formula records</small></article>
-            <article class="afi-stat"><span>Active broiler batches</span><strong id="afiBatchCount">0</strong><small>Production records</small></article>
-          </div>
-
-          <article class="content-panel afi-panel afi-flock-outlook-panel">
-            <div class="panel-heading"><div><span class="eyebrow">LIVE FLOCK STATUS</span><h2>Flock lifecycle outlook</h2><p>Age is counted inclusively: placement day is Day 1. The stage shown is based on the recorded placement date.</p></div><span class="afi-live-chip"><i></i> RECORD-LINKED</span></div>
-            <div id="afiFlockOutlook" class="afi-flock-outlook"><div class="afi-flock-empty">Loading active flock information…</div></div>
-          </article>
-
-          <article class="content-panel afi-panel afi-farm-snapshot-panel">
-            <div class="panel-heading afi-panel-heading">
-              <div>
-                <span class="eyebrow">01 · FARM SNAPSHOT</span>
-                <h2>Current requirements to completion</h2>
-                <p>Live flock numbers, saved daily intake variables, feed already consumed and the remaining feed requirement are brought together here.</p>
-              </div>
-              <div class="afi-farm-snapshot-controls">
-                <label class="afi-select-label">Batch
-                  <select id="afiFarmSnapshotBatch"><option value="">Loading active batches…</option></select>
-                </label>
-                <label class="afi-select-label">Days to completion
-                  <input id="afiFarmSnapshotDays" type="number" min="0" max="3650" step="1" value="0" inputmode="numeric">
-                </label>
-              </div>
-            </div>
-            <div id="afiFarmSnapshotResults" class="afi-farm-snapshot-results" aria-live="polite">
-              <div class="afi-flock-empty">Loading current farm requirements…</div>
-            </div>
-          </article>
-
-
-
-          <article class="content-panel afi-panel afi-simulation-panel">
-            <div class="panel-heading afi-panel-heading">
-              <div>
-                <span class="eyebrow">02 · FORMULA COST & STOCK IMPACT</span>
-                <h2>Formula cost and stock value</h2>
-                <p>Select a formula, review its recipe weight and available quantity, then edit ingredient prices to see the effect on that formula and the combined farm total.</p>
-              </div>
-              <label class="afi-select-label">Select formula
-                <select id="afiImpactFormula"><option value="">Loading formulas…</option></select>
-              </label>
-            </div>
-            <div class="afi-formula-impact-section">
-              <h3>Selected formula</h3>
-              <div id="afiFormulaImpactMetrics" class="afi-formula-impact-grid"><div class="afi-flock-empty">Loading formula cost and stock…</div></div>
-            </div>
-            <div class="afi-formula-impact-section">
-              <div class="afi-formula-impact-subheading">
-                <div><h3>Farm total across formulas</h3><p>Includes feed in store and feed allocated to batches but not yet consumed.</p></div>
-                <button type="button" class="afi-reset-button" id="afiFormulaImpactReset">Reset price changes</button>
-              </div>
-              <div id="afiFormulaPortfolioMetrics" class="afi-formula-impact-grid"><div class="afi-flock-empty">Calculating formula totals…</div></div>
-            </div>
-            <div class="afi-formula-impact-section">
-              <h3>Ingredient prices in the selected formula</h3>
-              <p class="afi-method-note">Edit a proposed landed price per kg. The change is temporary and is applied to every saved formula that uses that ingredient. It does not update the ingredient catalogue, purchases or formula records.</p>
-              <div class="table-scroll">
-                <table class="afi-table afi-formula-ingredient-table">
-                  <thead><tr><th>Ingredient</th><th>Recipe quantity</th><th>Current landed price/kg</th><th>Scenario price/kg</th><th>Scenario ingredient cost</th></tr></thead>
-                  <tbody id="afiFormulaIngredientRows"><tr><td colspan="5">Select a saved formula.</td></tr></tbody>
-                </table>
-              </div>
-            </div>
-            <div class="afi-formula-impact-section">
-              <h3>Quantity and value by formula</h3>
-              <div class="table-scroll">
-                <table class="afi-table afi-formula-stock-table">
-                  <thead><tr><th>Formula</th><th>Recipe mix weight</th><th>In store</th><th>Allocated, unused</th><th>Total available</th><th>Current cost/kg</th><th>Scenario cost/kg</th><th>Current stock value</th><th>Scenario stock value</th><th>Value change</th></tr></thead>
-                  <tbody id="afiFormulaStockRows"><tr><td colspan="10">Loading feed formula stock…</td></tr></tbody>
-                </table>
-              </div>
-              <p class="afi-method-note">Available quantity is calculated from finished-feed stock movements plus unconsumed allocations. Recipe mix weight is the sum of the ingredients in one saved formula. Stock value is an indicative valuation using the selected ingredient prices, not the historic amount paid for each production batch.</p>
-            </div>
-          </article>
-
-          <article class="content-panel afi-panel afi-stock-panel">
-            <div class="panel-heading"><div><span class="eyebrow">03 · FEED AVAILABILITY</span><h2>Available feed versus projected need</h2><p>Stock cover is estimated only where at least three dated usage days are recorded for a formulation.</p></div><span class="afi-horizon-chip" id="afiStockHorizonLabel">Selected horizon</span></div>
-            <div class="afi-stock-summary"><div><span>Finished-feed types</span><strong id="afiFinishedStockCount">0</strong></div><div><span>Raw ingredients</span><strong id="afiRawStockCount">0</strong></div></div>
-            <div class="afi-availability-forecast">
-<div class="afi-subheading-row"><h3 class="afi-subheading">Forecast feed requirements</h3><span class="afi-horizon-chip">Live flock data</span></div>
-<div class="afi-forecast-controls">
-<label>Period <input id="afiAvailabilityPeriod" type="number" min="1" max="120" step="1" value="30"></label>
-<label>Unit <select id="afiAvailabilityUnit"><option value="days">Days</option><option value="months">Months</option></select></label>
-<label>Batch <select id="afiAvailabilityBatch"><option value="all">All active batches</option></select></label>
-<button type="button" class="btn btn-primary" id="afiCalculateAvailability">Calculate</button>
-</div>
-<p id="afiAvailabilityStatus" class="form-help" role="status">Enter a period and calculate requirements from saved daily intake and active stage formulas.</p>
-<div class="afi-stock-summary afi-forecast-summary">
-<div><span>Total feed required</span><strong id="afiAvailabilityTotalFeed">—</strong></div>
-<div><span>Forecast days</span><strong id="afiAvailabilityDays">—</strong></div>
-<div><span>Live birds</span><strong id="afiAvailabilityBirds">—</strong></div>
-</div>
-<h3 class="afi-subheading">Formula requirements</h3>
-<div class="table-scroll"><table class="afi-table"><thead><tr><th>Stage</th><th>Saved formula</th><th>Feed required</th><th>Cost/kg</th><th>Estimated cost</th></tr></thead><tbody id="afiAvailabilityFormulaRows"><tr><td colspan="5">Calculate a forecast to view formula requirements.</td></tr></tbody></table></div>
-<h3 class="afi-subheading">Ingredient requirements</h3>
-<div class="table-scroll"><table class="afi-table"><thead><tr><th>Ingredient</th><th>Required</th><th>In stock</th><th>Shortage</th></tr></thead><tbody id="afiAvailabilityIngredientRows"><tr><td colspan="4">Ingredient requirements will appear here.</td></tr></tbody></table></div>
-</div>
-<h3 class="afi-subheading">Finished feed stock cover</h3>
-            <div class="table-scroll"><table class="afi-table"><thead><tr><th>Feed formula</th><th>Available stock</th><th>Observed use</th><th>Estimated cover</th><th>Need over horizon</th></tr></thead><tbody id="afiFinishedStockRows"><tr><td colspan="5">Loading finished feed stock…</td></tr></tbody></table></div>
-            <p class="form-help">Available stock includes unallocated finished feed plus feed already allocated to batches but not yet consumed. Observed use is based on dated feed records; missing entries can understate requirements.</p>
-            <h3 class="afi-subheading">Raw ingredient stock</h3>
-            <div class="table-scroll"><table class="afi-table"><thead><tr><th>Ingredient</th><th>Available raw stock</th></tr></thead><tbody id="afiRawStockRows"><tr><td colspan="2">Loading raw ingredient stock…</td></tr></tbody></table></div>
-          </article>
-
-          <article class="content-panel afi-panel">
-            <div class="panel-heading"><div><span class="eyebrow">04 · POULTRY PRODUCTION SCIENCE</span><h2>Growth and flock performance outlook</h2><p>Uses dated weights, feed records, placements, mortality and sales. Missing evidence is shown explicitly.</p></div></div>
-            <div class="table-scroll"><table class="afi-table"><thead><tr><th>Batch</th><th>Latest weight</th><th>Observed ADG</th><th>Harvest weight outlook</th><th>Forecast feed need</th><th>Observed FCR</th><th>Cumulative mortality</th></tr></thead><tbody id="afiProductionRows"><tr><td colspan="7">Loading batch records…</td></tr></tbody></table></div>
-          </article>
-
-          <article class="content-panel afi-panel">
-            <div class="panel-heading"><div><span class="eyebrow">05 · AGRICULTURAL ECONOMICS</span><h2>Batch financial outlook</h2><p>Combines recorded batch costs, observed feed-consumption rates, forecast formulation costs and the batch's entered selling-price basis.</p></div></div>
-            <div class="table-scroll"><table class="afi-table"><thead><tr><th>Batch</th><th>Projected remaining feed cost</th><th>Potential revenue</th><th>Projected total cost</th><th>Indicative margin</th></tr></thead><tbody id="afiFinancialRows"><tr><td colspan="5">Loading financial records…</td></tr></tbody></table></div>
-            <p class="form-help">Indicative margin is available only when linked feed-consumption history and an expected selling price are recorded. It is not a cash-flow or net-profit statement.</p>
-          </article>
-
-          <div class="afi-two-column">
-            <article class="content-panel afi-panel"><div class="panel-heading"><div><span class="eyebrow">06 · PREDICTIVE RISK MONITOR</span><h2>Farm signals and data gaps</h2><p>Signals are explanations of recorded patterns, not unsupported diagnoses.</p></div></div><div id="afiInsights" class="afi-insights"></div></article>
-            <article class="content-panel afi-panel"><div class="panel-heading"><div><span class="eyebrow">07 · AGRICULTURAL KNOWLEDGE</span><h2>Scientific interpretation coverage</h2><p>Specialist broiler analysis within an extensible whole-agriculture framework.</p></div></div><div id="afiKnowledgeStatus" class="afi-knowledge-list"></div></article>
-          </div>
-          <p class="afi-disclaimer">Scientific integrity: model outputs are decision-support estimates, not veterinary diagnoses or guaranteed outcomes. Breed-specific nutrient targets, environmental measurements and external market data must be supplied before those dimensions can be forecast reliably.</p>
-        </section>
+        
 
         <!-- FARM VARIABLES -->
         <section class="app-page" id="variablesPage" data-page="variables">
-          <div class="page-heading"><div><span class="eyebrow">FARM INPUTS</span><h1>Variables</h1><p>Manage daily feed intake values used by Predictions for the selected batch.</p></div></div>
+          <div class="page-heading"><div><span class="eyebrow">FARM INPUTS</span><h1>Variables</h1><p>Manage daily feed intake values for the selected batch. These values support feed costing and production planning.</p></div></div>
           <article class="content-panel feed-intake-panel">
             <div class="panel-heading">
               <div>
@@ -1333,7 +1052,7 @@
             </div>
             <div class="feed-intake-intro">
               <h3>Feed formula costs by stage</h3>
-              <p>Each stage shows the active formula used in Predictions, its recipe batch size, total ingredient cost and calculated cost per kg. Formula cost per kg = total ingredient cost ÷ total formula kg. Update the saved formula or ingredient prices in Feed Management to refresh these values.</p>
+              <p>Each stage shows the active formula used in feed-cost calculations, its recipe batch size, total ingredient cost and calculated cost per kg. Formula cost per kg = total ingredient cost ÷ total formula kg. Update the saved formula or ingredient prices in Feed Management to refresh these values.</p>
               <div id="feedStageFormulaCosts" class="table-container">
                 <p class="empty-message">Loading active feed formula costs…</p>
               </div>
@@ -1346,7 +1065,7 @@
             <div id="feedIntakeStages" class="feed-intake-stages">
               <p class="empty-message">Daily intake stages will appear here.</p>
             </div>
-            <p class="form-help">The grams column is recalculated from kg × 1,000 whenever an intake value changes. Live bird numbers are pulled from the selected batch and its saved bird additions, mortality, sales and transfers. The daily flock requirement is recalculated from the current live count; future flock movements are applied separately in Predictions.</p>
+            <p class="form-help">The grams column is recalculated from kg × 1,000 whenever an intake value changes. Live bird numbers are pulled from the selected batch and its saved bird additions, mortality, sales and transfers. The daily flock requirement is recalculated from the current live count. The investment planner uses this saved intake curve for future batches.</p>
           </article>
         </section>
 
@@ -1354,115 +1073,7 @@
              PREDICTIONS
         ================================================== -->
 
-        <section class="app-page" id="predictionsPage" data-page="predictions">
-
-          <div class="page-heading">
-            <div>
-              <span class="eyebrow">LIFECYCLE INTELLIGENCE</span>
-              <h1>Predictions</h1>
-              <p>Understand where your flock is heading and what to expect next.</p>
-            </div>
-          </div>
-
-
-          <div class="prediction-notice">
-            <span class="notice-icon">◈</span>
-            <div>
-              <strong>Forecasts are estimates</strong>
-              <p>
-                Predictions will use your recorded flock data, historical
-                performance and clearly identified assumptions. Accuracy
-                improves as more records become available.
-              </p>
-            </div>
-          </div>
-
-
-          <div class="prediction-grid">
-
-            <article class="prediction-card">
-              <span class="prediction-label">Expected harvest date</span>
-              <strong id="predictedHarvestDate">Not available</strong>
-              <small id="predictedHarvestNote">Automatically calculated from placement date, initial age at placement and target harvest age.</small>
-            </article>
-
-            <article class="prediction-card">
-              <span class="prediction-label" id="predictedWeightLabel">Weight target / baseline</span>
-              <strong id="predictedWeight">Not available</strong>
-              <small id="predictedWeightNote">A harvest-weight projection needs measured weights.</small>
-            </article>
-
-            <article class="prediction-card">
-              <span class="prediction-label">Birds currently accounted for</span>
-              <strong id="predictedBirds">Not available</strong>
-              <small id="predictedBirdsNote">Opening flock less recorded mortality and sales.</small>
-            </article>
-
-            <article class="prediction-card">
-              <span class="prediction-label">Gross sales at your target</span>
-              <strong id="predictedGrossSales">Not set</strong>
-              <small id="predictedGrossSalesNote">Uses the expected selling price, price basis and current bird count.</small>
-            </article>
-
-            <article class="prediction-card">
-              <span class="prediction-label">Feed remaining to harvest</span>
-              <strong id="predictedFeed">Not available</strong>
-              <small id="predictedFeedNote">Includes today’s remaining ration plus each following day through the target harvest age. Feed already recorded as consumed today is deducted.</small>
-            </article>
-
-            <article class="prediction-card">
-              <span class="prediction-label">Feed cost required to reach harvest</span>
-              <strong id="predictedFeedCost">Not available</strong>
-              <small id="predictedFeedCostNote">Calculated from projected feed quantities and the cost per kg of each stage formula.</small>
-            </article>
-
-          </div>
-
-
-
-
-          <article class="content-panel">
-            <div class="panel-heading">
-              <div>
-                <h2>Full feed requirement from placement to harvest</h2>
-                <p>Shows Brooding, Starter, Grower and Finisher across the whole batch lifecycle, separately from feed still required from today.</p>
-              </div>
-            </div>
-            <div id="predictedFeedLifecycleBreakdown" class="table-container">
-              <p class="empty-message">Full-cycle feed requirement will appear when batch age and intake data are available.</p>
-            </div>
-          </article>
-
-          <article class="content-panel">
-            <div class="panel-heading">
-              <div>
-                <h2>Lifecycle forecast</h2>
-                <p>Estimated progress towards the flock's target.</p>
-              </div>
-            </div>
-
-            <div id="predictionTimeline" class="prediction-timeline">
-              <p class="empty-message">
-                More flock information is required to generate a forecast.
-              </p>
-            </div>
-          </article>
-
-
-          <article class="content-panel">
-            <div class="panel-heading">
-              <div>
-                <h2>Prediction confidence</h2>
-                <p>Understand how much recorded information supports the forecast.</p>
-              </div>
-            </div>
-
-            <div id="predictionConfidence" class="confidence-content">
-              <p>Prediction confidence will appear as flock records accumulate.</p>
-            </div>
-          </article>
-
-        </section>
+        
 
 
         <!-- =================================================
@@ -3128,12 +2739,7 @@
       </button>
 
       <button type="button" class="mobile-nav-item" data-view="variables"><span>⚙</span><small>Variables</small></button>
-      <button type="button" class="mobile-nav-item" data-view="predictions">
-        <span>◈</span>
-        <small>Predict</small>
-      </button>
-
-      <button type="button" class="mobile-nav-item" data-view="project-calculator">
+<button type="button" class="mobile-nav-item" data-view="project-calculator">
         <span>▧</span>
         <small>Plan</small>
       </button>
