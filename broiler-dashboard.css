@@ -996,6 +996,8 @@ small {
   margin-bottom: 20px;
 }
 
+.overview-metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+
 .metric-card {
   padding: 19px;
   min-width: 0;
@@ -4178,14 +4180,6 @@ select, input, textarea {
 }
 
 
-/* ============================================================
-   FRATEL-AGRIPREDICT — FORECASTING INTELLIGENCE WORKSPACE
-============================================================ */
-.afi-page-heading{align-items:flex-end;gap:18px}.afi-heading-actions{display:flex;align-items:end;gap:10px;flex-wrap:wrap}.afi-horizon-control,.afi-select-label{display:grid;gap:6px;color:var(--muted,#64748b);font-size:12px;font-weight:700}.afi-horizon-control select,.afi-select-label select{min-width:130px;border:1px solid var(--border,#dbe5e0);border-radius:10px;padding:10px 12px;background:var(--surface,#fff);color:var(--text,#14251d);font:inherit}.afi-hero{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:clamp(22px,3vw,34px);margin:18px 0 20px;border-radius:20px;background:linear-gradient(120deg,#0d4736,#087d59 62%,#14966d);color:#fff;box-shadow:0 16px 34px rgba(7,83,59,.14)}.afi-hero>div:first-child{max-width:760px}.afi-hero .eyebrow{color:#b9f2d9}.afi-hero h2{font-size:clamp(22px,3vw,32px);line-height:1.15;margin:8px 0}.afi-hero p{margin:0;color:#d9f4e8;line-height:1.65;max-width:700px}.afi-hero-mark{display:grid;justify-items:center;gap:8px;flex:0 0 auto}.afi-hero-mark span{width:76px;height:76px;border:1px solid rgba(255,255,255,.35);border-radius:22px;display:grid;place-items:center;font-size:42px;font-weight:800;color:#d9fbe9;background:rgba(255,255,255,.1)}.afi-hero-mark small{font-size:9px;letter-spacing:1.4px;color:#c7f2df}.afi-stat-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-bottom:18px}.afi-stat{padding:17px 18px;border:1px solid var(--border,#e1e9e4);border-radius:15px;background:var(--surface,#fff);display:grid;gap:5px}.afi-stat span,.afi-stat small{font-size:12px;color:var(--muted,#68786f)}.afi-stat strong{font-size:27px;letter-spacing:-.6px;color:var(--text,#14251d)}.afi-panel{margin-bottom:18px}.afi-panel-heading{align-items:flex-end}.afi-panel-heading h2{margin:4px 0}.afi-panel-heading p{margin:5px 0 0}.afi-select-label{min-width:190px}.afi-select-label select{width:100%}.afi-price-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0 10px}.afi-price-kpis>div{padding:14px;border-radius:12px;background:var(--surface-soft,#f5f8f6);display:grid;gap:7px}.afi-price-kpis small{font-size:11px;color:var(--muted,#68786f)}.afi-price-kpis strong{font-size:clamp(15px,1.7vw,21px);color:var(--text,#14251d)}.afi-method-note,.afi-disclaimer{font-size:12px;line-height:1.6;color:var(--muted,#64748b)}.afi-chart-wrap{padding:15px 12px 5px;border:1px solid var(--border,#e1e9e4);border-radius:14px;margin-top:12px}.afi-chart-legend{display:flex;gap:18px;flex-wrap:wrap;font-size:11px;color:var(--muted,#64748b)}.afi-chart-legend span{display:flex;align-items:center;gap:7px}.afi-chart-legend i{width:18px;height:3px;display:inline-block;border-radius:4px}.afi-legend-actual{background:#0b9b68}.afi-legend-forecast{background:#d18a24}.afi-chart{width:100%;height:auto;max-height:210px;color:#0b9b68;display:block}.afi-chart-empty,.afi-empty{padding:18px;color:var(--muted,#64748b);font-size:13px}.afi-table{width:100%;border-collapse:collapse;min-width:680px}.afi-table th,.afi-table td{padding:12px 13px;border-bottom:1px solid var(--border,#e5ece8);text-align:left;font-size:12px;vertical-align:top}.afi-table th{font-size:10px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted,#68786f);background:var(--surface-soft,#f6f8f7)}.afi-table td strong,.afi-table td small{display:block}.afi-table td small{margin-top:4px;color:var(--muted,#718078);font-size:10px}.afi-horizon-chip{padding:7px 11px;border-radius:30px;background:#e8f7ef;color:#087d58;font-size:11px;font-weight:700;white-space:nowrap}.afi-two-column{display:grid;grid-template-columns:1.1fr .9fr;gap:18px}.afi-insights{display:grid;gap:10px}.afi-insight{display:flex;gap:11px;padding:13px;border-radius:12px;border:1px solid var(--border,#e4ebe6);background:var(--surface,#fff)}.afi-insight>span{flex:0 0 72px;height:max-content;padding:5px 7px;border-radius:7px;background:#eef3f0;color:#52645a;font-size:10px;text-align:center;font-weight:700}.afi-watch{border-color:#f0dfbd;background:#fffbf2}.afi-watch>span{background:#fff0d1;color:#94600a}.afi-good{border-color:#cdebd9;background:#f5fcf7}.afi-good>span{background:#dff5e8;color:#087d58}.afi-insight strong{font-size:12px}.afi-insight p{font-size:11px;line-height:1.55;color:var(--muted,#64748b);margin:4px 0 0}.afi-knowledge-list{display:grid;gap:0}.afi-knowledge-list>div{display:grid;gap:3px;padding:11px 0;border-bottom:1px solid var(--border,#e5ece8)}.afi-knowledge-list>div:last-child{border-bottom:0}.afi-knowledge-list strong{font-size:12px}.afi-knowledge-list span{font-size:11px;color:var(--muted,#64748b);line-height:1.5}.afi-disclaimer{margin:0 0 25px;padding:13px 15px;border-left:3px solid #91bca7;background:var(--surface-soft,#f6f8f7);border-radius:0 9px 9px 0}.afi-two-column .content-panel{min-width:0}
-@media(max-width:900px){.afi-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.afi-price-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.afi-two-column{grid-template-columns:1fr}}
-@media(max-width:620px){.afi-page-heading{align-items:stretch}.afi-heading-actions{width:100%}.afi-heading-actions>*{flex:1}.afi-hero{align-items:flex-start}.afi-hero-mark{display:none}.afi-stat-grid{gap:8px}.afi-stat{padding:13px}.afi-stat strong{font-size:23px}.afi-price-kpis{gap:7px}.afi-price-kpis>div{padding:11px}.afi-panel-heading{align-items:stretch}.afi-select-label{min-width:0;width:100%}.afi-insight{gap:8px}.afi-insight>span{flex-basis:62px}}
-
-
 /* Formula manager actions */
 .feed-list-row {
   display: flex;
@@ -4432,7 +4426,7 @@ select, input, textarea {
 }
 
 
-/* Daily intake curve used directly by Predictions */
+/* Daily intake curve used by Variables and production planning */
 .feed-intake-panel{min-width:0}
 .feed-intake-intro{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
 .feed-intake-intro p{margin:0;padding:11px 13px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft);font-size:12px;line-height:1.55}
@@ -4531,50 +4525,6 @@ select, input, textarea {
   #feedFormulaList .feed-list-actions { width:100%; justify-content:flex-end; }
 }
 
-
-/* Farm Snapshot — remaining production requirements */
-.afi-farm-snapshot-controls{display:grid;grid-template-columns:minmax(150px,1fr) minmax(130px,.75fr);gap:10px;min-width:min(100%,340px)}
-.afi-farm-snapshot-controls input{width:100%;min-width:0;border:1px solid var(--border,#dbe5e0);border-radius:10px;padding:10px 12px;background:var(--surface,#fff);color:var(--text,#14251d);font:inherit}
-.afi-farm-snapshot-results{display:grid;gap:13px;margin-top:16px}
-.afi-farm-snapshot-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.afi-farm-snapshot-metric{min-width:0;padding:14px;border:1px solid var(--border,#e1e9e4);border-radius:12px;background:var(--surface-soft,#f6f8f7);display:grid;align-content:start;gap:6px}
-.afi-farm-snapshot-metric small{font-size:11px;line-height:1.4;color:var(--muted,#68786f)}
-.afi-farm-snapshot-metric strong{font-size:clamp(15px,1.65vw,21px);line-height:1.25;overflow-wrap:anywhere;color:var(--text,#14251d)}
-.afi-farm-snapshot-meta{font-size:12px;line-height:1.55;color:var(--muted,#64748b);margin:0}
-.afi-farm-snapshot-note{padding:12px 14px;border:1px solid var(--border,#e1e9e4);border-radius:10px;background:var(--surface,#fff);font-size:12px;line-height:1.6;color:var(--muted,#64748b)}
-.afi-farm-snapshot-alert{border-color:#e8c98b;background:#fffaf0;color:#76500d}
-@media(max-width:900px){.afi-farm-snapshot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:620px){.afi-farm-snapshot-controls{grid-template-columns:1fr;min-width:0;width:100%}.afi-farm-snapshot-grid{gap:7px}.afi-farm-snapshot-metric{padding:11px}.afi-farm-snapshot-metric strong{font-size:16px}}
-
-
-/* Formula cost and finished-feed stock valuation */
-.afi-formula-impact-section{margin-top:18px}
-.afi-formula-impact-section>h3,.afi-formula-impact-subheading h3{font-size:14px;margin:0 0 10px;color:var(--text,#14251d)}
-.afi-formula-impact-subheading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
-.afi-formula-impact-subheading p{font-size:11px;line-height:1.5;color:var(--muted,#64748b);margin:0}
-.afi-formula-impact-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.afi-formula-impact-metric{min-width:0;display:grid;gap:6px;align-content:start;padding:14px;border:1px solid var(--border,#e1e9e4);border-radius:12px;background:var(--surface-soft,#f6f8f7)}
-.afi-formula-impact-metric small{font-size:11px;line-height:1.4;color:var(--muted,#68786f)}
-.afi-formula-impact-metric strong{font-size:clamp(15px,1.6vw,21px);line-height:1.25;color:var(--text,#14251d);overflow-wrap:anywhere}
-.afi-formula-ingredient-table{min-width:700px}
-.afi-formula-ingredient-table input{width:130px;max-width:100%;padding:8px 9px;border:1px solid var(--border,#dbe5e0);border-radius:8px;background:var(--surface,#fff);color:var(--text,#14251d);font:inherit}
-.afi-formula-stock-table{min-width:1100px}
-.afi-formula-stock-table td strong{white-space:nowrap}
-.afi-cost-up{color:#b45309!important;font-weight:700}
-.afi-cost-down{color:#087d58!important;font-weight:700}
-.afi-cost-neutral{color:var(--muted,#64748b)!important}
-@media(max-width:900px){.afi-formula-impact-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:620px){.afi-formula-impact-subheading{align-items:flex-start;flex-direction:column}.afi-formula-impact-grid{gap:7px}.afi-formula-impact-metric{padding:11px}.afi-formula-impact-metric strong{font-size:16px}}
-
-.afi-availability-forecast{margin:20px 0;padding:16px;border:1px solid var(--border,#e2e8f0);border-radius:14px;background:var(--surface,#fff)}
-.afi-subheading-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.afi-forecast-controls{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;margin:12px 0}
-.afi-forecast-controls label{display:grid;gap:5px;font-size:12px;font-weight:700;color:var(--muted,#64748b)}
-.afi-forecast-controls input,.afi-forecast-controls select{min-height:38px;min-width:110px;padding:7px 9px;border:1px solid var(--border,#d7dee8);border-radius:8px;background:var(--surface,#fff);color:inherit}
-.afi-forecast-controls label:nth-child(3) select{min-width:190px}
-.afi-forecast-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
-.afi-forecast-summary>div{display:grid;gap:5px;padding:12px;border-radius:10px;background:var(--surface-soft,#f5f8f6)}
-.afi-forecast-summary span{font-size:11px;color:var(--muted,#64748b)}
-.afi-forecast-summary strong{font-size:clamp(16px,2vw,22px)}
-.afi-stock-shortage{color:#b42318}.afi-stock-ok{color:#087d58}
-@media(max-width:650px){.afi-availability-forecast{padding:12px}.afi-forecast-controls{display:grid;grid-template-columns:1fr 1fr}.afi-forecast-controls label:nth-child(3){grid-column:1/-1}.afi-forecast-controls label:nth-child(3) select{width:100%}.afi-forecast-controls button{grid-column:1/-1}.afi-forecast-summary{grid-template-columns:1fr 1fr}}
+@media (max-width: 1180px) { .overview-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 430px) { .overview-metrics { grid-template-columns: 1fr 1fr; gap: 9px; } }
