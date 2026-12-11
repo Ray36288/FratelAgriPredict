@@ -81,16 +81,13 @@ test("recorded broiler sales expose a confirmed delete action with rollback on s
 });
 
 
-test("Price Management shows where selected-batch costs are spent", () => {
-  assert.match(dashboard, /function renderExpenseAllocation\(batch\)/);
-  assert.match(dashboard, /Chick purchase/);
-  assert.match(dashboard, /Feed consumed/);
-  assert.match(dashboard, /Health and treatment/);
-  assert.match(dashboard, /priceExpenseAllocation/);
-  assert.match(dashboard, /aria-valuenow/);
+test("Price Management is removed while recorded batch financial totals remain", () => {
+  assert.doesNotMatch(dashboard, /data-view="prices"|data-page="prices"|Price Management|priceExpenseAllocation/);
+  assert.doesNotMatch(dashboard, /function renderExpenseAllocation\(batch\)/);
+  assert.match(dashboard, /id="totalCosts"/);
+  assert.match(dashboard, /id="totalRevenue"/);
+  assert.match(dashboard, /id="profit"/);
 });
-
-
 test("stock movement persistence skips zero tombstones and enforces database precision", async () => {
   const cloud = await readFile(new URL("../cloud-data.js", import.meta.url), "utf8");
   const feed = await readFile(new URL("../broiler-feed.js", import.meta.url), "utf8");
