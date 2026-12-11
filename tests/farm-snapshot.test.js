@@ -2,33 +2,36 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const dashboard=await readFile(new URL("../broiler-dashboard.html",import.meta.url),"utf8");
-const dashboardJS=await readFile(new URL("../broiler-dashboard.js",import.meta.url),"utf8");
-const intelligence=await readFile(new URL("../agri-forecast-intelligence.js",import.meta.url),"utf8");
+const dashboard = await readFile(new URL("../broiler-dashboard.html", import.meta.url), "utf8");
+const dashboardJS = await readFile(new URL("../broiler-dashboard.js", import.meta.url), "utf8");
 
-test("Forecast replaces the ingredient price outlook panel with a live Farm Snapshot",()=>{
-  assert.match(dashboard,/01 · FARM SNAPSHOT/);
-  assert.match(dashboard,/id="afiFarmSnapshotBatch"/);
-  assert.match(dashboard,/id="afiFarmSnapshotDays"/);
-  assert.match(dashboard,/id="afiFarmSnapshotResults"/);
-  assert.doesNotMatch(dashboard,/PRICE INTELLIGENCE|id="afiPriceSummary"|id="afiPriceChart"/);
+test("Growth, Predictions and Forecast Intelligence are removed from navigation and pages", () => {
+  for (const view of ["growth", "predictions", "forecasting"]) {
+    assert.doesNotMatch(dashboard, new RegExp('data-view="' + view + '"'));
+    assert.doesNotMatch(dashboard, new RegExp('data-page="' + view + '"'));
+  }
+  assert.doesNotMatch(dashboard, /Growth &amp; Progress|<h1>Predictions<\/h1>|Forecasting Intelligence/);
+  assert.doesNotMatch(dashboard, /agri-forecast-intelligence\.js|afiFarmSnapshot/);
+  assert.doesNotMatch(dashboardJS, /renderGrowth\(|renderPredictions|getFeedAvailabilityForecast/);
+  assert.match(dashboard, /id="growthChart"/);
+  assert.match(dashboard, /id="variablesPage"/);
 });
 
-test("Farm Snapshot reuses the saved per-bird intake curve and live flock forecast",()=>{
-  assert.match(dashboardJS,/getFarmSnapshot: \(batchId, daysToCompletion\)/);
-  assert.match(dashboardJS,/estimateBatchFeedRange\(batch, requestedDays, true, true\)/);
-  assert.match(dashboardJS,/remainingFeedRequirementKg: completeFeedRequirement \? estimate\.projected : null/);
-  assert.match(dashboardJS,/feedConsumedKg,/);
-  assert.match(dashboardJS,/allocatedFeedRemainingKg/);
-  assert.match(dashboardJS,/stageCost\.cost/);
+test("Overview displays the remaining feed cost using the farm snapshot calculation", () => {
+  assert.match(dashboard, /id="remainingFeedCost"/);
+  assert.match(dashboard, /id="remainingFeedCostNote"/);
+  assert.match(dashboardJS, /getFarmSnapshot: \(batchId, daysToCompletion\)/);
+  assert.match(dashboardJS, /remainingFeedCost: completeFeedCost \? stageCost\.cost : null/);
+  assert.match(dashboardJS, /const feedSnapshot = window\.FratelAgriPredictDashboard\?\.getFarmSnapshot\?\.\(batch\.id\)/);
+  assert.match(dashboardJS, /money\(feedSnapshot\.remainingFeedCost\)/);
+  assert.match(dashboardJS, /estimateBatchFeedRange\(batch, requestedDays, true, true\)/);
 });
 
-test("Farm Snapshot responds to batch and completion-day changes and displays spent feed separately",()=>{
-  assert.match(intelligence,/function renderFarmSnapshot\(\)/);
-  assert.match(intelligence,/afiFarmSnapshotBatch.*addEventListener\("change"/s);
-  assert.match(intelligence,/afiFarmSnapshotDays.*addEventListener\("input"/s);
-  assert.match(intelligence,/Feed consumed to date/);
-  assert.match(intelligence,/Recorded feed value used/);
-  assert.match(intelligence,/Estimated remaining feed cost/);
-  assert.match(intelligence,/today’s recorded feed consumption is deducted/i);
+test("Remaining feed cost is unavailable until required intake and formula costs are complete", () => {
+  assert.match(dashboardJS, /const completeFeedRequirement = estimate\.projected != null/);
+  assert.match(dashboardJS, /const completeFeedCost = completeFeedRequirement && stageCost\.cost != null/);
+  assert.match(dashboardJS, /estimateStageFeedCost\(estimate\.dailyRows \|\| \[\]\)/);
+  assert.match(dashboardJS, /missingDays: estimate\.missingDays \|\| \[\]/);
+  assert.match(dashboardJS, /missingCostStages: stageCost\.missingStages \|\| \[\]/);
+  assert.match(dashboardJS, /todayFeedConsumed/);
 });
