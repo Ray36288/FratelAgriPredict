@@ -161,6 +161,13 @@ test("Growth, Predictions and Forecasting Intelligence pages are removed while O
   assert.match(dashboardJS,/function renderGrowthChart\(\)/);
 });
 
+test("Price Management is removed while feed ingredient prices and formula costing remain",()=>{
+  assert.doesNotMatch(dashboard,/data-view="prices"|data-page="prices"|Price Management/);
+  assert.doesNotMatch(dashboardJS,/renderPrices|renderLivePriceSimulation|renderExpenseAllocation/);
+  assert.match(dashboard,/id="feedStageFormulaCosts"/);
+  assert.match(dashboardJS,/function formulaCostPerKg\(formula\)/);
+  assert.match(feedEngine,/function updateIngredient/);
+});
 test("harvest-date preview refreshes for both typed edits and native date-picker changes",()=>{
   assert.match(dashboardJS,/batchSetupForm\.addEventListener\("input", refreshDatePreview\)/);
   assert.match(dashboardJS,/batchSetupForm\.addEventListener\("change", refreshDatePreview\)/);
