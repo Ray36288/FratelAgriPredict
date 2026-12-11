@@ -15,7 +15,7 @@ test("the standalone Feed Planner is removed from the Broiler dashboard",()=>{
   assert.doesNotMatch(dashboardJS,/feed-planner|FratelBroilerWorkbookUI/);
 });
 
-test("Predictions provides an empty editable 50-day intake profile in four stages",()=>{
+test("Variables provides an empty editable 50-day intake profile in four stages",()=>{
   assert.doesNotMatch(dashboardJS,/DEFAULT_DAILY_FEED_INTAKE_KG_PER_BIRD/);
   assert.match(dashboardJS,/Math\.max\(50,targetAge,saved\.length\)/);
   assert.match(dashboardJS,/endDay:null,rangeLabel:"Day 22 onward"/);
@@ -154,10 +154,16 @@ test("batch age uses initial age at placement and calculates hatch date automati
   assert.ok(!dashboard.includes('name="hatchDate"'));
 });
 
-test("Growth is registered as its own navigable page",()=>{
-  assert.match(dashboard,/<section class="app-page" id="growthPage" data-page="growth">/);
-  assert.match(dashboardJS,/if \(view === "growth"\) renderGrowth\(\)/);
-  assert.equal((dashboard.match(/data-page="growth"/g)||[]).length,1);
+test("Growth, Predictions and Forecasting Intelligence pages are removed while Overview growth history remains",()=>{
+  for (const view of ["growth","predictions","forecasting"]) {
+    assert.doesNotMatch(dashboard,new RegExp('data-view="' + view + '"'));
+    assert.doesNotMatch(dashboard,new RegExp('data-page="' + view + '"'));
+  }
+  assert.doesNotMatch(dashboard,/Growth &amp; Progress|Forecasting Intelligence|<h1>Predictions<\/h1>/);
+  assert.doesNotMatch(dashboard,/agri-forecast-intelligence\.js/);
+  assert.doesNotMatch(dashboardJS,/renderGrowth\(\)|renderPredictions/);
+  assert.match(dashboard,/id="growthChart"/);
+  assert.match(dashboardJS,/function renderGrowthChart\(\)/);
 });
 
 test("harvest-date preview refreshes for both typed edits and native date-picker changes",()=>{
@@ -168,8 +174,9 @@ test("harvest-date preview refreshes for both typed edits and native date-picker
 });
 
 
-test("the Feed Management public forecast remains tomorrow-forward while Predictions includes today's balance",()=>{
+test("Feed Management and the Overview farm snapshot retain their separate forecast timing",()=>{
   assert.match(dashboardJS,/function estimateBatchFeed\(batch, days\)\s*\{\s*return estimateBatchFeedRange\(batch,days,false\)/);
-  assert.match(dashboardJS,/function estimateBatchFeedFromToday\(batch, days\)/);
+  assert.match(dashboardJS,/getFarmSnapshot: \(batchId, daysToCompletion\)/);
+  assert.match(dashboardJS,/estimateBatchFeedRange\(batch, requestedDays, true, true\)/);
   assert.match(dashboardJS,/consumedFeedKg=offset===0\?todayFeedConsumed:0/);
 });
