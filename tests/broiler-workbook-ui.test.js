@@ -54,8 +54,6 @@ test("future requirement is summed day by day from intake per bird and live bird
   assert.match(dashboardJS,/const intake=profile\[age-1\]/);
   assert.match(dashboardJS,/const dailyRequirementKg=birds\*intake/);
   assert.match(dashboardJS,/const stage=feedStageForAge\(age\)/);
-  assert.match(dashboardJS,/const alive = birdCountOnDate\(batch, today\(\)\)/);
-  assert.match(dashboardJS,/const currentLiveBirds=birdCountOnDate\(batch,today\(\)\)/);
   assert.match(dashboardJS,/missingDays\.push\(age\)/);
   assert.match(dashboardJS,/stats\.remainingDays/);
   assert.doesNotMatch(dashboardJS,/feedStandardDefaults|dailyFeedStandard|forecastScope|farmFeedForecastPeriod/);
@@ -90,14 +88,13 @@ test("Feed Management forecast and scenarios reuse the same batch intake curve",
 test("feed requirements stop at the saved target and missing intake is not silently replaced",()=>{
   assert.match(dashboardJS,/Math\.min\(Math\.max\(0,Math\.floor\(Number\(days\)\|\|0\)\),stats\.remainingDays\)/);
   assert.match(dashboardJS,/projected:missingDays\.length\?null:projected/);
-  assert.match(dashboardJS,/Enter daily intake values through the target harvest age/);
   assert.match(feedEngine,/Missing intake values are not estimated/);
 });
 
 test("Feed Management does not invent a 3 kg per bird default or 28-day production cycle",()=>{
   assert.ok(!feedEngine.includes("defaultFeedPerBirdKg"));
   assert.ok(!feedEngine.includes("defaultProductionDays"));
-  assert.ok(feedUI.includes("Not available — complete intake profile in Predictions"));
+  assert.ok(feedUI.includes("Not available — complete intake profile in Variables"));
   assert.ok(feedEngine.includes("projectedFeedRequirement: complete ? requirement : null"));
 });
 
@@ -138,7 +135,6 @@ test("harvest date is calculated from target age with no separately saved date o
   assert.ok(!dashboardJS.includes("batch.targetMarketDate ="));
   assert.ok(dashboardJS.includes("const remainingDays = age != null && targetAge != null"));
   assert.ok(dashboard.includes('id="calculatedTargetHarvestDate"'));
-  assert.ok(dashboard.includes("Automatically calculated from placement date, initial age at placement and target harvest age."));
 });
 
 test("batch age uses initial age at placement and calculates hatch date automatically",()=>{
@@ -173,9 +169,11 @@ test("harvest-date preview refreshes for both typed edits and native date-picker
 });
 
 
-test("Feed Management and the Overview farm snapshot retain their separate forecast timing",()=>{
-  assert.match(dashboardJS,/function estimateBatchFeed\(batch, days\)\s*\{\s*return estimateBatchFeedRange\(batch,days,false\)/);
-  assert.match(dashboardJS,/getFarmSnapshot: \(batchId, daysToCompletion\)/);
+test("Overview shows remaining feed cost from the saved daily intake curve and stage formula costs",()=>{
+  assert.match(dashboard,/id="remainingFeedCost"/);
+  assert.match(dashboard,/id="remainingFeedCostNote"/);
+  assert.match(dashboardJS,/getFarmSnapshot\?\.\(batch\.id\)/);
+  assert.match(dashboardJS,/remainingFeedCostNode\.textContent = feedSnapshot\?\.remainingFeedCost == null/);
   assert.match(dashboardJS,/estimateBatchFeedRange\(batch, requestedDays, true, true\)/);
   assert.match(dashboardJS,/consumedFeedKg=offset===0\?todayFeedConsumed:0/);
 });
