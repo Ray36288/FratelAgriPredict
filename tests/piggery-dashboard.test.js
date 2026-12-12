@@ -138,7 +138,7 @@ test("opening assessment requires an honest piglet origin classification when pi
       weaners: { count: 0, ageWeeks: null }, growers: { count: 0, ageWeeks: null }, finishers: { count: 0, ageWeeks: null }
     }, feedInventory: {}, financialPosition: {}, facilities: {}
   };
-  assert.throws(() => E.validateFarmAssessment(profile), /piglets' origin/i);
+  assert.throws(() => E.validateFarmAssessment(profile), /piglets group 1.*origin/i);
   profile.productionStock.piglets.originStatus = "unknown";
   assert.equal(E.validateFarmAssessment(profile), true);
 });
