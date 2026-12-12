@@ -40,6 +40,11 @@ function assessNumber(name,label,step){
 function assessAge(name,label){
  return input(name,label,"number","","min='0' step='0.1' placeholder='Enter age in weeks'");
 }
+function assessOptionalNumber(name,label,step){
+ return input(name,label,"number","","min='0' step='"+(step||"0.01")+"' placeholder='Leave blank if unknown'");
+}
+function showMoney(value){return value===null||value===undefined||value===""?"Not recorded":money(value);}
+function showNumber(value){return value===null||value===undefined||value===""?"Not recorded":fmt(value);}
 function assessOptionalSelect(name,label,options){
  return '<label class="pig-form-field"><span>'+esc(label)+'</span><select name="'+esc(name)+'"><option value="">Choose if applicable</option>'+options.map(x=>'<option value="'+esc(x[0])+'">'+esc(x[1])+'</option>').join("")+'</select></label>';
 }
@@ -51,7 +56,7 @@ function assessmentOverviewPanel(){
  const linkNote=farmProfile.openingStockImported===false
   ? '<p class="pig-footnote pig-assessment-warning">Existing managed batches were already present. No opening animals were created again, to avoid double-counting. Reconcile the assessment against those batches before relying on live batch totals.</p>'
   : '<p class="pig-footnote">Opening animal groups were added to the production register. Record subsequent purchases, deaths, sales and transfers against those batches; do not enter the same opening animals again.</p>';
- return '<section class="pig-panel pig-assessment-snapshot"><div class="pig-panel-heading"><div><span class="pig-eyebrow">OPENING FARM POSITION · '+date(farmProfile.baselineDate)+'</span><h2>'+esc(assessmentModeLabel(summary.operationMode))+'</h2><p>'+fmt(summary.totalOpeningAnimals)+' animals recorded at the start of management.</p></div><button class="pig-text-button" data-view="setup">View assessment</button></div><div class="pig-assessment-columns"><div><h3>Animals present</h3>'+stockHtml+'</div><div><h3>Opening resources and finances</h3><div class="pig-finance-lines"><div><span>Feed on hand</span><b>'+fmt(f.totalFeedKg)+' kg</b></div><div><span>Feed stock value</span><b>'+money(f.totalFeedValueUGX)+'</b></div><div><span>Available cash</span><b>'+money(m.cashAvailableUGX)+'</b></div><div><span>Outstanding liabilities</span><b>'+money(m.outstandingLiabilitiesUGX)+'</b></div><div><span>Existing fixed assets</span><b>'+money(m.fixedAssetsValueUGX)+'</b></div></div></div></div>'+linkNote+'</section>';
+ return '<section class="pig-panel pig-assessment-snapshot"><div class="pig-panel-heading"><div><span class="pig-eyebrow">OPENING FARM POSITION · '+date(farmProfile.baselineDate)+'</span><h2>'+esc(assessmentModeLabel(summary.operationMode))+'</h2><p>'+fmt(summary.totalOpeningAnimals)+' animals recorded at the start of management.</p></div><button class="pig-text-button" data-view="setup">View assessment</button></div><div class="pig-assessment-columns"><div><h3>Animals present</h3>'+stockHtml+'</div><div><h3>Opening resources and finances</h3><div class="pig-finance-lines"><div><span>Feed on hand</span><b>'+fmt(f.totalFeedKg)+' kg</b></div><div><span>Feed stock value</span><b>'+showMoney(f.totalFeedValueUGX)+'</b></div><div><span>Available cash</span><b>'+showMoney(m.cashAvailableUGX)+'</b></div><div><span>Outstanding liabilities</span><b>'+showMoney(m.outstandingLiabilitiesUGX)+'</b></div><div><span>Existing fixed assets</span><b>'+showMoney(m.fixedAssetsValueUGX)+'</b></div></div></div></div>'+linkNote+'</section>';
 }
 function renderFarmSetup(){
  if(farmProfile){
@@ -60,7 +65,7 @@ function renderFarmSetup(){
    '<section class="pig-panel pig-assessment-snapshot"><div class="pig-panel-heading"><div><span class="pig-eyebrow">SAVED OPENING POSITION · '+date(farmProfile.baselineDate)+'</span><h2>'+esc(assessmentModeLabel(s.operationMode))+'</h2><p>'+fmt(s.totalOpeningAnimals)+' animals were recorded at this baseline.</p></div><span class="pig-kind-pill">Saved</span></div>'+
    '<div class="pig-assessment-columns"><div><h3>Breeding stock</h3><div class="pig-finance-lines"><div><span>Boars</span><b>'+fmt(b.boars)+'</b></div><div><span>Gilts</span><b>'+fmt(b.gilts)+'</b></div><div><span>Open sows</span><b>'+fmt(b.openSows)+'</b></div><div><span>Pregnant mothers</span><b>'+fmt(b.pregnantSows)+'</b></div><div><span>Lactating mothers</span><b>'+fmt(b.lactatingSows)+'</b></div><div><span>Dry / resting mothers</span><b>'+fmt(b.drySows)+'</b></div></div></div>'+
    '<div><h3>Production stock</h3><div class="pig-finance-lines"><div><span>Piglets</span><b>'+fmt(p.piglets?.count)+'</b></div><div><span>Weaners</span><b>'+fmt(p.weaners?.count)+'</b></div><div><span>Growers</span><b>'+fmt(p.growers?.count)+'</b></div><div><span>Finishers</span><b>'+fmt(p.finishers?.count)+'</b></div><div><span>Feed in stock</span><b>'+fmt(f.totalFeedKg)+' kg</b></div><div><span>Feed stock value</span><b>'+money(f.totalFeedValueUGX)+'</b></div></div></div></div>'+
-   '<div class="pig-assessment-columns"><div><h3>Opening finances</h3><div class="pig-finance-lines"><div><span>Available cash</span><b>'+money(m.cashAvailableUGX)+'</b></div><div><span>Outstanding liabilities</span><b>'+money(m.outstandingLiabilitiesUGX)+'</b></div><div><span>Existing fixed assets</span><b>'+money(m.fixedAssetsValueUGX)+'</b></div></div></div><div><h3>Facilities</h3><div class="pig-finance-lines"><div><span>Usable pens</span><b>'+fmt(farmProfile.facilities?.penCount)+'</b></div><div><span>Water supply</span><b>'+esc(farmProfile.facilities?.waterStatus||"Not recorded")+'</b></div></div></div></div>'+
+   '<div class="pig-assessment-columns"><div><h3>Opening finances</h3><div class="pig-finance-lines"><div><span>Available cash</span><b>'+money(m.cashAvailableUGX)+'</b></div><div><span>Outstanding liabilities</span><b>'+money(m.outstandingLiabilitiesUGX)+'</b></div><div><span>Existing fixed assets</span><b>'+money(m.fixedAssetsValueUGX)+'</b></div></div></div><div><h3>Facilities</h3><div class="pig-finance-lines"><div><span>Usable pens</span><b>'+showNumber(farmProfile.facilities?.penCount)+'</b></div><div><span>Water supply</span><b>'+esc(farmProfile.facilities?.waterStatus||"Not recorded")+'</b></div></div></div></div>'+
    '<p class="pig-footnote">This opening assessment is preserved as a historical snapshot. Update animal numbers through batch purchases, mortality, sales and transfers so that the production ledger remains auditable.</p>'+
    (farmProfile.openingStockImported===false?'<p class="pig-assessment-warning">Existing batch records were detected when this assessment was saved. The system did not create duplicate opening batches. Check the Production Batches register against this snapshot.</p>':'')+
    '<button class="pig-btn pig-btn-outline" data-view="overview">Return to farm overview</button></section>';
@@ -74,9 +79,9 @@ function renderFarmSetup(){
  productionRow("piglets","Piglets")+productionRow("weaners","Weaners")+productionRow("growers","Growers")+productionRow("finishers","Finishers")+
  '</div><div class="pig-assessment-grid">'+assessOptionalSelect("pigletsOriginStatus","Piglet origin",[['known','Known and traceable'],['partly_known','Partly known'],['mixed','Mixed origins from different litters'],['unknown','Unknown / not recorded']])+
  '<label class="pig-form-field pig-form-full"><span>Known piglet origin details (optional)</span><textarea name="pigletsOriginNotes" rows="2" placeholder="Enter litter references or mother IDs only when known. Do not guess."></textarea></label></div></div>'+
- '<div class="pig-assessment-section"><h2>3. Feed currently in stock</h2><p>Enter the total feed available and its current value. Detailed ingredients and formulas can be recorded in Feed Management.</p><div class="pig-assessment-grid">'+assessNumber("feedStockKg","Feed available (kg)","0.01")+assessNumber("feedStockValueUGX","Current value of feed (UGX)","0.01")+'</div></div>'+
- '<div class="pig-assessment-section"><h2>4. Opening financial position</h2><p>These figures establish the financial starting point; they are not treated as new expenses.</p><div class="pig-assessment-grid">'+assessNumber("cashAvailableUGX","Cash available (UGX)","0.01")+assessNumber("outstandingLiabilitiesUGX","Outstanding loans and liabilities (UGX)","0.01")+assessNumber("fixedAssetsValueUGX","Current value of farm assets (UGX)","0.01")+'</div></div>'+
- '<div class="pig-assessment-section"><h2>5. Farm facilities</h2><div class="pig-assessment-grid">'+assessNumber("penCount","Usable pig pens","1")+assessOptionalSelect("waterStatus","Water supply",[['reliable','Reliable'],['limited','Limited / irregular'],['none','No water supply recorded'],['unknown','Not assessed']])+
+ '<div class="pig-assessment-section"><h2>3. Feed currently in stock</h2><p>Enter the total feed available and its current value. Detailed ingredients and formulas can be recorded in Feed Management.</p><div class="pig-assessment-grid">'+assessOptionalNumber("feedStockKg","Feed available (kg)","0.01")+assessOptionalNumber("feedStockValueUGX","Current value of feed (UGX)","0.01")+'</div></div>'+
+ '<div class="pig-assessment-section"><h2>4. Opening financial position</h2><p>These figures establish the financial starting point; they are not treated as new expenses.</p><div class="pig-assessment-grid">'+assessOptionalNumber("cashAvailableUGX","Cash available (UGX)","0.01")+assessOptionalNumber("outstandingLiabilitiesUGX","Outstanding loans and liabilities (UGX)","0.01")+assessOptionalNumber("fixedAssetsValueUGX","Current value of farm assets (UGX)","0.01")+'</div></div>'+
+ '<div class="pig-assessment-section"><h2>5. Farm facilities</h2><div class="pig-assessment-grid">'+assessOptionalNumber("penCount","Usable pig pens","1")+assessOptionalSelect("waterStatus","Water supply",[['reliable','Reliable'],['limited','Limited / irregular'],['none','No water supply recorded'],['unknown','Not assessed']])+
  '<label class="pig-form-field pig-form-full"><span>Other important farm details (optional)</span><textarea name="farmNotes" rows="2" placeholder="Housing condition, location, equipment, biosecurity or other relevant details"></textarea></label></div></div>'+
  '<div class="pig-assessment-footer"><p>Unknown values must remain unknown. The opening assessment is saved separately from later animal movements and expenses.</p><button class="pig-btn pig-btn-primary" type="submit">Save current farm position</button></div></form>';
 }
@@ -162,11 +167,23 @@ function createBatchForm(k){
  input("initialBirds","Opening number of pigs","number","","min='1' step='1' required")+input("ageWeeks","Current age (weeks)","number","","min='0' step='0.1'")+input("averageWeightKg","Average starting weight (kg)","number","","min='0' step='0.01'")+
  input("purchaseCost","Acquisition cost (UGX)","number","","min='0' step='any'")+area("notes","Notes"),"Create batch");
 }
-function sowForm(batchId){
- const b=batches.find(x=>x.id===batchId)||batches.find(x=>x.kind==="mothers");if(!b){notify("Create a mother batch first.",true);return;}
- modal("Register an individual sow","Each sow gets a permanent identity for litter genealogy.","add-sow",input("batchId","Mother batch","hidden",b.id)+
- input("tag","Sow ID / ear tag","text","","required placeholder='e.g. SOW-001'")+input("name","Name (optional)","text")+input("breed","Breed","text",b.breed)+
- input("birthDate","Date of birth","date")+input("parity","Previous litters","number","0","min='0' step='1'")+select("status","Reproductive status",[["open","Open / not served"],["served","Served; not confirmed"],["pregnant","Pregnancy confirmed"],["dry","Dry / resting"]],"open"),"Register sow");
+function sowForm(batchId,sowId){
+ const b=batches.find(x=>x.id===batchId)||batches.find(x=>x.kind==="mothers");
+ if(!b){notify("Create a mother batch first.",true);return;}
+ const sow=sowId?(b.sows||[]).find(x=>x.id===sowId):null;
+ if(sowId&&!sow){notify("Sow record not found.",true);return;}
+ const fields=input("batchId","Mother batch","hidden",b.id)+input("sowId","Sow record","hidden",sow?.id||"")+
+ input("tag","Sow ID / ear tag","text",sow?.tag||"","required placeholder='Enter the physical ear tag or confirmed ID'")+
+ input("name","Name (optional)","text",sow?.name||"")+
+ input("breed","Breed","text",sow?.breed||b.breed||"")+
+ input("birthDate","Date of birth (if known)","date",sow?.birthDate||"")+
+ input("parity","Previous litters","number",String(sow?.parity??0),"min='0' step='1'")+
+ select("status","Reproductive status",[["open","Open / not served"],["served","Served; not confirmed"],["pregnant","Pregnancy confirmed"],["lactating","Lactating / nursing"],["dry","Dry / resting"],["uncertain","Status uncertain"]],sow?.status||"open")+
+ input("lastMatingDate","Last mating / service date (if known)","date",sow?.lastMatingDate||"")+
+ input("expectedFarrowingDate","Expected farrowing date (if known)","date",sow?.expectedFarrowingDate||"")+
+ input("gestationWeek","Confirmed pregnancy week (if known)","number",sow?.gestationWeek==null?"":String(sow.gestationWeek),"min='0' max='17' step='0.1'")+
+ area("notes","Notes / source of information");
+ modal(sow?"Update individual sow":"Register an individual sow",sow?.identityStatus==="provisional"?"This sow has a temporary system ID. Confirm it against the physical ear tag. Do not treat the temporary ID as confirmed biological identity.":"Each sow keeps a permanent identity for reproductive records and litter genealogy.",sow?"edit-sow":"add-sow",fields,sow?"Save sow details":"Register sow");
 }
 function litterForm(batchId){
  const mothers=batches.filter(x=>x.kind==="mothers"),b=mothers.find(x=>x.id===batchId)||mothers[0];if(!b){notify("Create a mother batch first.",true);return;}
@@ -267,10 +284,21 @@ async function createBatch(d){
 }
 async function addSow(d){
  const b=batches.find(x=>x.id===d.batchId),tag=d.tag.trim();if(!b||b.kind!=="mothers")throw Error("Choose a mother batch.");
- if((b.sows||[]).some(x=>String(x.tag).toLowerCase()===tag.toLowerCase()))throw Error("That sow ID already exists in this batch.");
+ if(batches.some(group=>(group.sows||[]).some(item=>String(item.tag).toLowerCase()===tag.toLowerCase())))throw Error("That sow ID already exists on this farm.");
  if((b.sows||[]).length>=live(b))throw Error("Registering more sow profiles than live mothers requires updating the batch count first.");
- b.sows.push({id:id("sow"),tag,name:d.name.trim(),breed:d.breed.trim()||b.breed,birthDate:d.birthDate||null,parity:num(d.parity),status:d.status||"open"});
- await saveBatch(b);render();notify("Sow "+tag+" registered.");
+ const sow={id:id("sow"),tag,name:d.name.trim()||tag,breed:d.breed.trim()||b.breed,birthDate:d.birthDate||null,parity:num(d.parity),status:d.status||"open",lastMatingDate:d.lastMatingDate||null,expectedFarrowingDate:d.expectedFarrowingDate||null,gestationWeek:d.gestationWeek===""?null:Number(d.gestationWeek),notes:d.notes||"",identityStatus:"confirmed",provisionalIdentity:false};
+ if(sow.status==="pregnant"&&!sow.expectedFarrowingDate&&sow.lastMatingDate){sow.expectedFarrowingDate=E.addDays(sow.lastMatingDate,114);sow.expectedFarrowingDateEstimated=true;}
+ b.sows.push(sow);await saveBatch(b);view=sow.status==="pregnant"?"pregnant":"breeding";render();notify("Sow "+tag+" registered.");
+}
+async function editSow(d){
+ const b=batches.find(x=>x.id===d.batchId);if(!b||b.kind!=="mothers")throw Error("Choose a valid mother batch.");
+ const sow=(b.sows||[]).find(x=>x.id===d.sowId);if(!sow)throw Error("Sow record not found.");
+ const tag=d.tag.trim();if(!tag)throw Error("Enter a physical sow ID or ear tag.");
+ if(batches.some(group=>(group.sows||[]).some(item=>String(item.tag).toLowerCase()===tag.toLowerCase()&&item.id!==sow.id)))throw Error("That sow ID already exists on this farm.");
+ Object.assign(sow,{tag,name:d.name.trim()||tag,breed:d.breed.trim()||b.breed||"",birthDate:d.birthDate||null,parity:num(d.parity),status:d.status||"open",lastMatingDate:d.lastMatingDate||null,expectedFarrowingDate:d.expectedFarrowingDate||null,gestationWeek:d.gestationWeek===""?null:Number(d.gestationWeek),notes:d.notes||"",identityStatus:"confirmed",provisionalIdentity:false});
+ if(sow.status==="pregnant"&&!sow.expectedFarrowingDate&&sow.lastMatingDate){sow.expectedFarrowingDate=E.addDays(sow.lastMatingDate,114);sow.expectedFarrowingDateEstimated=true;}
+ if(sow.status!=="pregnant"){sow.expectedFarrowingDate=null;sow.expectedFarrowingDateEstimated=false;}
+ await saveBatch(b);view=sow.status==="pregnant"?"pregnant":"breeding";render();notify("Sow "+tag+" updated.");
 }
 async function addLitter(d){
  const b=batches.find(x=>x.id===d.motherBatchId);if(!b||b.kind!=="mothers")throw Error("Choose a valid mother batch.");
@@ -327,6 +355,7 @@ function click(e){
  if(a){const act=a.dataset.action,b=a.dataset.batch||selected;
   if(act==="new-batch")createBatchForm(a.dataset.kind||"mothers");
   else if(act==="add-sow")sowForm(b);
+  else if(act==="edit-sow")sowForm(b,a.dataset.sow);
   else if(act==="litter")litterForm(b);
   else if(act==="mating")matingForm(b,false);
   else if(act==="pregnancy")matingForm(b,true);
@@ -349,7 +378,7 @@ async function submit(e){
  }
  const f=e.target.closest("#pigActionForm");if(!f)return;e.preventDefault();if(busy)return;
  busy=true;const btn=f.querySelector('[type="submit"]'),err=$("#pigFormError");btn.disabled=true;btn.textContent="Saving…";
- try{const d=Object.fromEntries(new FormData(f).entries());switch(f.dataset.action){case"create-batch":await createBatch(d);break;case"add-sow":await addSow(d);break;case"litter":await addLitter(d);break;case"mating":await mating(d);break;case"pregnancy":await pregnancy(d);break;case"activity":await activity(d);break;case"transfer":await transfer(d);break;}closeModal();}
+ try{const d=Object.fromEntries(new FormData(f).entries());switch(f.dataset.action){case"create-batch":await createBatch(d);break;case"add-sow":await addSow(d);break;case"edit-sow":await editSow(d);break;case"litter":await addLitter(d);break;case"mating":await mating(d);break;case"pregnancy":await pregnancy(d);break;case"activity":await activity(d);break;case"transfer":await transfer(d);break;}closeModal();}
  catch(error){err.textContent=error.message||"Could not save record.";btn.disabled=false;btn.textContent="Try again";}
  finally{busy=false;}
 }
