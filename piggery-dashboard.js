@@ -35,7 +35,21 @@ function assessmentModeLabel(mode){
  return labels[mode]||"Farm operation";
 }
 function assessNumber(name,label,step){
- return input(name,label,"number","","min='0' step='"+(step||"1")+"' required placeholder='Enter 0 if none'");
+ return input(name,label,"number","0","min='0' step='"+(step||"1")+"' required");
+}
+function cohortGroups(profile,key){return E.normaliseCohorts(profile?.productionStock?.[key]);}
+function cohortTotal(profile,key){return E.cohortCount(profile?.productionStock?.[key]);}
+function cohortGroupMarkup(key,label,showOrigin,index){
+ const remove=index>0?'<button type="button" class="pig-text-button" data-remove-cohort>Remove group</button>':"";
+ const origin=showOrigin?assessOptionalSelect(key+"OriginStatus","Origin of this group",[['known','Known and traceable'],['partly_known','Partly known'],['mixed','Mixed litters / sources'],['unknown','Unknown / not recorded']]):"";
+ const notes=showOrigin?'<label class="pig-form-field pig-form-full"><span>Known origin details (optional)</span><textarea name="'+key+'OriginNotes" rows="2" placeholder="Mother / litter references only when known"></textarea></label>':"";
+ return '<div class="pig-assessment-cohort" data-cohort-kind="'+key+'"><div class="pig-assessment-cohort-heading"><h4>'+label+' · age group '+(index+1)+'</h4>'+remove+'</div><div>'+assessNumber(key+"Count","Number of animals","1")+'</div><div>'+assessAge(key+"AgeWeeks","Current age (weeks)")+'</div>'+origin+notes+'</div>';
+}
+function addCohortRow(key){
+ const list=$('[data-cohort-list="'+key+'"]');if(!list)return;
+ const label=({piglets:"Piglets",weaners:"Weaners",growers:"Growers",finishers:"Finishers"})[key]||key;
+ const index=list.querySelectorAll("[data-cohort-kind]").length;
+ list.insertAdjacentHTML("beforeend",cohortGroupMarkup(key,label,key==="piglets",index));
 }
 function assessAge(name,label){
  return input(name,label,"number","","min='0' step='0.1' placeholder='Enter age in weeks'");
@@ -70,15 +84,14 @@ function renderFarmSetup(){
    (farmProfile.openingStockImported===false?'<p class="pig-assessment-warning">Existing batch records were detected when this assessment was saved. The system did not create duplicate opening batches. Check the Production Batches register against this snapshot.</p>':'')+
    '<button class="pig-btn pig-btn-outline" data-view="overview">Return to farm overview</button></section>';
  }
- const productionRow=(key,label)=>'<div class="pig-assessment-cohort"><h4>'+label+'</h4><div>'+assessNumber(key+"Count","Current number","1")+'</div><div>'+assessAge(key+"AgeWeeks","Current age (weeks)")+'</div></div>';
+ const productionRow=(key,label)=>'<div class="pig-assessment-stage"><div class="pig-assessment-cohort-list" data-cohort-list="'+key+'">'+cohortGroupMarkup(key,label,key==="piglets",0)+'</div><button type="button" class="pig-btn pig-btn-outline pig-assessment-add-cohort" data-add-cohort="'+key+'">＋ Add another '+label.toLowerCase()+' age group</button></div>';
  return header("What is currently on your farm?","Start with the animals, feed, facilities and money you have today. The system will configure the management workflow from this opening position.")+
  '<form id="pigAssessmentForm" class="pig-panel pig-assessment-form"><div class="pig-assessment-intro"><b>Opening assessment</b><p>Enter the actual position on the farm as at the assessment date. Use 0 when a category is not present. Do not estimate unknown parentage or ages.</p>'+input("baselineDate","Assessment date","date",today(),"required")+'</div>'+
  '<div class="pig-assessment-section"><h2>1. Breeding animals</h2><p>Enter counts by current reproductive status. Pregnant mothers will be managed separately from other pigs.</p><div class="pig-assessment-grid">'+
  assessNumber("boarsCount","Boars","1")+assessNumber("giltsCount","Replacement gilts","1")+assessNumber("openSowsCount","Open / not served sows","1")+assessNumber("pregnantSowsCount","Pregnant mothers","1")+assessNumber("lactatingSowsCount","Lactating mothers","1")+assessNumber("drySowsCount","Dry / resting mothers","1")+'</div></div>'+
  '<div class="pig-assessment-section"><h2>2. Piglets and growing pigs</h2><p>Age is recorded in weeks. Separate batches should be maintained for groups of different ages and origins.</p><div class="pig-assessment-grid">'+
  productionRow("piglets","Piglets")+productionRow("weaners","Weaners")+productionRow("growers","Growers")+productionRow("finishers","Finishers")+
- '</div><div class="pig-assessment-grid">'+assessOptionalSelect("pigletsOriginStatus","Piglet origin",[['known','Known and traceable'],['partly_known','Partly known'],['mixed','Mixed origins from different litters'],['unknown','Unknown / not recorded']])+
- '<label class="pig-form-field pig-form-full"><span>Known piglet origin details (optional)</span><textarea name="pigletsOriginNotes" rows="2" placeholder="Enter litter references or mother IDs only when known. Do not guess."></textarea></label></div></div>'+
+ '</div></div>'+
  '<div class="pig-assessment-section"><h2>3. Feed currently in stock</h2><p>Enter the total feed available and its current value. Detailed ingredients and formulas can be recorded in Feed Management.</p><div class="pig-assessment-grid">'+assessOptionalNumber("feedStockKg","Feed available (kg)","0.01")+assessOptionalNumber("feedStockValueUGX","Current value of feed (UGX)","0.01")+'</div></div>'+
  '<div class="pig-assessment-section"><h2>4. Opening financial position</h2><p>These figures establish the financial starting point; they are not treated as new expenses.</p><div class="pig-assessment-grid">'+assessOptionalNumber("cashAvailableUGX","Cash available (UGX)","0.01")+assessOptionalNumber("outstandingLiabilitiesUGX","Outstanding loans and liabilities (UGX)","0.01")+assessOptionalNumber("fixedAssetsValueUGX","Current value of farm assets (UGX)","0.01")+'</div></div>'+
  '<div class="pig-assessment-section"><h2>5. Farm facilities</h2><div class="pig-assessment-grid">'+assessOptionalNumber("penCount","Usable pig pens","1")+assessOptionalSelect("waterStatus","Water supply",[['reliable','Reliable'],['limited','Limited / irregular'],['none','No water supply recorded'],['unknown','Not assessed']])+
@@ -220,57 +233,78 @@ function transferForm(batchId){
  input("averageWeight","Average weight (kg)","number","","min='0' step='0.01'")+area("notes","Transfer notes"),"Move pigs");
 }
 async function createOpeningStockBatches(profile){
- if(batches.length>0)return false;
+ if(batches.some(batch=>!batch.openingBaselineId))return false;
  const b=profile.breedingStock||{},p=profile.productionStock||{};
  const saveOpening=async batch=>{
-  const found=batches.find(item=>item.id===batch.id);
+  const found=batches.find(item=>String(item.id)===String(batch.id));
   if(found)return found;
   return saveBatch(batch);
  };
  const groups=[["open",num(b.openSows)],["pregnant",num(b.pregnantSows)],["lactating",num(b.lactatingSows)],["dry",num(b.drySows)]];
  const sowTotal=groups.reduce((sum,item)=>sum+item[1],0);
- if(sowTotal>0){
+ const mothersId="piggery-opening-mothers-"+profile.baselineDate;
+ if(sowTotal>0&&!batches.some(item=>String(item.id)===mothersId)){
   const sows=[];let sequence=1;
   for(const [status,count] of groups)for(let i=0;i<count;i++){
    const tag="TEMP-SOW-"+String(sequence).padStart(3,"0");
    sows.push({id:"piggery-opening-sow-"+profile.baselineDate+"-"+sequence,tag,name:tag,breed:"",parity:0,status,identityStatus:"provisional",provisionalIdentity:true,gestationWeek:null});
    sequence++;
   }
-  await saveOpening({id:"piggery-opening-mothers-"+profile.baselineDate,openingBaselineId:profile.baselineDate,openingKind:"mothers",name:"Opening breeding mothers",kind:"mothers",placementDate:profile.baselineDate,initialBirds:sowTotal,status:"active",sows,records:[],notes:"Opening sow stock. Temporary IDs must be checked against physical ear tags; pregnancy dates and biological parentage remain unconfirmed until recorded."});
+  await saveOpening({id:mothersId,openingBaselineId:profile.baselineDate,openingKind:"mothers",name:"Opening breeding mothers",kind:"mothers",placementDate:profile.baselineDate,initialBirds:sowTotal,status:"active",sows,records:[],notes:"Opening sow stock. Temporary IDs must be confirmed against physical ear tags. Pregnancy dates and biological parentage remain unconfirmed until recorded."});
  }
- for(const item of [["boars","Breeding boars",num(b.boars)],["gilts","Replacement gilts",num(b.gilts)]]){
-  const [kindName,label,count]=item;if(count<1)continue;
-  await saveOpening({id:"piggery-opening-"+kindName+"-"+profile.baselineDate,openingBaselineId:profile.baselineDate,openingKind:kindName,name:"Opening "+label.toLowerCase(),kind:kindName,placementDate:profile.baselineDate,initialBirds:count,status:"active",records:[],notes:"Opening stock imported from the dated farm assessment."});
+ for(const [kindName,label,count] of [["boars","Breeding boars",num(b.boars)],["gilts","Replacement gilts",num(b.gilts)]]){
+  if(count<1)continue;
+  const openingId="piggery-opening-"+kindName+"-"+profile.baselineDate;
+  if(!batches.some(batch=>String(batch.id)===openingId)){
+   await saveOpening({id:openingId,openingBaselineId:profile.baselineDate,openingKind:kindName,name:"Opening "+label.toLowerCase(),kind:kindName,placementDate:profile.baselineDate,initialBirds:count,status:"active",records:[],notes:"Opening stock imported from the dated farm assessment."});
+  }
  }
  for(const kindName of ["piglets","weaners","growers","finishers"]){
-  const cohort=p[kindName]||{},count=num(cohort.count);if(count<1)continue;
-  await saveOpening({id:"piggery-opening-"+kindName+"-"+profile.baselineDate,openingBaselineId:profile.baselineDate,openingKind:kindName,name:"Opening "+kindName,kind:kindName,placementDate:profile.baselineDate,initialBirds:count,initialAgeWeeks:Number(cohort.ageWeeks),ageRecordedOn:profile.baselineDate,status:"active",originStatus:cohort.originStatus||null,originNotes:cohort.originNotes||"",records:[],notes:"Opening stock imported from the dated farm assessment. Create separate age/origin batches wherever this category includes different groups."});
+  const cohorts=E.normaliseCohorts(p[kindName]);
+  for(let index=0;index<cohorts.length;index++){
+   const cohort=cohorts[index]||{},count=num(cohort.count);if(count<1)continue;
+   const openingId="piggery-opening-"+kindName+"-"+profile.baselineDate+"-"+(index+1);
+   if(batches.some(batch=>String(batch.id)===openingId))continue;
+   await saveOpening({
+    id:openingId,openingBaselineId:profile.baselineDate,openingKind:kindName+"_"+(index+1),
+    name:"Opening "+kindName+" · Group "+(index+1),kind:kindName,
+    placementDate:profile.baselineDate,initialBirds:count,initialAgeWeeks:Number(cohort.ageWeeks),
+    ageRecordedOn:profile.baselineDate,status:"active",originStatus:cohort.originStatus||null,
+    originNotes:cohort.originNotes||"",records:[],
+    notes:"Opening stock imported from the dated farm assessment. Animals in this batch share the recorded age group; split again where ages or origins differ."
+   });
+  }
  }
  return true;
 }
-async function saveFarmAssessment(d){
+async function saveFarmAssessment(formData){
  if(farmProfile)throw new Error("The opening assessment is already saved. Use dated batch and finance records for later changes.");
- const value=key=>d[key]===""||d[key]==null?null:Number(d[key]);
+ const get=key=>formData.get(key),number=key=>get(key)===""||get(key)==null?null:Number(get(key));
+ const collectCohorts=key=>{
+  const counts=formData.getAll(key+"Count"),ages=formData.getAll(key+"AgeWeeks");
+  const origins=formData.getAll(key+"OriginStatus"),notes=formData.getAll(key+"OriginNotes");
+  return counts.map((count,index)=>({
+   count:count===""?0:Number(count),
+   ageWeeks:ages[index]===""||ages[index]==null?null:Number(ages[index]),
+   ...(key==="piglets"?{originStatus:origins[index]||"",originNotes:String(notes[index]||"").trim()}:{})
+  }));
+ };
  const profile={
-  profileVersion:1,baselineDate:d.baselineDate,
-  breedingStock:{boars:value("boarsCount"),gilts:value("giltsCount"),openSows:value("openSowsCount"),pregnantSows:value("pregnantSowsCount"),lactatingSows:value("lactatingSowsCount"),drySows:value("drySowsCount")},
-  productionStock:{
-   piglets:{count:value("pigletsCount"),ageWeeks:value("pigletsAgeWeeks"),originStatus:d.pigletsOriginStatus||"",originNotes:String(d.pigletsOriginNotes||"").trim()},
-   weaners:{count:value("weanersCount"),ageWeeks:value("weanersAgeWeeks")},
-   growers:{count:value("growersCount"),ageWeeks:value("growersAgeWeeks")},
-   finishers:{count:value("finishersCount"),ageWeeks:value("finishersAgeWeeks")}
-  },
-  feedInventory:{totalFeedKg:value("feedStockKg"),totalFeedValueUGX:value("feedStockValueUGX")},
-  financialPosition:{cashAvailableUGX:value("cashAvailableUGX"),outstandingLiabilitiesUGX:value("outstandingLiabilitiesUGX"),fixedAssetsValueUGX:value("fixedAssetsValueUGX")},
-  facilities:{penCount:value("penCount"),waterStatus:d.waterStatus||"",notes:String(d.farmNotes||"").trim()}
+  profileVersion:2,baselineDate:get("baselineDate"),
+  breedingStock:{boars:number("boarsCount"),gilts:number("giltsCount"),openSows:number("openSowsCount"),pregnantSows:number("pregnantSowsCount"),lactatingSows:number("lactatingSowsCount"),drySows:number("drySowsCount")},
+  productionStock:{piglets:collectCohorts("piglets"),weaners:collectCohorts("weaners"),growers:collectCohorts("growers"),finishers:collectCohorts("finishers")},
+  feedInventory:{totalFeedKg:number("feedStockKg"),totalFeedValueUGX:number("feedStockValueUGX")},
+  financialPosition:{cashAvailableUGX:number("cashAvailableUGX"),outstandingLiabilitiesUGX:number("outstandingLiabilitiesUGX"),fixedAssetsValueUGX:number("fixedAssetsValueUGX")},
+  facilities:{penCount:number("penCount"),waterStatus:get("waterStatus")||"",notes:String(get("farmNotes")||"").trim()}
  };
  E.validateFarmAssessment(profile);
  profile.operationMode=E.farmAssessmentSummary(profile).operationMode;
  profile.openingStockImported=await createOpeningStockBatches(profile);
  farmProfile=await window.FratelCloud.savePiggeryFarmProfile(profile);
  view="overview";selected="";render();
- notify("Opening farm position saved. The piggery system is now configured from the animals recorded.");
+ notify("Opening farm position saved. Separate age groups are now separate production batches.");
 }
+
 
 async function saveBatch(b){
  const clean=E.normaliseBatch(b),saved=await window.FratelCloud.saveLivestockBatch(clean,"piggery"),merged={...clean,...saved,ownerId};
@@ -351,6 +385,10 @@ function click(e){
  const t=e.target;
  if(t.closest("[data-close-modal]")){closeModal();return;}
  const nav=t.closest("[data-view]");if(nav){view=nav.dataset.view;selected="";render();return;}
+ const addCohort=t.closest("[data-add-cohort]");
+ if(addCohort){addCohortRow(addCohort.dataset.addCohort);return;}
+ const removeCohort=t.closest("[data-remove-cohort]");
+ if(removeCohort){const row=removeCohort.closest("[data-cohort-kind]");if(row)row.remove();return;}
  const a=t.closest("[data-action]");
  if(a){const act=a.dataset.action,b=a.dataset.batch||selected;
   if(act==="new-batch")createBatchForm(a.dataset.kind||"mothers");
@@ -371,7 +409,7 @@ async function submit(e){
  if(assessment){
   e.preventDefault();if(busy)return;busy=true;
   const button=assessment.querySelector('[type="submit"]');button.disabled=true;button.textContent="Saving…";
-  try{await saveFarmAssessment(Object.fromEntries(new FormData(assessment).entries()));}
+  try{await saveFarmAssessment(new FormData(assessment));}
   catch(error){notify(error.message||"Could not save farm assessment.",true);button.disabled=false;button.textContent="Save current farm position";}
   finally{busy=false;}
   return;
