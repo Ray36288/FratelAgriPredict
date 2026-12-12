@@ -24,3 +24,38 @@
 .pig-loading,.pig-load-error{padding:60px 20px;text-align:center}.pig-loading p,.pig-load-error p{color:var(--pig-muted);font-size:13px}.pig-spinner{display:inline-block;width:26px;height:26px;border:3px solid #dcebe0;border-top-color:var(--pig-green);border-radius:50%;animation:pigspin .8s linear infinite}@keyframes pigspin{to{transform:rotate(360deg)}}
 @media(max-width:1050px){.pig-shell{grid-template-columns:220px minmax(0,1fr)}.pig-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.pig-batch-grid{grid-template-columns:1fr}}
 @media(max-width:740px){.pig-shell{display:block}.pig-sidebar{position:relative;width:auto;height:auto;padding:12px 14px;border-right:0;border-bottom:1px solid var(--pig-line)}.pig-brand{padding:0 4px 10px}.pig-sidebar-intro,.pig-sidebar-footer{display:none}.pig-sidebar-nav{display:flex;overflow-x:auto;gap:5px;padding-bottom:2px}.pig-nav-caption{display:none}.pig-nav-link{flex:0 0 auto;width:auto;padding:9px 11px;font-size:11px}.pig-nav-link>span{width:auto}.pig-topbar{min-height:70px;padding:12px 16px}.pig-topbar h2{font-size:16px}.pig-content{padding:18px 13px 35px}.pig-section-heading{align-items:flex-start;flex-direction:column}.pig-section-heading>.pig-btn{width:100%}.pig-overview-grid{grid-template-columns:1fr}.pig-metric-grid{gap:8px}.pig-metric{padding:11px;gap:8px}.pig-metric-icon{width:33px;height:33px;flex-basis:33px;font-size:15px}.pig-metric strong{font-size:17px}.pig-panel{padding:14px}.pig-filter-bar{flex-direction:column}.pig-filter-bar select{width:100%}.pig-detail-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.pig-linked-row{flex-wrap:wrap}.pig-modal-fields{grid-template-columns:1fr}.pig-form-full{grid-column:auto}.pig-topbar-actions .pig-btn{min-height:34px;padding:6px 9px}.pig-avatar-link{display:none}}
+
+
+/* Current-farm assessment and dedicated reproductive management */
+.pig-assessment-callout{display:flex;align-items:center;justify-content:space-between;gap:18px;border-color:#cfe4d4;background:#f7fbf7}
+.pig-assessment-callout h2,.pig-assessment-snapshot h2{margin:0 0 5px}
+.pig-assessment-callout p,.pig-assessment-snapshot p{margin:0;color:var(--pig-muted);font-size:12px;line-height:1.55}
+.pig-assessment-form{padding:22px}
+.pig-assessment-intro{padding:15px;border-radius:12px;background:#f2f8f3;border:1px solid #dfede2}
+.pig-assessment-intro>b{display:block;color:var(--pig-deep);font-size:14px}
+.pig-assessment-intro p{margin:4px 0 12px;color:var(--pig-muted);font-size:12px;line-height:1.55}
+.pig-assessment-section{padding-top:19px;margin-top:19px;border-top:1px solid var(--pig-line)}
+.pig-assessment-section h2{margin:0 0 4px;font:800 15px Manrope,sans-serif}
+.pig-assessment-section>p{margin:0 0 12px;color:var(--pig-muted);font-size:11px;line-height:1.5}
+.pig-assessment-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pig-assessment-cohort{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:13px;border:1px solid #e4ece5;border-radius:11px;background:#fbfdfb}
+.pig-assessment-cohort h4{grid-column:1/-1;margin:0;color:var(--pig-deep);font:800 12px Manrope,sans-serif}
+.pig-assessment-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:15px}
+.pig-assessment-columns h3{margin:0 0 8px;color:var(--pig-deep);font:800 13px Manrope,sans-serif}
+.pig-assessment-stock-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pig-assessment-stock-grid>div{display:flex;justify-content:space-between;gap:8px;padding:10px;border:1px solid #e7eee8;border-radius:9px;font-size:11px}
+.pig-assessment-stock-grid span{color:var(--pig-muted)}
+.pig-assessment-stock-grid b{color:var(--pig-deep)}
+.pig-assessment-footer{display:flex;align-items:center;justify-content:space-between;gap:15px;padding-top:18px;margin-top:18px;border-top:1px solid var(--pig-line)}
+.pig-assessment-footer p{margin:0;color:var(--pig-muted);font-size:11px;line-height:1.5}
+.pig-assessment-warning{padding:12px 14px;border:1px solid #f0d9b5;border-radius:10px;background:#fff9ed;color:#865b1d;font-size:12px}
+.pig-assessment-warning p{margin:4px 0 0;color:#85663d;line-height:1.5}
+.pig-assessment-snapshot{margin-bottom:15px}
+.pig-assessment-snapshot .pig-panel-heading{align-items:flex-start}
+.pig-assessment-snapshot .pig-finance-lines>div{padding:8px 0}
+@media(max-width:740px){
+ .pig-assessment-callout,.pig-assessment-footer{align-items:stretch;flex-direction:column}
+ .pig-assessment-callout .pig-btn,.pig-assessment-footer .pig-btn{width:100%}
+ .pig-assessment-grid,.pig-assessment-columns{grid-template-columns:1fr}
+ .pig-assessment-form{padding:14px}
+}
