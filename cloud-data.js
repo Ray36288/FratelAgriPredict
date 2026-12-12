@@ -299,6 +299,33 @@
     };
   }
 
+  async function loadPiggeryFeedingProfile() {
+    const enterprise = await findEnterprise("piggery");
+    if (!enterprise) return null;
+    const rows = await select("piggery_farm_profiles", "feeding_data", query =>
+      query.eq("enterprise_id", enterprise.id).limit(1)
+    );
+    const data = rows[0]?.feeding_data;
+    return data && typeof data === "object" ? data : {};
+  }
+
+  async function savePiggeryFeedingProfile(profile) {
+    if (!profile || typeof profile !== "object" || Array.isArray(profile)) {
+      throw new Error("A valid piggery feeding profile is required.");
+    }
+    const { user } = await ready();
+    const enterprise = await findEnterprise("piggery");
+    if (!enterprise) throw new Error("Complete the current farm assessment before saving feed settings.");
+    const saved = await update("piggery_farm_profiles", {
+      feeding_data: profile,
+      updated_by: user.id,
+      updated_at: new Date().toISOString()
+    }, query => query.eq("enterprise_id", enterprise.id), "enterprise_id,feeding_data,updated_at");
+    if (!saved?.[0]) throw new Error("Supabase did not confirm the piggery feeding settings were saved.");
+    return saved[0].feeding_data && typeof saved[0].feeding_data === "object"
+      ? saved[0].feeding_data : {};
+  }
+
   async function saveLivestockBatch(batch, enterpriseType = "broiler") {
     if (!batch || typeof batch !== "object") throw new Error("A valid livestock batch is required.");
     const { user } = await ready();
@@ -1279,6 +1306,7 @@
     select, insert, upsert, update, remove,
     loadLivestockBatches, saveLivestockBatch, deleteLivestockBatch,
     loadPiggeryFarmProfile, savePiggeryFarmProfile,
+    loadPiggeryFeedingProfile, savePiggeryFeedingProfile,
     saveFeedState, loadFeedState, deleteFeedConsumption, deleteFeedFormulaVersion,
     savePortfolioInventory, savePortfolioExpenses, loadPortfolioData,
     saveForecastRun, loadForecastRuns,
