@@ -300,3 +300,28 @@ test("piggery dashboard saves its own enterprise and renders independent batch w
   assert.ok(cloud.includes('record.direction === "out"'));
   assert.ok(routing.includes('piggery: "piggery-dashboard.html"'));
 });
+
+
+test("piggery action buttons have click handlers and safe button types", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../piggery-dashboard.js", import.meta.url), "utf8");
+  const clickStart = source.indexOf("function click(");
+  const submitStart = source.indexOf("async function submit(");
+  const changeStart = source.indexOf("function change(");
+  const clickHandler = source.slice(clickStart, submitStart);
+  const submitHandler = source.slice(submitStart, changeStart);
+  const actionNames = [...source.matchAll(/data-action="([^"]+)"/g)].map(match => match[1]);
+  for (const action of new Set(actionNames)) {
+    assert.ok(clickHandler.includes('act==="' + action + '"'), "Missing click handler for " + action);
+  }
+  for (const action of ["create-batch", "add-sow", "edit-sow", "add-boar", "edit-boar", "litter", "mating", "pregnancy", "activity", "transfer"]) {
+    assert.ok(submitHandler.includes('case"' + action + '"'), "Missing submit handler for " + action);
+  }
+  assert.ok(source.includes('querySelectorAll("button:not([type])")'), "Buttons without a type should be made non-submit buttons.");
+});
+
+test("editing a served or uncertain sow does not erase its recorded expected farrowing date", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../piggery-dashboard.js", import.meta.url), "utf8");
+  assert.ok(source.includes('if(["open","lactating","dry"].includes(sow.status))'), "Only statuses that are no longer expecting farrowing should clear the date.");
+});
