@@ -310,7 +310,7 @@ test("piggery action buttons have click handlers and safe button types", async (
   const changeStart = source.indexOf("function change(");
   const clickHandler = source.slice(clickStart, submitStart);
   const submitHandler = source.slice(submitStart, changeStart);
-  const actionNames = [...source.matchAll(/data-action="([^"]+)"/g)].map(match => match[1]);
+  const actionNames = [...source.matchAll(/data-action="([^"]+)"/g)].map(match => match[1]).filter(action => action !== "'+action+'");
   for (const action of new Set(actionNames)) {
     assert.ok(clickHandler.includes('act==="' + action + '"'), "Missing click handler for " + action);
   }
