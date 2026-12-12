@@ -227,6 +227,26 @@ test("feeding profile rejects zero daily intake and negative cost but permits un
   assert.throws(() => E.validateFeedingProfile({ batches: { "batch-1": { feedCostPerKgUGX: -1 } } }), /cannot be negative/i);
 });
 
+
+test("opening farm assessment accepts unknown capacity but rejects invalid housing capacity", () => {
+  const profile = {
+    baselineDate: "2026-12-12",
+    breedingStock: { boars: 0, gilts: 0, openSows: 0, pregnantSows: 0, lactatingSows: 0, drySows: 0 },
+    productionStock: {
+      piglets: [{ count: 0, ageWeeks: null, originStatus: "" }],
+      weaners: [{ count: 0, ageWeeks: null }],
+      growers: [{ count: 0, ageWeeks: null }],
+      finishers: [{ count: 0, ageWeeks: null }]
+    },
+    feedInventory: { stockNotes: "Maize bran — 150 kg" },
+    financialPosition: {},
+    facilities: { penCount: 4, penCapacity: null, equipmentNotes: "Feeders and drinkers" }
+  };
+  assert.equal(E.validateFarmAssessment(profile), true);
+  profile.facilities.penCapacity = 10.5;
+  assert.throws(() => E.validateFarmAssessment(profile), /housing capacity/i);
+});
+
 test("piggery onboarding and feed planning persist opening profiles and feeding values separately", async () => {
   const { readFile } = await import("node:fs/promises");
   const source = await readFile(new URL("../piggery-dashboard.js", import.meta.url), "utf8");
@@ -238,6 +258,9 @@ test("piggery onboarding and feed planning persist opening profiles and feeding 
   assert.ok(source.includes('window.FratelCloud.loadPiggeryFeedingProfile()'));
   assert.ok(source.includes('window.FratelCloud.savePiggeryFeedingProfile(profile)'));
   assert.ok(source.includes('data-add-cohort'));
+  assert.ok(source.includes('penCapacity:number("penCapacity")'));
+  assert.ok(source.includes('stockNotes:String(get("feedStockNotes")'));
+  assert.ok(source.includes('equipmentNotes:String(get("equipmentNotes")'));
   assert.ok(source.includes('initialAgeWeeks'));
   assert.ok(html.includes('data-view="feeding"'));
   assert.ok(cloud.includes('async function loadPiggeryFeedingProfile'));
