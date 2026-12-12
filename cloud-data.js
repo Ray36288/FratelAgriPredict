@@ -487,7 +487,8 @@
     return loadLivestockBatches(enterpriseType);
   }
 
-  async function deleteFeedConsumption(consumptionId, enterpriseType = "broiler") {
+  async function deleteFeedConsumption(consumptionId) {
+    const enterpriseType = arguments[1] || "broiler";
     if (!UUID_RE.test(String(consumptionId || ""))) {
       throw new Error("Select a valid daily feed consumption record.");
     }
@@ -500,7 +501,8 @@
     return { deleted: deleted.length > 0 };
   }
 
-  async function deleteFeedFormulaVersion(formulaVersionId, enterpriseType = "broiler") {
+  async function deleteFeedFormulaVersion(formulaVersionId) {
+    const enterpriseType = arguments[1] || "broiler";
     if (!UUID_RE.test(String(formulaVersionId || ""))) {
       throw new Error("Select a valid saved formula.");
     }
