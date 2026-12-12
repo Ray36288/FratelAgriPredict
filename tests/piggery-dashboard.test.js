@@ -325,3 +325,50 @@ test("editing a served or uncertain sow does not erase its recorded expected far
   const source = await readFile(new URL("../piggery-dashboard.js", import.meta.url), "utf8");
   assert.ok(source.includes('if(["open","lactating","dry"].includes(sow.status))'), "Only statuses that are no longer expecting farrowing should clear the date.");
 });
+
+
+test("Piggery Feed Management uses its own enterprise and actual pig batch counts", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const feed = await readFile(new URL("../piggery-feed.js", import.meta.url), "utf8");
+  const ui = await readFile(new URL("../piggery-feed-ui.js", import.meta.url), "utf8");
+  const cloud = await readFile(new URL("../cloud-data.js", import.meta.url), "utf8");
+  assert.ok(feed.includes('const ENTERPRISE_TYPE = "piggery"'));
+  assert.ok(feed.includes('loadFeedState(true, ENTERPRISE_TYPE)'));
+  assert.ok(feed.includes('saveFeedState(snapshot, ENTERPRISE_TYPE)'));
+  assert.ok(feed.includes('deleteFeedFormulaVersion(formulaId, ENTERPRISE_TYPE)'));
+  assert.ok(feed.includes('pigEngine.currentCount(batch)'));
+  assert.ok(feed.includes('liveAnimalsInGroup(batch, animalGroup)'));
+  assert.ok(ui.includes('["gestatingSows","Pregnant mothers"]'));
+  assert.ok(ui.includes('["lactatingSows","Lactating mothers"]'));
+  assert.ok(ui.includes('["openSows","Open / served sows"]'));
+  assert.ok(ui.includes('["formulas","Formulas"]'));
+  assert.ok(cloud.includes('async function loadFeedState(createIfMissing = true, enterpriseType = "broiler")'));
+  assert.ok(cloud.includes('async function saveFeedState(feedState, enterpriseType = "broiler")'));
+  assert.ok(cloud.includes('loadLivestockBatches(enterpriseType, createIfMissing)'));
+});
+
+test("Piggery formulas can be defined before ingredients are in stock, but production checks inventory", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const feed = await readFile(new URL("../piggery-feed.js", import.meta.url), "utf8");
+  const createStart = feed.indexOf("function createFormula(data)");
+  const reviseStart = feed.indexOf("function reviseFormula(id, data)");
+  const productionStart = feed.indexOf("function produceFeed(data)");
+  const createBody = feed.slice(createStart, reviseStart);
+  const reviseBody = feed.slice(reviseStart, feed.indexOf("function refreshActiveFormulaCosts", reviseStart));
+  const productionBody = feed.slice(productionStart, feed.indexOf("function updateProduction", productionStart));
+  assert.ok(createStart >= 0 && reviseStart > createStart && productionStart > reviseStart);
+  assert.ok(!createBody.includes("assertFormulaStockAvailable"));
+  assert.ok(!reviseBody.includes("assertFormulaStockAvailable"));
+  assert.ok(productionBody.includes("rawStock(item.ingredientId)"));
+  assert.ok(productionBody.includes("Insufficient stock"));
+});
+
+test("Piggery feed allocation and consumption retain reproductive group labels in cloud records", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const feed = await readFile(new URL("../piggery-feed.js", import.meta.url), "utf8");
+  const cloud = await readFile(new URL("../cloud-data.js", import.meta.url), "utf8");
+  assert.ok(feed.includes("animalGroup: animalGroup || batch.kind"));
+  assert.ok(feed.includes("animalGroup: allocation.animalGroup || batch.kind"));
+  assert.ok(cloud.includes("PIGGERY_GROUP:"));
+  assert.ok(cloud.includes('animalGroup: String(row.notes || "").match'));
+});
