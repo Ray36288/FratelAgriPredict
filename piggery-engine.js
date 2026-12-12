@@ -173,8 +173,8 @@
   });
   function validateFeedingProfile(profile){
     if(!profile||typeof profile!=="object"||Array.isArray(profile))throw new TypeError("Enter a valid feeding profile.");
-    for(const [key,label] of Object.entries(FEEDING_CATEGORIES)){
-      const row=profile[key]||{};
+    const validateRow=(row,label)=>{
+      row=row||{};
       for(const field of ["dailyIntakeKgPerHead","feedCostPerKgUGX"]){
         const raw=row[field];
         if(raw===null||raw===undefined||raw==="")continue;
@@ -183,7 +183,9 @@
           throw new RangeError(label+": "+(field==="dailyIntakeKgPerHead"?"daily intake must be greater than zero":"feed cost cannot be negative")+". Leave blank when unknown.");
         }
       }
-    }
+    };
+    for(const [key,label] of Object.entries(FEEDING_CATEGORIES))validateRow(profile[key],label);
+    for(const [batchId,row] of Object.entries(profile.batches||{}))validateRow(row,"Batch "+batchId);
     return true;
   }
   function feedingSummary(batches,profile){
