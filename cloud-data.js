@@ -15,7 +15,7 @@
     "finished_feed_movements", "feed_allocations", "feed_consumption",
     "farm_transactions", "farm_price_history", "forecast_runs",
     "forecast_scenarios", "broiler_workbook_models", "broiler_capex_assets", "inventory_items", "inventory_movements",
-    "layer_enterprise_data"
+    "layer_enterprise_data", "piggery_farm_profiles"
   ]);
 
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -249,6 +249,54 @@
           ? saved.dailyFeedIntakeKgPerBird : []
       };
     });
+  }
+
+  async function loadPiggeryFarmProfile(createIfMissing = true) {
+    const enterprise = createIfMissing
+      ? await ensureEnterprise("piggery", "Piggery Farming")
+      : await findEnterprise("piggery");
+    if (!enterprise) return null;
+    const rows = await select("piggery_farm_profiles", "*", query =>
+      query.eq("enterprise_id", enterprise.id).limit(1)
+    );
+    const row = rows[0];
+    if (!row) return null;
+    const profile = row.profile_data && typeof row.profile_data === "object"
+      ? row.profile_data : {};
+    return {
+      ...profile,
+      baselineDate: row.baseline_date || profile.baselineDate || null,
+      setupCompletedAt: row.setup_completed_at || null,
+      updatedAt: row.updated_at || null
+    };
+  }
+
+  async function savePiggeryFarmProfile(profile) {
+    if (!profile || typeof profile !== "object") throw new Error("A valid piggery farm assessment is required.");
+    const { user } = await ready();
+    const farm = await ensureFarm();
+    const enterprise = await ensureEnterprise("piggery", "Piggery Farming");
+    const baselineDate = String(profile.baselineDate || "");
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(baselineDate)) {
+      throw new Error("Choose a valid farm assessment date.");
+    }
+    const payload = {
+      enterprise_id: enterprise.id,
+      farm_id: farm.id,
+      baseline_date: baselineDate,
+      profile_data: profile,
+      created_by: user.id,
+      updated_by: user.id,
+      updated_at: new Date().toISOString()
+    };
+    const saved = await upsert("piggery_farm_profiles", [payload], "enterprise_id");
+    if (!saved?.[0]) throw new Error("Supabase did not confirm the piggery farm assessment.");
+    return {
+      ...saved[0].profile_data,
+      baselineDate: saved[0].baseline_date,
+      setupCompletedAt: saved[0].setup_completed_at || null,
+      updatedAt: saved[0].updated_at || null
+    };
   }
 
   async function saveLivestockBatch(batch, enterpriseType = "broiler") {
@@ -1230,6 +1278,7 @@
     ready, getUser, ensureFarm, findFarm, ensureEnterprise, findEnterprise,
     select, insert, upsert, update, remove,
     loadLivestockBatches, saveLivestockBatch, deleteLivestockBatch,
+    loadPiggeryFarmProfile, savePiggeryFarmProfile,
     saveFeedState, loadFeedState, deleteFeedConsumption, deleteFeedFormulaVersion,
     savePortfolioInventory, savePortfolioExpenses, loadPortfolioData,
     saveForecastRun, loadForecastRuns,
