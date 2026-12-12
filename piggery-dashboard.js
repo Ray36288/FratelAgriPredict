@@ -314,11 +314,16 @@ function sowForm(batchId,sowId){
  area("notes","Notes / source of information");
  modal(sow?"Update individual sow":"Register an individual sow",sow?.identityStatus==="provisional"?"This sow has a temporary system ID. Confirm it against the physical ear tag. Do not treat the temporary ID as confirmed biological identity.":"Each sow keeps a permanent identity for reproductive records and litter genealogy.",sow?"edit-sow":"add-sow",fields,sow?"Save sow details":"Register sow");
 }
+function boarReferenceField(){
+ const registered=batches.filter(batch=>batch.kind==="boars").flatMap(batch=>(batch.boars||[]).filter(boar=>boar.identityStatus!=="provisional"&&boar.tag).map(boar=>({tag:boar.tag,name:boar.name||boar.tag,batch:batch.name})));
+ if(!registered.length)return input("boarTag","Boar ID / semen reference (if known)","text");
+ return '<label class="pig-form-field"><span>Breeding boar / sire ID (optional)</span><select name="boarTag"><option value="">Not recorded / unknown</option>'+registered.map(item=>'<option value="'+esc(item.tag)+'">'+esc(item.tag+" · "+item.batch)+'</option>').join("")+'</select></label>';
+}
 function litterForm(batchId){
  const mothers=batches.filter(x=>x.kind==="mothers"),b=mothers.find(x=>x.id===batchId)||mothers[0];if(!b){notify("Create a mother batch first.",true);return;}
  modal("Record farrowing and create litter","A new piglet batch is automatically linked to the mother group and sow.","litter",
  select("motherBatchId","Mother batch",mothers.map(x=>[x.id,x.name]),b.id)+input("sowTag","Biological mother ID / ear tag","text","","required")+
- input("boarTag","Sire / boar ID","text")+input("date","Farrowing date","date",today(),"required")+
+ boarReferenceField()+input("date","Farrowing date","date",today(),"required")+
  input("totalBorn","Total born","number","","min='0' step='1' required")+input("bornAlive","Born alive","number","","min='0' step='1' required")+
  input("stillborn","Stillborn","number","0","min='0' step='1'")+input("mummified","Mummified","number","0","min='0' step='1'")+area("notes","Farrowing notes"),"Create litter batch");
 }
@@ -326,7 +331,7 @@ function matingForm(batchId,check){
  const mothers=batches.filter(x=>x.kind==="mothers"),b=mothers.find(x=>x.id===batchId)||mothers[0];if(!b){notify("Create a mother batch first.",true);return;}
  const fields=select("motherBatchId","Mother batch",mothers.map(x=>[x.id,x.name]),b.id)+input("sowTag","Sow ID / ear tag","text","","required")+
  (check?select("result","Pregnancy check result",[["pregnant","Pregnant / confirmed"],["open","Not pregnant / open"],["uncertain","Uncertain; recheck"]],"pregnant")+input("date","Check date","date",today(),"required"):
- input("boarTag","Boar ID / semen reference","text")+input("date","Mating / service date","date",today(),"required"))+area("notes","Notes");
+ boarReferenceField()+input("date","Mating / service date","date",today(),"required"))+area("notes","Notes");
  modal(check?"Record pregnancy check":"Record mating",check?"Save the result for the selected sow.":"Expected farrowing is estimated 114 days after service; confirm on farm.",check?"pregnancy":"mating",fields,check?"Save check":"Save mating");
 }
 function activityForm(batchId){
