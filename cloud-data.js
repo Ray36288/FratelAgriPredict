@@ -482,17 +482,17 @@
     return current?.id || formula.id;
   }
 
-  async function cloudBatchesForFeed() {
+  async function cloudBatchesForFeed(enterpriseType = "broiler") {
     // Batch records are read only from Supabase. Never import browser caches.
-    return loadLivestockBatches("broiler");
+    return loadLivestockBatches(enterpriseType);
   }
 
-  async function deleteFeedConsumption(consumptionId) {
+  async function deleteFeedConsumption(consumptionId, enterpriseType = "broiler") {
     if (!UUID_RE.test(String(consumptionId || ""))) {
       throw new Error("Select a valid daily feed consumption record.");
     }
     await ready();
-    const enterprise = await findEnterprise("broiler");
+    const enterprise = await findEnterprise(enterpriseType);
     if (!enterprise) return { deleted: false };
     const deleted = await remove("feed_consumption", query =>
       query.eq("id", consumptionId).eq("enterprise_id", enterprise.id)
@@ -500,12 +500,12 @@
     return { deleted: deleted.length > 0 };
   }
 
-  async function deleteFeedFormulaVersion(formulaVersionId) {
+  async function deleteFeedFormulaVersion(formulaVersionId, enterpriseType = "broiler") {
     if (!UUID_RE.test(String(formulaVersionId || ""))) {
       throw new Error("Select a valid saved formula.");
     }
     await ready();
-    const enterprise = await findEnterprise("broiler");
+    const enterprise = await findEnterprise(enterpriseType);
     if (!enterprise) return { deleted: false, notFound: true };
 
     const versions = await select("feed_formula_versions", "id,formula_id",
@@ -544,14 +544,14 @@
     return { deleted: true };
   }
 
-  async function saveFeedState(feedState) {
+  async function saveFeedState(feedState, enterpriseType = "broiler") {
     if (!feedState || typeof feedState !== "object") throw new Error("Feed data is missing.");
     const { user } = await ready();
     const farm = await ensureFarm();
-    const enterprise = await ensureEnterprise("broiler", "Broiler Farming");
+    const enterprise = await ensureEnterprise(enterpriseType, enterpriseDisplayName(enterpriseType));
     const db = client();
     const now = new Date().toISOString();
-    const batches = await cloudBatchesForFeed();
+    const batches = await cloudBatchesForFeed(enterpriseType);
     const batchIdByLocal = new Map(batches.map(batch => [String(batch.id), batch.cloudId || batch.id]));
 
     const ingredients = Array.isArray(feedState.ingredients) ? feedState.ingredients : [];
@@ -772,7 +772,8 @@
           quantity: Number(item.quantity || 0),
           cost_per_kg: Number(item.costPerKg || 0),
           total_cost: Number(item.totalCost || 0),
-          allocated_on: item.date, notes: item.notes || null,
+          allocated_on: item.date,
+          notes: [item.animalGroup ? `PIGGERY_GROUP:${encodeURIComponent(item.animalGroup)}` : "", item.notes || ""].filter(Boolean).join("\n") || null,
           recorded_by: user.id
         };
       });
@@ -788,7 +789,8 @@
           allocation_id: item.allocationId,
           livestock_batch_id: cloudBatchId,
           quantity: Number(item.quantity || 0),
-          consumed_on: item.date, notes: item.notes || null,
+          consumed_on: item.date,
+          notes: [item.animalGroup ? `PIGGERY_GROUP:${encodeURIComponent(item.animalGroup)}` : "", item.notes || ""].filter(Boolean).join("\n") || null,
           recorded_by: user.id
         };
       });
@@ -809,12 +811,12 @@
     return { farmId: farm.id, enterpriseId: enterprise.id, syncedAt: now };
   }
 
-  async function loadFeedState(createIfMissing = true) {
+  async function loadFeedState(createIfMissing = true, enterpriseType = "broiler") {
     await ready();
     const farm = createIfMissing ? await ensureFarm() : await findFarm();
     const enterprise = createIfMissing
-      ? await ensureEnterprise("broiler", "Broiler Farming")
-      : await findEnterprise("broiler");
+      ? await ensureEnterprise(enterpriseType, enterpriseDisplayName(enterpriseType))
+      : await findEnterprise(enterpriseType);
     if (!farm || !enterprise) {
       return {
         ingredients: [], suppliers: [], purchases: [], rawMovements: [], formulas: [],
@@ -938,19 +940,22 @@
       notes: row.notes || "", createdAt: row.created_at
     }));
 
-    const batches = await loadLivestockBatches("broiler", createIfMissing);
+    const batches = await loadLivestockBatches(enterpriseType, createIfMissing);
     const localBatchIdByCloud = new Map(batches.map(batch => [String(batch.cloudId || batch.id), String(batch.id)]));
     const allocations = allocationRows.map(row => ({
       id: row.id, batchId: localBatchIdByCloud.get(String(row.livestock_batch_id)) || row.livestock_batch_id,
-      formulaId: row.formula_version_id, quantity: Number(row.quantity),
-      costPerKg: Number(row.cost_per_kg), totalCost: Number(row.total_cost),
-      date: row.allocated_on, notes: row.notes || "", createdAt: row.created_at
+      formulaId: row.formula_version_id,
+      animalGroup: String(row.notes || "").match(/^PIGGERY_GROUP:([^\n]*)/)?.[1] ? decodeURIComponent(String(row.notes).match(/^PIGGERY_GROUP:([^\n]*)/)[1]) : "",
+      quantity: Number(row.quantity), costPerKg: Number(row.cost_per_kg), totalCost: Number(row.total_cost),
+      date: row.allocated_on, notes: String(row.notes || "").replace(/^PIGGERY_GROUP:[^\n]*\n?/, ""), createdAt: row.created_at
     }));
     const consumption = consumptionRows.map(row => ({
       id: row.id, type: String(row.notes || "").startsWith("AGRI_FEED_TRANSFER:") ? "transfer_out" : "feed",
       batchId: localBatchIdByCloud.get(String(row.livestock_batch_id)) || row.livestock_batch_id,
-      allocationId: row.allocation_id, quantity: Number(row.quantity),
-      date: row.consumed_on, notes: row.notes || "", createdAt: row.created_at
+      allocationId: row.allocation_id,
+      animalGroup: String(row.notes || "").match(/^PIGGERY_GROUP:([^\n]*)/)?.[1] ? decodeURIComponent(String(row.notes).match(/^PIGGERY_GROUP:([^\n]*)/)[1]) : "",
+      quantity: Number(row.quantity), date: row.consumed_on,
+      notes: String(row.notes || "").replace(/^PIGGERY_GROUP:[^\n]*\n?/, ""), createdAt: row.created_at
     }));
 
     return {
