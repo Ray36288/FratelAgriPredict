@@ -144,6 +144,10 @@
     if(penValue!==null&&penValue!==undefined&&penValue!==""&&(!Number.isInteger(Number(penValue))||Number(penValue)<0)){
       throw new RangeError("Enter a valid number of usable pig pens, or leave blank if not yet known.");
     }
+    const capacity=profile.facilities?.penCapacity;
+    if(capacity!==null&&capacity!==undefined&&capacity!==""&&(!Number.isInteger(Number(capacity))||Number(capacity)<0)){
+      throw new RangeError("Enter a valid total housing capacity, or leave blank if not yet known.");
+    }
     return true;
   }
   function farmAssessmentSummary(profile){
