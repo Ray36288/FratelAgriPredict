@@ -89,6 +89,84 @@ test("record validation rejects impossible dates, negative values and missing fe
   assert.equal(E.validateRecord({ type: "health", date: "2026-11-29", quantity: 0 }), true);
 });
 
+
+test("opening assessment classifies the current farm without inventing missing animal categories", () => {
+  const profile = {
+    baselineDate: "2026-12-12",
+    breedingStock: { boars: 1, gilts: 2, openSows: 1, pregnantSows: 2, lactatingSows: 1, drySows: 0 },
+    productionStock: {
+      piglets: { count: 0, ageWeeks: null, originStatus: "" },
+      weaners: { count: 12, ageWeeks: 7 },
+      growers: { count: 0, ageWeeks: null },
+      finishers: { count: 0, ageWeeks: null }
+    },
+    feedInventory: { totalFeedKg: null, totalFeedValueUGX: null },
+    financialPosition: { cashAvailableUGX: null, outstandingLiabilitiesUGX: 0, fixedAssetsValueUGX: null },
+    facilities: { penCount: null }
+  };
+  assert.equal(E.validateFarmAssessment(profile), true);
+  const summary = E.farmAssessmentSummary(profile);
+  assert.equal(summary.operationMode, "integrated_breeding_and_growout");
+  assert.equal(summary.pregnantSows, 2);
+  assert.equal(summary.productionAnimals, 12);
+  assert.equal(summary.totalOpeningAnimals, 19);
+});
+
+test("opening assessment requires weekly age only for populated production groups", () => {
+  const base = {
+    baselineDate: "2026-12-12",
+    breedingStock: { boars: 0, gilts: 0, openSows: 0, pregnantSows: 0, lactatingSows: 0, drySows: 0 },
+    productionStock: {
+      piglets: { count: 0, ageWeeks: null, originStatus: "" },
+      weaners: { count: 0, ageWeeks: null },
+      growers: { count: 4, ageWeeks: null },
+      finishers: { count: 0, ageWeeks: null }
+    },
+    feedInventory: {}, financialPosition: {}, facilities: {}
+  };
+  assert.throws(() => E.validateFarmAssessment(base), /current age in weeks/i);
+  base.productionStock.growers.ageWeeks = 9.5;
+  assert.equal(E.validateFarmAssessment(base), true);
+});
+
+test("opening assessment requires an honest piglet origin classification when piglets are present", () => {
+  const profile = {
+    baselineDate: "2026-12-12",
+    breedingStock: { boars: 0, gilts: 0, openSows: 0, pregnantSows: 0, lactatingSows: 0, drySows: 0 },
+    productionStock: {
+      piglets: { count: 5, ageWeeks: 2, originStatus: "" },
+      weaners: { count: 0, ageWeeks: null }, growers: { count: 0, ageWeeks: null }, finishers: { count: 0, ageWeeks: null }
+    }, feedInventory: {}, financialPosition: {}, facilities: {}
+  };
+  assert.throws(() => E.validateFarmAssessment(profile), /piglets' origin/i);
+  profile.productionStock.piglets.originStatus = "unknown";
+  assert.equal(E.validateFarmAssessment(profile), true);
+});
+
+test("batch age advances by whole and partial weeks from the dated opening age", () => {
+  const batch = { id: "weaner-a", initialAgeWeeks: 6, ageRecordedOn: "2026-12-01", records: [] };
+  assert.equal(E.batchAgeWeeks(batch, "2026-12-15"), 8);
+  assert.equal(E.batchAgeWeeks(batch, "2026-12-18"), 8 + 3 / 7);
+  assert.equal(E.batchAgeWeeks({ ...batch, initialAgeWeeks: null }, "2026-12-18"), null);
+});
+
+test("farm baseline and production batch ages are recorded separately from later activity", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../piggery-dashboard.js", import.meta.url), "utf8");
+  const html = await readFile(new URL("../piggery-dashboard.html", import.meta.url), "utf8");
+  const cloud = await readFile(new URL("../cloud-data.js", import.meta.url), "utf8");
+  assert.ok(source.includes('window.FratelCloud.loadPiggeryFarmProfile(false)'));
+  assert.ok(source.includes('window.FratelCloud.savePiggeryFarmProfile(profile)'));
+  assert.ok(source.includes('function renderFarmSetup()'));
+  assert.ok(source.includes('function renderPregnant()'));
+  assert.ok(source.includes('initialAgeWeeks'));
+  assert.ok(source.includes('data-action="edit-sow"'));
+  assert.ok(html.includes('data-view="setup"'));
+  assert.ok(html.includes('data-view="pregnant"'));
+  assert.ok(cloud.includes('async function loadPiggeryFarmProfile'));
+  assert.ok(cloud.includes('async function savePiggeryFarmProfile'));
+});
+
 test("piggery dashboard saves its own enterprise and renders independent batch workflows", async () => {
   const { readFile } = await import("node:fs/promises");
   const source = await readFile(new URL("../piggery-dashboard.js", import.meta.url), "utf8");
