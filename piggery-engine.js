@@ -25,6 +25,15 @@
       return total;
     },b.initialBirds));
   }
+  function batchAgeWeeks(batch,asOfDate){
+    const b=normaliseBatch(batch);
+    if(b.initialAgeWeeks===null||b.initialAgeWeeks===undefined||b.initialAgeWeeks==="")return null;
+    const start=String(b.ageRecordedOn||b.placementDate||"");
+    if(!validCalendarDate(start)||!validCalendarDate(asOfDate||new Date().toISOString().slice(0,10)))return positive(b.initialAgeWeeks);
+    const startParts=start.split("-").map(Number),endParts=String(asOfDate||new Date().toISOString().slice(0,10)).split("-").map(Number);
+    const elapsed=Math.max(0,(Date.UTC(endParts[0],endParts[1]-1,endParts[2])-Date.UTC(startParts[0],startParts[1]-1,startParts[2]))/86400000);
+    return positive(b.initialAgeWeeks)+elapsed/7;
+  }
   function latestWeight(batch){
     const records=normaliseBatch(batch).records
       .filter(record=>record.type==="weight"&&positive(record.averageWeight)>0)
@@ -105,7 +114,7 @@
       const cohort=p[key]||{};
       const count=Number(cohort.count);
       if(!Number.isInteger(count)||count<0)throw new RangeError("Enter a whole-number count for "+key+". Use 0 when none are on the farm.");
-      if(count>0&&(!Number.isFinite(Number(cohort.ageWeeks))||Number(cohort.ageWeeks)<0))throw new RangeError("Enter the current age in weeks for the "+key+" on the farm.");
+      if(count>0&&(cohort.ageWeeks===null||cohort.ageWeeks===undefined||cohort.ageWeeks===""||!Number.isFinite(Number(cohort.ageWeeks))||Number(cohort.ageWeeks)<0))throw new RangeError("Enter the current age in weeks for the "+key+" on the farm.");
     }
     if(Number(p.piglets?.count)>0&&!["known","partly_known","mixed","unknown"].includes(p.piglets.originStatus)){
       throw new TypeError("Choose whether the piglets' origin is known, partly known, mixed or unknown.");
@@ -151,5 +160,5 @@
     if(record.amount!=null&&(!Number.isFinite(Number(record.amount))||Number(record.amount)<0))throw new RangeError("Cost or sale amount cannot be negative.");
     return true;
   }
-  return Object.freeze({normaliseBatch,currentCount,latestWeight,batchCosts,batchRevenue,farmSummary,addDays,lineage,upcomingFarrowings,validateRecord,validateFarmAssessment,farmAssessmentSummary});
+  return Object.freeze({normaliseBatch,currentCount,latestWeight,batchAgeWeeks,batchCosts,batchRevenue,farmSummary,addDays,lineage,upcomingFarrowings,validateRecord,validateFarmAssessment,farmAssessmentSummary});
 });
