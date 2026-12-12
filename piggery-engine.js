@@ -102,6 +102,14 @@
     const date=new Date(Date.UTC(year,month-1,day));
     return date.getUTCFullYear()===year&&date.getUTCMonth()===month-1&&date.getUTCDate()===day;
   }
+  function normaliseCohorts(value){
+    if(Array.isArray(value))return value;
+    if(value&&typeof value==="object")return [value];
+    return [];
+  }
+  function cohortCount(value){
+    return normaliseCohorts(value).reduce((sum,cohort)=>sum+positive(cohort?.count),0);
+  }
   function validateFarmAssessment(profile){
     if(!profile||typeof profile!=="object")throw new TypeError("A current farm assessment is required.");
     if(!validCalendarDate(profile.baselineDate))throw new TypeError("Enter a valid assessment date.");
@@ -111,13 +119,18 @@
       if(!Number.isInteger(value)||value<0)throw new RangeError("Enter a whole-number count for "+key.replace(/([A-Z])/g," $1")+". Use 0 when none are on the farm.");
     }
     for(const key of ["piglets","weaners","growers","finishers"]){
-      const cohort=p[key]||{};
-      const count=Number(cohort.count);
-      if(!Number.isInteger(count)||count<0)throw new RangeError("Enter a whole-number count for "+key+". Use 0 when none are on the farm.");
-      if(count>0&&(cohort.ageWeeks===null||cohort.ageWeeks===undefined||cohort.ageWeeks===""||!Number.isFinite(Number(cohort.ageWeeks))||Number(cohort.ageWeeks)<0))throw new RangeError("Enter the current age in weeks for the "+key+" on the farm.");
-    }
-    if(Number(p.piglets?.count)>0&&!["known","partly_known","mixed","unknown"].includes(p.piglets.originStatus)){
-      throw new TypeError("Choose whether the piglets' origin is known, partly known, mixed or unknown.");
+      const cohorts=normaliseCohorts(p[key]);
+      if(!cohorts.length)throw new RangeError("Add at least one "+key+" age group, or record 0 animals.");
+      for(let index=0;index<cohorts.length;index++){
+        const cohort=cohorts[index]||{},count=Number(cohort.count);
+        if(!Number.isInteger(count)||count<0)throw new RangeError("Enter a whole-number count for "+key+" group "+(index+1)+". Use 0 when none are in this group.");
+        if(count>0&&(cohort.ageWeeks===null||cohort.ageWeeks===undefined||cohort.ageWeeks===""||!Number.isFinite(Number(cohort.ageWeeks))||Number(cohort.ageWeeks)<0)){
+          throw new RangeError("Enter the current age in weeks for "+key+" group "+(index+1)+".");
+        }
+        if(count>0&&key==="piglets"&&!["known","partly_known","mixed","unknown"].includes(cohort.originStatus)){
+          throw new TypeError("Record whether piglets group "+(index+1)+" has known, mixed or unknown origin.");
+        }
+      }
     }
     for(const [section,fields] of [[f,["totalFeedKg","totalFeedValueUGX"]],[m,["cashAvailableUGX","outstandingLiabilitiesUGX","fixedAssetsValueUGX"]]]){
       for(const key of fields){
@@ -137,7 +150,9 @@
     const b=profile?.breedingStock||{},p=profile?.productionStock||{};
     const breedingFemales=["openSows","pregnantSows","lactatingSows","drySows"].reduce((sum,key)=>sum+positive(b[key]),0);
     const breedingAnimals=breedingFemales+positive(b.boars)+positive(b.gilts);
-    const productionAnimals=["piglets","weaners","growers","finishers"].reduce((sum,key)=>sum+positive(p[key]?.count),0);
+    const counts={};
+    for(const key of ["piglets","weaners","growers","finishers"])counts[key]=cohortCount(p[key]);
+    const productionAnimals=Object.values(counts).reduce((sum,value)=>sum+value,0);
     const operationMode=breedingAnimals&&productionAnimals?"integrated_breeding_and_growout":
       breedingAnimals?"breeding_and_piglet_production":
       productionAnimals?"pig_growout":"pre_operational";
@@ -145,9 +160,111 @@
       operationMode,breedingFemales,boars:positive(b.boars),gilts:positive(b.gilts),
       pregnantSows:positive(b.pregnantSows),lactatingSows:positive(b.lactatingSows),
       openSows:positive(b.openSows),drySows:positive(b.drySows),
-      productionAnimals,piglets:positive(p.piglets?.count),weaners:positive(p.weaners?.count),
-      growers:positive(p.growers?.count),finishers:positive(p.finishers?.count),
+      productionAnimals,piglets:counts.piglets,weaners:counts.weaners,
+      growers:counts.growers,finishers:counts.finishers,
       totalOpeningAnimals:breedingAnimals+productionAnimals
+    };
+  }
+  const FEEDING_CATEGORIES=Object.freeze({
+    boars:"Breeding boars",gilts:"Replacement gilts",openSows:"Open / served sows",
+    drySows:"Dry / resting sows",gestatingSows:"Pregnant sows",lactatingSows:"Lactating sows",
+    unclassifiedSows:"Unclassified breeding mothers",piglets:"Piglets",weaners:"Weaners",
+    growers:"Growers",finishers:"Finishers"
+  });
+  function validateFeedingProfile(profile){
+    if(!profile||typeof profile!=="object"||Array.isArray(profile))throw new TypeError("Enter a valid feeding profile.");
+    for(const [key,label] of Object.entries(FEEDING_CATEGORIES)){
+      const row=profile[key]||{};
+      for(const field of ["dailyIntakeKgPerHead","feedCostPerKgUGX"]){
+        const raw=row[field];
+        if(raw===null||raw===undefined||raw==="")continue;
+        const value=Number(raw);
+        if(!Number.isFinite(value)||value<0||(field==="dailyIntakeKgPerHead"&&value===0)){
+          throw new RangeError(label+": "+(field==="dailyIntakeKgPerHead"?"daily intake must be greater than zero":"feed cost cannot be negative")+". Leave blank when unknown.");
+        }
+      }
+    }
+    return true;
+  }
+  function feedingSummary(batches,profile){
+    const active=(batches||[]).map(normaliseBatch).filter(batch=>ACTIVE.has(batch.status||"active"));
+    const counts={boars:0,gilts:0,piglets:0,weaners:0,growers:0,finishers:0,openSows:0,drySows:0,gestatingSows:0,lactatingSows:0,unclassifiedSows:0};
+    const sowRows=[];
+    for(const batch of active){
+      if(["boars","gilts","piglets","weaners","growers","finishers"].includes(batch.kind))counts[batch.kind]+=currentCount(batch);
+      if(batch.kind==="mothers"){
+        const sows=(batch.sows||[]);
+        sows.forEach(sow=>{
+          sowRows.push({...sow,batchId:batch.id});
+          const key=sow.status==="pregnant"?"gestatingSows":
+            sow.status==="lactating"?"lactatingSows":
+            sow.status==="dry"?"drySows":
+            ["open","served","uncertain"].includes(sow.status)?"openSows":null;
+          if(key)counts[key]++;
+        });
+        counts.unclassifiedSows+=Math.max(0,currentCount(batch)-sows.length);
+      }
+    }
+    const rows=[];
+    let knownDailyFeedKg=0,knownDailyCostUGX=0,missingIntakeAnimals=0,missingCostAnimals=0,totalAnimals=0;
+    for(const [key,label] of Object.entries(FEEDING_CATEGORIES)){
+      const count=counts[key]||0,settings=profile?.[key]||{};
+      let knownKg=0,knownCost=0,missingIntake=0,missingCost=0;
+      if(["gestatingSows","lactatingSows","openSows","drySows","unclassifiedSows"].includes(key)){
+        const matching=sowRows.filter(sow=>{
+          const sowKey=sow.status==="pregnant"?"gestatingSows":
+            sow.status==="lactating"?"lactatingSows":
+            sow.status==="dry"?"drySows":
+            ["open","served","uncertain"].includes(sow.status)?"openSows":null;
+          return sowKey===key;
+        });
+        for(const sow of matching){
+          const intakeRaw=sow.dailyFeedKgPerDay??settings.dailyIntakeKgPerHead;
+          const costRaw=sow.feedCostPerKgUGX??settings.feedCostPerKgUGX;
+          if(intakeRaw==null||intakeRaw===""){missingIntake++;continue;}
+          const kg=positive(intakeRaw);knownKg+=kg;
+          if(costRaw==null||costRaw==="")missingCost++;
+          else knownCost+=kg*positive(costRaw);
+        }
+        const unassigned=Math.max(0,count-matching.length);
+        if(unassigned>0){
+          if(settings.dailyIntakeKgPerHead==null||settings.dailyIntakeKgPerHead==="")missingIntake+=unassigned;
+          else{
+            const kg=positive(settings.dailyIntakeKgPerHead)*unassigned;knownKg+=kg;
+            if(settings.feedCostPerKgUGX==null||settings.feedCostPerKgUGX==="")missingCost+=unassigned;
+            else knownCost+=kg*positive(settings.feedCostPerKgUGX);
+          }
+        }
+      }else if(count>0){
+        if(settings.dailyIntakeKgPerHead==null||settings.dailyIntakeKgPerHead==="")missingIntake=count;
+        else{
+          knownKg=count*positive(settings.dailyIntakeKgPerHead);
+          if(settings.feedCostPerKgUGX==null||settings.feedCostPerKgUGX==="")missingCost=count;
+          else knownCost=knownKg*positive(settings.feedCostPerKgUGX);
+        }
+      }
+      const hasSomeData=knownKg>0||knownCost>0;
+      knownDailyFeedKg+=knownKg;knownDailyCostUGX+=knownCost;
+      missingIntakeAnimals+=missingIntake;missingCostAnimals+=missingCost;totalAnimals+=count;
+      rows.push({
+        key,label,animalCount:count,
+        dailyFeedKg:count===0?0:missingIntake===0?knownKg:null,
+        knownDailyFeedKg:hasSomeData?knownKg:count===0?0:null,
+        dailyCostUGX:count===0?0:missingIntake===0&&missingCost===0?knownCost:null,
+        knownDailyCostUGX:knownCost>0?knownCost:count===0?0:null,
+        missingIntakeAnimals:missingIntake,missingCostAnimals:missingCost,
+        dailyIntakeKgPerHead:settings.dailyIntakeKgPerHead??null,
+        feedCostPerKgUGX:settings.feedCostPerKgUGX??null,
+        feedName:settings.feedName||""
+      });
+    }
+    return {
+      rows,totalAnimals,knownDailyFeedKg,knownDailyCostUGX,
+      dailyFeedKg:missingIntakeAnimals===0?knownDailyFeedKg:null,
+      dailyCostUGX:missingIntakeAnimals===0&&missingCostAnimals===0?knownDailyCostUGX:null,
+      missingIntakeAnimals,missingCostAnimals,
+      completeForIntake:missingIntakeAnimals===0,
+      completeForCost:missingIntakeAnimals===0&&missingCostAnimals===0
     };
   }
   function validateRecord(record){
@@ -164,5 +281,5 @@
     if(record.amount!=null&&(!Number.isFinite(Number(record.amount))||Number(record.amount)<0))throw new RangeError("Cost or sale amount cannot be negative.");
     return true;
   }
-  return Object.freeze({normaliseBatch,currentCount,latestWeight,batchAgeWeeks,batchCosts,batchRevenue,farmSummary,addDays,lineage,upcomingFarrowings,validateRecord,validateFarmAssessment,farmAssessmentSummary});
+  return Object.freeze({normaliseBatch,currentCount,latestWeight,batchAgeWeeks,batchCosts,batchRevenue,farmSummary,addDays,lineage,upcomingFarrowings,validateRecord,validateFarmAssessment,farmAssessmentSummary,normaliseCohorts,cohortCount,FEEDING_CATEGORIES,validateFeedingProfile,feedingSummary});
 });
