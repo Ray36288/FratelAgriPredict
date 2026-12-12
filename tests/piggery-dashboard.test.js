@@ -167,6 +167,84 @@ test("farm baseline and production batch ages are recorded separately from later
   assert.ok(cloud.includes('async function savePiggeryFarmProfile'));
 });
 
+
+test("opening assessment supports several age groups inside the same pig stage", () => {
+  const profile = {
+    baselineDate: "2026-12-12",
+    breedingStock: { boars: 0, gilts: 0, openSows: 0, pregnantSows: 0, lactatingSows: 0, drySows: 0 },
+    productionStock: {
+      piglets: [
+        { count: 10, ageWeeks: 2, originStatus: "known" },
+        { count: 7, ageWeeks: 4, originStatus: "unknown" }
+      ],
+      weaners: [{ count: 0, ageWeeks: null }],
+      growers: [{ count: 6, ageWeeks: 9 }],
+      finishers: [{ count: 0, ageWeeks: null }]
+    },
+    feedInventory: {}, financialPosition: {}, facilities: {}
+  };
+  assert.equal(E.validateFarmAssessment(profile), true);
+  const summary = E.farmAssessmentSummary(profile);
+  assert.equal(summary.piglets, 17);
+  assert.equal(summary.growers, 6);
+  assert.equal(summary.totalOpeningAnimals, 23);
+});
+
+test("feed planning never assumes a ration or price when the farmer has not entered one", () => {
+  const batches = [{ id: "piglets-a", kind: "piglets", initialBirds: 15, records: [] }];
+  const summary = E.feedingSummary(batches, {});
+  assert.equal(summary.totalAnimals, 15);
+  assert.equal(summary.dailyFeedKg, null);
+  assert.equal(summary.dailyCostUGX, null);
+  assert.equal(summary.missingIntakeAnimals, 15);
+  assert.equal(summary.completeForIntake, false);
+});
+
+test("feed planning applies different daily intake and cost values to different age batches and individual sows", () => {
+  const batches = [
+    { id: "weaners-7w", kind: "weaners", initialBirds: 10, records: [] },
+    { id: "weaners-10w", kind: "weaners", initialBirds: 5, records: [] },
+    { id: "mothers", kind: "mothers", initialBirds: 2, sows: [
+      { id: "sow-1", tag: "SOW-1", status: "pregnant", dailyFeedKgPerDay: 0.3, feedCostPerKgUGX: 1000 },
+      { id: "sow-2", tag: "SOW-2", status: "lactating", dailyFeedKgPerDay: 0.5, feedCostPerKgUGX: 1800 }
+    ], records: [] }
+  ];
+  const profile = {
+    weaners: { dailyIntakeKgPerHead: 0.25, feedCostPerKgUGX: 1400 },
+    batches: { "weaners-10w": { dailyIntakeKgPerHead: 0.4, feedCostPerKgUGX: 1500 } }
+  };
+  const summary = E.feedingSummary(batches, profile);
+  assert.equal(summary.dailyFeedKg, 5.3);
+  assert.equal(summary.dailyCostUGX, 7700);
+  assert.equal(summary.missingIntakeAnimals, 0);
+  assert.equal(summary.missingCostAnimals, 0);
+  assert.equal(summary.completeForCost, true);
+});
+
+test("feeding profile rejects zero daily intake and negative cost but permits unknown values", () => {
+  assert.equal(E.validateFeedingProfile({}), true);
+  assert.throws(() => E.validateFeedingProfile({ growers: { dailyIntakeKgPerHead: 0 } }), /greater than zero/i);
+  assert.throws(() => E.validateFeedingProfile({ batches: { "batch-1": { feedCostPerKgUGX: -1 } } }), /cannot be negative/i);
+});
+
+test("piggery onboarding and feed planning persist opening profiles and feeding values separately", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../piggery-dashboard.js", import.meta.url), "utf8");
+  const html = await readFile(new URL("../piggery-dashboard.html", import.meta.url), "utf8");
+  const cloud = await readFile(new URL("../cloud-data.js", import.meta.url), "utf8");
+  const migration = await readFile(new URL("../supabase/migrations/20261212195000_add_piggery_feeding_profiles.sql", import.meta.url), "utf8");
+  assert.ok(source.includes('function renderFeeding()'));
+  assert.ok(source.includes('function saveFeedingProfile(formData)'));
+  assert.ok(source.includes('window.FratelCloud.loadPiggeryFeedingProfile()'));
+  assert.ok(source.includes('window.FratelCloud.savePiggeryFeedingProfile(profile)'));
+  assert.ok(source.includes('data-add-cohort'));
+  assert.ok(source.includes('initialAgeWeeks'));
+  assert.ok(html.includes('data-view="feeding"'));
+  assert.ok(cloud.includes('async function loadPiggeryFeedingProfile'));
+  assert.ok(cloud.includes('async function savePiggeryFeedingProfile'));
+  assert.ok(migration.includes('feeding_data jsonb'));
+});
+
 test("piggery dashboard saves its own enterprise and renders independent batch workflows", async () => {
   const { readFile } = await import("node:fs/promises");
   const source = await readFile(new URL("../piggery-dashboard.js", import.meta.url), "utf8");
