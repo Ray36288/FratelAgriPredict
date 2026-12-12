@@ -268,6 +268,19 @@ test("piggery onboarding and feed planning persist opening profiles and feeding 
   assert.ok(migration.includes('feeding_data jsonb'));
 });
 
+
+test("opening breeding males receive provisional IDs and can be individually confirmed", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../piggery-dashboard.js", import.meta.url), "utf8");
+  assert.ok(source.includes('tag:"TEMP-BOAR-"'));
+  assert.ok(source.includes('function boarForm(batchId,boarId)'));
+  assert.ok(source.includes('async function addBoar(d)'));
+  assert.ok(source.includes('async function editBoar(d)'));
+  assert.ok(source.includes('data-action="edit-boar"'));
+  assert.ok(source.includes('function boarReferenceField()'));
+  assert.ok(source.includes('data-action="add-boar"'));
+});
+
 test("piggery dashboard saves its own enterprise and renders independent batch workflows", async () => {
   const { readFile } = await import("node:fs/promises");
   const source = await readFile(new URL("../piggery-dashboard.js", import.meta.url), "utf8");
