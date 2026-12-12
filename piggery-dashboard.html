@@ -6,12 +6,14 @@
   <meta name="theme-color" content="#176b43">
   <meta name="description" content="FratelAgriPredict piggery management — manage breeding mothers, litters, growing batches, health, records and farm performance.">
   <title>FratelAgriPredict | Piggery Management</title>
-  <link rel="stylesheet" href="piggery-dashboard.css?v=20261212-4">
+  <link rel="stylesheet" href="piggery-dashboard.css?v=20261212-5">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="supabase-config.js" defer></script>
   <script src="cloud-data.js" defer></script>
   <script src="piggery-engine.js" defer></script>
-  <script src="piggery-dashboard.js?v=20261212-4" defer></script>
+  <script src="piggery-feed.js?v=20261212-1" defer></script>
+  <script src="piggery-feed-ui.js?v=20261212-1" defer></script>
+  <script src="piggery-dashboard.js?v=20261212-5" defer></script>
   <link rel="icon" type="image/svg+xml" href="images/fratel-favicon.svg">
   <link rel="stylesheet" href="fratel-brand.css">
 </head>
@@ -23,7 +25,8 @@
       <nav class="pig-sidebar-nav" aria-label="Piggery dashboard navigation">
         <span class="pig-nav-caption">FARM MANAGEMENT</span>
         <button class="pig-nav-link" data-view="setup"><span>◷</span>Current farm assessment</button>
-        <button class="pig-nav-link" data-view="feeding"><span>⚖</span>Feed planning</button>
+        <button class="pig-nav-link" data-view="feed"><span>⚖</span>Feed Management</button>
+        <button class="pig-nav-link" data-view="feeding"><span>◷</span>Daily intake plan</button>
         <button class="pig-nav-link active" data-view="overview"><span>▦</span>Farm overview</button>
         <button class="pig-nav-link" data-view="batches"><span>🐖</span>Production batches</button>
         <button class="pig-nav-link" data-view="breeding"><span>♀</span>Breeding & reproduction</button>
