@@ -121,12 +121,16 @@
     }
     for(const [section,fields] of [[f,["totalFeedKg","totalFeedValueUGX"]],[m,["cashAvailableUGX","outstandingLiabilitiesUGX","fixedAssetsValueUGX"]]]){
       for(const key of fields){
-        const value=Number(section[key]);
-        if(!Number.isFinite(value)||value<0)throw new RangeError("Enter a valid non-negative value for "+key.replace(/([A-Z])/g," $1")+". Use 0 when none.");
+        const raw=section[key];
+        if(raw===null||raw===undefined||raw==="")continue;
+        const value=Number(raw);
+        if(!Number.isFinite(value)||value<0)throw new RangeError("Enter a valid non-negative value for "+key.replace(/([A-Z])/g," $1")+". Leave blank when unknown.");
       }
     }
-    const pens=Number(profile.facilities?.penCount);
-    if(!Number.isInteger(pens)||pens<0)throw new RangeError("Enter the number of usable pig pens, or 0 if none.");
+    const penValue=profile.facilities?.penCount;
+    if(penValue!==null&&penValue!==undefined&&penValue!==""&&(!Number.isInteger(Number(penValue))||Number(penValue)<0)){
+      throw new RangeError("Enter a valid number of usable pig pens, or leave blank if not yet known.");
+    }
     return true;
   }
   function farmAssessmentSummary(profile){
