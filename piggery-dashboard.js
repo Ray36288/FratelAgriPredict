@@ -132,7 +132,10 @@ function renderFeeding(){
   const effectiveCost=cost===""?base.feedCostPerKgUGX:cost;
   const count=live(batch),kg=effectiveIntake==null||effectiveIntake===""?null:count*Number(effectiveIntake);
   const dailyCost=kg==null||effectiveCost==null||effectiveCost===""?null:kg*Number(effectiveCost);
-  return '<tr><td><b>'+esc(batch.name)+'</b><small>'+esc(kind(batch))+' · '+count+' pigs · '+(age==null?"Age not recorded":fmt(age)+" weeks")+'</small></td><td>'+input("batchFeedName_"+batch.id,"Batch feed name","text",saved.feedName||"","placeholder='Uses group feed if blank'")+'</td><td>'+input("batchIntake_"+batch.id,"kg per head per day","number",intake,"min='0.0001' step='0.0001' placeholder="'+(base.dailyIntakeKgPerHead??"Stage default")+'"")+'</td><td>'+input("batchCost_"+batch.id,"UGX per kg","number",cost,"min='0' step='0.01' placeholder="'+(base.feedCostPerKgUGX??"Stage default")+'"")+'</td><td>'+(kg==null?"Incomplete":fmt(kg)+" kg")+'</td><td>'+(dailyCost==null?"Incomplete":money(dailyCost))+'</td></tr>';
+  const batchFeedName=input("batchFeedName_"+batch.id,"Batch feed name","text",saved.feedName||"","placeholder='Uses stage default'");
+  const batchIntake=input("batchIntake_"+batch.id,"kg per head per day","number",intake,"min='0.0001' step='0.0001' placeholder='Uses stage default'");
+  const batchCost=input("batchCost_"+batch.id,"UGX per kg","number",cost,"min='0' step='0.01' placeholder='Uses stage default'");
+  return '<tr><td><b>'+esc(batch.name)+'</b><small>'+esc(kind(batch))+' · '+count+' pigs · '+(age==null?"Age not recorded":fmt(age)+" weeks")+'</small></td><td>'+batchFeedName+'</td><td>'+batchIntake+'</td><td>'+batchCost+'</td><td>'+(kg==null?"Incomplete":fmt(kg)+" kg")+'</td><td>'+(dailyCost==null?"Incomplete":money(dailyCost))+'</td></tr>';
  }).join("");
  const feedValue=summary.dailyFeedKg===null?"Incomplete":fmt(summary.dailyFeedKg)+" kg/day";
  const costValue=summary.dailyCostUGX===null?"Incomplete":money(summary.dailyCostUGX)+"/day";
