@@ -125,13 +125,22 @@ function renderFeeding(){
   const amount=row.dailyCostUGX===null?"Incomplete":money(row.dailyCostUGX);
   return '<tr><td><b>'+esc(row.label)+'</b><small>'+row.animalCount+' animals</small></td><td>'+feedName+'</td><td>'+intake+'</td><td>'+cost+'</td><td>'+daily+(row.missingIntakeAnimals?'<small>'+row.missingIntakeAnimals+' without intake</small>':"")+'</td><td>'+amount+(row.missingCostAnimals?'<small>'+row.missingCostAnimals+' without price</small>':"")+'</td></tr>';
  }).join("");
+ const batchRows=active().filter(batch=>batch.kind!=="mothers").map(batch=>{
+  const base=feedingProfile?.[batch.kind]||{},saved=feedingProfile?.batches?.[String(batch.id)]||{};
+  const intake=saved.dailyIntakeKgPerHead??"",cost=saved.feedCostPerKgUGX??"",age=E.batchAgeWeeks(batch,today());
+  const effectiveIntake=intake===""?base.dailyIntakeKgPerHead:intake;
+  const effectiveCost=cost===""?base.feedCostPerKgUGX:cost;
+  const count=live(batch),kg=effectiveIntake==null||effectiveIntake===""?null:count*Number(effectiveIntake);
+  const dailyCost=kg==null||effectiveCost==null||effectiveCost===""?null:kg*Number(effectiveCost);
+  return '<tr><td><b>'+esc(batch.name)+'</b><small>'+esc(kind(batch))+' · '+count+' pigs · '+(age==null?"Age not recorded":fmt(age)+" weeks")+'</small></td><td>'+input("batchFeedName_"+batch.id,"Batch feed name","text",saved.feedName||"","placeholder='Uses group feed if blank'")+'</td><td>'+input("batchIntake_"+batch.id,"kg per head per day","number",intake,"min='0.0001' step='0.0001' placeholder="'+(base.dailyIntakeKgPerHead??"Stage default")+'"")+'</td><td>'+input("batchCost_"+batch.id,"UGX per kg","number",cost,"min='0' step='0.01' placeholder="'+(base.feedCostPerKgUGX??"Stage default")+'"")+'</td><td>'+(kg==null?"Incomplete":fmt(kg)+" kg")+'</td><td>'+(dailyCost==null?"Incomplete":money(dailyCost))+'</td></tr>';
+ }).join("");
  const feedValue=summary.dailyFeedKg===null?"Incomplete":fmt(summary.dailyFeedKg)+" kg/day";
  const costValue=summary.dailyCostUGX===null?"Incomplete":money(summary.dailyCostUGX)+"/day";
  const missing=summary.missingIntakeAnimals?summary.missingIntakeAnimals+" animals still need a daily intake value.":"Daily intake recorded for every animal group.";
  const missingPrice=summary.missingCostAnimals?summary.missingCostAnimals+" animals still need a feed cost per kg.":"Feed cost is recorded for every animal group.";
  return header("Feed planning","Enter the actual daily ration and current cost per kg for each group. The system calculates daily quantities from the current live animals.")+
   metricGrid([metric("Daily feed requirement",feedValue,missing,"⚖"),metric("Daily feed cost",costValue,missingPrice,"UGX"),metric("Animals managed",fmt(summary.totalAnimals),"Current active batches and registered mothers","🐖"),metric("Intake completeness",summary.completeForIntake?"Complete":"Incomplete",summary.completeForIntake?"Every present group has a ration":"No assumptions are used for missing values","✓")])+
-  '<form id="pigFeedingForm" class="pig-panel pig-feeding-form"><div class="pig-panel-heading"><div><h2>Daily feeding values</h2><p>Use kg per animal per day and the actual feed/formula cost per kg. Leave unknown values blank.</p></div><button class="pig-btn pig-btn-primary" type="submit">Save feed settings</button></div><div class="pig-table-wrap"><table class="pig-table pig-feeding-table"><thead><tr><th>Animal group</th><th>Feed / formula</th><th>Daily intake</th><th>Cost per kg</th><th>Daily feed needed</th><th>Daily cost</th></tr></thead><tbody>'+rows+'</tbody><tfoot><tr><th colspan="4">Whole-farm daily requirement</th><th>'+feedValue+'</th><th>'+costValue+'</th></tr></tfoot></table></div><div class="pig-assessment-columns"><p class="pig-footnote">'+esc(missing)+'</p><p class="pig-footnote">'+esc(missingPrice)+'</p></div><p class="pig-footnote">These are farmer-entered operating values, not standard feeding assumptions. Update them when rations, animal weights, production stages or ingredient costs change. The page will not predict future feed requirements from blank values.</p></form>';
+  '<form id="pigFeedingForm" class="pig-panel pig-feeding-form"><div class="pig-panel-heading"><div><h2>Daily feeding values</h2><p>Set stage defaults first. Batch values below can override these defaults for a different age group or ration.</p></div><button class="pig-btn pig-btn-primary" type="submit">Save feed settings</button></div><div class="pig-table-wrap"><table class="pig-table pig-feeding-table"><thead><tr><th>Animal group</th><th>Feed / formula</th><th>Daily intake</th><th>Cost per kg</th><th>Daily feed needed</th><th>Daily cost</th></tr></thead><tbody>'+rows+'</tbody></table></div><div class="pig-subsection"><h3>Batch-specific overrides</h3><p>Use this when two batches in the same stage have different ages, intake levels or feed prices. Leave an override blank to use the stage default.</p><div class="pig-table-wrap"><table class="pig-table pig-feeding-table"><thead><tr><th>Batch / age group</th><th>Feed name</th><th>Daily intake</th><th>Cost per kg</th><th>Daily feed</th><th>Daily cost</th></tr></thead><tbody>'+(batchRows||'<tr><td colspan="6">No active non-sow batches. Sow-specific values are recorded in each sow profile.</td></tr>')+'</tbody></table></div></div><div class="pig-assessment-columns"><p class="pig-footnote">'+esc(missing)+'</p><p class="pig-footnote">'+esc(missingPrice)+'</p></div><p class="pig-footnote">These are farmer-entered operating values, not standard feeding assumptions. Update them when rations, animal weights, production stages or ingredient costs change. The page will not predict future feed requirements from blank values.</p></form>';
 }
 function renderOverviewFeeding(){
  if(!farmProfile)return "";
@@ -139,7 +148,7 @@ function renderOverviewFeeding(){
  return '<section class="pig-panel pig-feeding-overview"><div class="pig-panel-heading"><div><h2>Daily feeding position</h2><p>Calculated from live animals and the saved farmer-entered ration values.</p></div><button class="pig-text-button" data-view="feeding">Manage feed plan</button></div><div class="pig-assessment-columns"><div><span class="pig-eyebrow">DAILY FEED</span><strong class="pig-feeding-total">'+(summary.dailyFeedKg===null?"Not complete":fmt(summary.dailyFeedKg)+" kg")+'</strong><small>'+summary.missingIntakeAnimals+' animals without a recorded intake</small></div><div><span class="pig-eyebrow">DAILY FEED COST</span><strong class="pig-feeding-total">'+(summary.dailyCostUGX===null?"Not complete":money(summary.dailyCostUGX))+'</strong><small>'+summary.missingCostAnimals+' animals without a recorded feed price</small></div></div></section>';
 }
 async function saveFeedingProfile(formData){
- const profile={};
+ const profile={...feedingProfile,batches:{...(feedingProfile?.batches||{})}};
  for(const [key,label] of Object.entries(E.FEEDING_CATEGORIES)){
   const intake=formData.get("intake_"+key),cost=formData.get("cost_"+key);
   profile[key]={
@@ -148,9 +157,17 @@ async function saveFeedingProfile(formData){
    feedCostPerKgUGX:cost==null||cost===""?null:Number(cost)
   };
  }
+ for(const batch of active().filter(item=>item.kind!=="mothers")){
+  const intake=formData.get("batchIntake_"+batch.id),cost=formData.get("batchCost_"+batch.id);
+  profile.batches[String(batch.id)]={
+   feedName:String(formData.get("batchFeedName_"+batch.id)||"").trim(),
+   dailyIntakeKgPerHead:intake==null||intake===""?null:Number(intake),
+   feedCostPerKgUGX:cost==null||cost===""?null:Number(cost)
+  };
+ }
  E.validateFeedingProfile(profile);
  feedingProfile=await window.FratelCloud.savePiggeryFeedingProfile(profile);
- render();notify("Daily feeding values saved. Requirements are recalculated from current animal counts.");
+ render();notify("Daily feeding values saved. Requirements are recalculated from current animal counts and batch overrides.");
 }
 
 function renderOverview(){
