@@ -59,3 +59,30 @@
  .pig-assessment-grid,.pig-assessment-columns{grid-template-columns:1fr}
  .pig-assessment-form{padding:14px}
 }
+
+
+/* Multiple opening cohorts and data-driven pig feeding */
+.pig-assessment-stage{min-width:0;padding:11px;border:1px solid #e4ece5;border-radius:12px;background:#fbfdfb}
+.pig-assessment-cohort-list{display:grid;gap:9px}
+.pig-assessment-cohort{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+.pig-assessment-cohort-heading{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pig-assessment-cohort-heading h4{margin:0}
+.pig-assessment-cohort [data-remove-cohort]{padding:2px 0;color:var(--pig-danger)}
+.pig-assessment-add-cohort{width:100%;margin-top:9px;white-space:normal}
+.pig-feeding-form .pig-panel-heading{align-items:flex-start}
+.pig-feeding-table{min-width:1050px}
+.pig-feeding-table td{vertical-align:top;white-space:normal;min-width:135px}
+.pig-feeding-table td:first-child{min-width:150px}
+.pig-feeding-table td:nth-child(2){min-width:190px}
+.pig-feeding-table td input{width:100%;min-width:115px;min-height:36px;padding:7px 8px;border:1px solid #d7e3d9;border-radius:8px;background:#fff;color:var(--pig-ink);font-size:11px}
+.pig-feeding-table td small{display:block;margin-top:5px;color:var(--pig-muted);font-size:9px}
+.pig-feeding-table tfoot th{padding:12px 11px;background:#f1f7f2;color:var(--pig-deep);font-size:11px;text-transform:none;letter-spacing:0}
+.pig-feeding-total{display:block;margin:3px 0;color:var(--pig-deep);font:800 22px Manrope,sans-serif}
+.pig-feeding-overview .pig-assessment-columns>div{padding:12px;border-radius:10px;background:#f7faf7}
+.pig-feeding-overview .pig-assessment-columns small{color:var(--pig-muted);font-size:10px}
+@media(max-width:740px){
+ .pig-assessment-cohort{grid-template-columns:1fr}
+ .pig-assessment-cohort-heading{grid-column:auto}
+ .pig-feeding-form .pig-panel-heading{flex-direction:column}
+ .pig-feeding-form .pig-panel-heading .pig-btn{width:100%}
+}
