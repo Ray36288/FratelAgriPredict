@@ -272,7 +272,7 @@ test("piggery onboarding and feed planning persist opening profiles and feeding 
 test("opening breeding males receive provisional IDs and can be individually confirmed", async () => {
   const { readFile } = await import("node:fs/promises");
   const source = await readFile(new URL("../piggery-dashboard.js", import.meta.url), "utf8");
-  assert.ok(source.includes('tag:"TEMP-BOAR-"'));
+  assert.ok(source.includes('const tag="TEMP-BOAR-"'));
   assert.ok(source.includes('function boarForm(batchId,boarId)'));
   assert.ok(source.includes('async function addBoar(d)'));
   assert.ok(source.includes('async function editBoar(d)'));
