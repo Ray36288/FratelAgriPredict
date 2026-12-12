@@ -188,78 +188,74 @@
   }
   function feedingSummary(batches,profile){
     const active=(batches||[]).map(normaliseBatch).filter(batch=>ACTIVE.has(batch.status||"active"));
-    const counts={boars:0,gilts:0,piglets:0,weaners:0,growers:0,finishers:0,openSows:0,drySows:0,gestatingSows:0,lactatingSows:0,unclassifiedSows:0};
+    const keys=Object.keys(FEEDING_CATEGORIES);
+    const stats=Object.fromEntries(keys.map(key=>[key,{animalCount:0,knownDailyFeedKg:0,knownDailyCostUGX:0,missingIntakeAnimals:0,missingCostAnimals:0,knownKgSet:false,knownCostSet:false}]));
     const sowRows=[];
+    function apply(key,count,intakeRaw,costRaw){
+      if(count<=0)return;
+      const row=stats[key];row.animalCount+=count;
+      if(intakeRaw===null||intakeRaw===undefined||intakeRaw===""){
+        row.missingIntakeAnimals+=count;return;
+      }
+      const kgPerHead=positive(intakeRaw),kg=kgPerHead*count;
+      row.knownDailyFeedKg+=kg;row.knownKgSet=true;
+      if(costRaw===null||costRaw===undefined||costRaw===""){
+        row.missingCostAnimals+=count;return;
+      }
+      row.knownDailyCostUGX+=kg*positive(costRaw);row.knownCostSet=true;
+    }
     for(const batch of active){
-      if(["boars","gilts","piglets","weaners","growers","finishers"].includes(batch.kind))counts[batch.kind]+=currentCount(batch);
+      const batchOverride=profile?.batches?.[String(batch.id)]||{};
+      if(["boars","gilts","piglets","weaners","growers","finishers"].includes(batch.kind)){
+        const base=profile?.[batch.kind]||{};
+        const intake=batchOverride.dailyIntakeKgPerHead??base.dailyIntakeKgPerHead;
+        const cost=batchOverride.feedCostPerKgUGX??base.feedCostPerKgUGX;
+        apply(batch.kind,currentCount(batch),intake,cost);
+      }
       if(batch.kind==="mothers"){
-        const sows=(batch.sows||[]);
+        const sows=Array.isArray(batch.sows)?batch.sows:[];
         sows.forEach(sow=>{
-          sowRows.push({...sow,batchId:batch.id});
           const key=sow.status==="pregnant"?"gestatingSows":
             sow.status==="lactating"?"lactatingSows":
             sow.status==="dry"?"drySows":
             ["open","served","uncertain"].includes(sow.status)?"openSows":null;
-          if(key)counts[key]++;
+          if(!key)return;
+          const base=profile?.[key]||{};
+          const intake=sow.dailyFeedKgPerDay??batchOverride.dailyIntakeKgPerHead??base.dailyIntakeKgPerHead;
+          const cost=sow.feedCostPerKgUGX??batchOverride.feedCostPerKgUGX??base.feedCostPerKgUGX;
+          apply(key,1,intake,cost);
+          sowRows.push({batchId:batch.id,sowId:sow.id,tag:sow.tag||sow.name||"Unlabelled sow",category:key,
+            dailyFeedKg:intake==null||intake===""?null:positive(intake),
+            dailyCostUGX:intake==null||intake===""||cost==null||cost===""?null:positive(intake)*positive(cost)});
         });
-        counts.unclassifiedSows+=Math.max(0,currentCount(batch)-sows.length);
+        const unassigned=Math.max(0,currentCount(batch)-sows.length);
+        const base=profile?.unclassifiedSows||{};
+        const intake=batchOverride.dailyIntakeKgPerHead??base.dailyIntakeKgPerHead;
+        const cost=batchOverride.feedCostPerKgUGX??base.feedCostPerKgUGX;
+        apply("unclassifiedSows",unassigned,intake,cost);
       }
     }
-    const rows=[];
-    let knownDailyFeedKg=0,knownDailyCostUGX=0,missingIntakeAnimals=0,missingCostAnimals=0,totalAnimals=0;
-    for(const [key,label] of Object.entries(FEEDING_CATEGORIES)){
-      const count=counts[key]||0,settings=profile?.[key]||{};
-      let knownKg=0,knownCost=0,missingIntake=0,missingCost=0;
-      if(["gestatingSows","lactatingSows","openSows","drySows","unclassifiedSows"].includes(key)){
-        const matching=sowRows.filter(sow=>{
-          const sowKey=sow.status==="pregnant"?"gestatingSows":
-            sow.status==="lactating"?"lactatingSows":
-            sow.status==="dry"?"drySows":
-            ["open","served","uncertain"].includes(sow.status)?"openSows":null;
-          return sowKey===key;
-        });
-        for(const sow of matching){
-          const intakeRaw=sow.dailyFeedKgPerDay??settings.dailyIntakeKgPerHead;
-          const costRaw=sow.feedCostPerKgUGX??settings.feedCostPerKgUGX;
-          if(intakeRaw==null||intakeRaw===""){missingIntake++;continue;}
-          const kg=positive(intakeRaw);knownKg+=kg;
-          if(costRaw==null||costRaw==="")missingCost++;
-          else knownCost+=kg*positive(costRaw);
-        }
-        const unassigned=Math.max(0,count-matching.length);
-        if(unassigned>0){
-          if(settings.dailyIntakeKgPerHead==null||settings.dailyIntakeKgPerHead==="")missingIntake+=unassigned;
-          else{
-            const kg=positive(settings.dailyIntakeKgPerHead)*unassigned;knownKg+=kg;
-            if(settings.feedCostPerKgUGX==null||settings.feedCostPerKgUGX==="")missingCost+=unassigned;
-            else knownCost+=kg*positive(settings.feedCostPerKgUGX);
-          }
-        }
-      }else if(count>0){
-        if(settings.dailyIntakeKgPerHead==null||settings.dailyIntakeKgPerHead==="")missingIntake=count;
-        else{
-          knownKg=count*positive(settings.dailyIntakeKgPerHead);
-          if(settings.feedCostPerKgUGX==null||settings.feedCostPerKgUGX==="")missingCost=count;
-          else knownCost=knownKg*positive(settings.feedCostPerKgUGX);
-        }
-      }
-      const hasSomeData=knownKg>0||knownCost>0;
-      knownDailyFeedKg+=knownKg;knownDailyCostUGX+=knownCost;
-      missingIntakeAnimals+=missingIntake;missingCostAnimals+=missingCost;totalAnimals+=count;
-      rows.push({
-        key,label,animalCount:count,
-        dailyFeedKg:count===0?0:missingIntake===0?knownKg:null,
-        knownDailyFeedKg:hasSomeData?knownKg:count===0?0:null,
-        dailyCostUGX:count===0?0:missingIntake===0&&missingCost===0?knownCost:null,
-        knownDailyCostUGX:knownCost>0?knownCost:count===0?0:null,
-        missingIntakeAnimals:missingIntake,missingCostAnimals:missingCost,
+    const rows=keys.map(key=>{
+      const label=FEEDING_CATEGORIES[key],stat=stats[key],settings=profile?.[key]||{};
+      return {
+        key,label,animalCount:stat.animalCount,
+        dailyFeedKg:stat.animalCount===0?0:stat.missingIntakeAnimals===0?stat.knownDailyFeedKg:null,
+        knownDailyFeedKg:stat.knownKgSet?stat.knownDailyFeedKg:stat.animalCount===0?0:null,
+        dailyCostUGX:stat.animalCount===0?0:stat.missingIntakeAnimals===0&&stat.missingCostAnimals===0?stat.knownDailyCostUGX:null,
+        knownDailyCostUGX:stat.knownCostSet?stat.knownDailyCostUGX:stat.animalCount===0?0:null,
+        missingIntakeAnimals:stat.missingIntakeAnimals,missingCostAnimals:stat.missingCostAnimals,
         dailyIntakeKgPerHead:settings.dailyIntakeKgPerHead??null,
         feedCostPerKgUGX:settings.feedCostPerKgUGX??null,
         feedName:settings.feedName||""
-      });
-    }
+      };
+    });
+    const totalAnimals=rows.reduce((sum,row)=>sum+row.animalCount,0);
+    const knownDailyFeedKg=rows.reduce((sum,row)=>sum+(row.knownDailyFeedKg||0),0);
+    const knownDailyCostUGX=rows.reduce((sum,row)=>sum+(row.knownDailyCostUGX||0),0);
+    const missingIntakeAnimals=rows.reduce((sum,row)=>sum+row.missingIntakeAnimals,0);
+    const missingCostAnimals=rows.reduce((sum,row)=>sum+row.missingCostAnimals,0);
     return {
-      rows,totalAnimals,knownDailyFeedKg,knownDailyCostUGX,
+      rows,sowRows,totalAnimals,knownDailyFeedKg,knownDailyCostUGX,
       dailyFeedKg:missingIntakeAnimals===0?knownDailyFeedKg:null,
       dailyCostUGX:missingIntakeAnimals===0&&missingCostAnimals===0?knownDailyCostUGX:null,
       missingIntakeAnimals,missingCostAnimals,
