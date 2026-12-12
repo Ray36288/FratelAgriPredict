@@ -86,3 +86,6 @@
  .pig-feeding-form .pig-panel-heading{flex-direction:column}
  .pig-feeding-form .pig-panel-heading .pig-btn{width:100%}
 }
+
+
+.pig-assessment-detail-notes{margin:8px 0 0;padding:10px 12px;border-radius:9px;background:#f7faf7;color:var(--pig-muted);font-size:11px;line-height:1.6;white-space:pre-line}
