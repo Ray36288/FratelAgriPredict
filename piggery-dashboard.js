@@ -152,7 +152,7 @@ function renderFeeding(){
 function renderOverviewFeeding(){
  if(!farmProfile)return "";
  const summary=E.feedingSummary(batches,feedingProfile||{});
- return '<section class="pig-panel pig-feeding-overview"><div class="pig-panel-heading"><div><h2>Daily feeding position</h2><p>Calculated from live animals and the saved farmer-entered ration values.</p></div><button class="pig-text-button" data-view="feeding">Manage feed plan</button></div><div class="pig-assessment-columns"><div><span class="pig-eyebrow">DAILY FEED</span><strong class="pig-feeding-total">'+(summary.dailyFeedKg===null?"Not complete":fmt(summary.dailyFeedKg)+" kg")+'</strong><small>'+summary.missingIntakeAnimals+' animals without a recorded intake</small></div><div><span class="pig-eyebrow">DAILY FEED COST</span><strong class="pig-feeding-total">'+(summary.dailyCostUGX===null?"Not complete":money(summary.dailyCostUGX))+'</strong><small>'+summary.missingCostAnimals+' animals without a recorded feed price</small></div></div></section>';
+ return '<section class="pig-panel pig-feeding-overview"><div class="pig-panel-heading"><div><h2>Daily feeding position</h2><p>Calculated from live animals and the saved farmer-entered ration values.</p></div><button class="pig-text-button" data-view="feed">Open Feed Management</button></div><div class="pig-assessment-columns"><div><span class="pig-eyebrow">DAILY FEED</span><strong class="pig-feeding-total">'+(summary.dailyFeedKg===null?"Not complete":fmt(summary.dailyFeedKg)+" kg")+'</strong><small>'+summary.missingIntakeAnimals+' animals without a recorded intake</small></div><div><span class="pig-eyebrow">DAILY FEED COST</span><strong class="pig-feeding-total">'+(summary.dailyCostUGX===null?"Not complete":money(summary.dailyCostUGX))+'</strong><small>'+summary.missingCostAnimals+' animals without a recorded feed price</small></div></div></section>';
 }
 async function saveFeedingProfile(formData){
  const profile={...feedingProfile,batches:{...(feedingProfile?.batches||{})}};
@@ -235,11 +235,13 @@ function renderPerformance(){
 }
 function renderRecords(){return header("Farm records","A searchable history of activities across your pig batches.",'<button class="pig-btn pig-btn-primary" data-action="record">＋ Add record</button>')+'<section class="pig-panel"><h2>Recent activity</h2>'+recordRows(allRecords())+'</section>';}
 function render(){
- const titles={overview:"Farm overview",setup:"Current farm assessment",feeding:"Feed planning",batches:"Production batches",breeding:"Breeding & reproduction",pregnant:"Pregnant mothers",genealogy:"Batch genealogy",performance:"Growth & performance",records:"Farm records"};
+ const titles={overview:"Farm overview",setup:"Current farm assessment",feed:"Feed Management",feeding:"Daily intake plan",batches:"Production batches",breeding:"Breeding & reproduction",pregnant:"Pregnant mothers",genealogy:"Batch genealogy",performance:"Growth & performance",records:"Farm records"};
  $("#pigPageHeading").textContent=titles[view]||titles.overview;
  $$(".pig-nav-link").forEach(x=>{const on=x.dataset.view===view;x.classList.toggle("active",on);if(on)x.setAttribute("aria-current","page");else x.removeAttribute("aria-current");});
- $("#pigContent").innerHTML=({overview:renderOverview,setup:renderFarmSetup,feeding:renderFeeding,batches:renderBatches,breeding:renderBreeding,pregnant:renderPregnant,genealogy:renderGenealogy,performance:renderPerformance,records:renderRecords}[view]||renderOverview)();
- $("#pigContent").querySelectorAll("button:not([type])").forEach(button=>{button.type="button";});
+ const content=$("#pigContent");
+ if(view==="feed"&&window.PiggeryFeedUI){window.PiggeryFeedUI.render(content,batches);}
+ else{content.innerHTML=({overview:renderOverview,setup:renderFarmSetup,feeding:renderFeeding,batches:renderBatches,breeding:renderBreeding,pregnant:renderPregnant,genealogy:renderGenealogy,performance:renderPerformance,records:renderRecords}[view]||renderOverview)();}
+ content.querySelectorAll("button:not([type])").forEach(button=>{button.type="button";});
 }
 function input(name,label,type,value,attrs){return '<label class="pig-form-field"><span>'+esc(label)+'</span><input name="'+name+'" type="'+type+'" value="'+esc(value??"")+'" '+(attrs||"")+'></label>';}
 function select(name,label,opts,value){return '<label class="pig-form-field"><span>'+label+'</span><select name="'+name+'" required>'+opts.map(x=>'<option value="'+esc(x[0])+'" '+(x[0]===value?"selected":"")+'>'+esc(x[1])+'</option>').join("")+'</select></label>';}
@@ -438,7 +440,9 @@ async function saveFarmAssessment(formData){
 
 async function saveBatch(b){
  const clean=E.normaliseBatch(b),saved=await window.FratelCloud.saveLivestockBatch(clean,"piggery"),merged={...clean,...saved,ownerId};
- const i=batches.findIndex(x=>String(x.id)===String(b.id));if(i<0)batches.unshift(merged);else batches[i]=merged;return merged;
+ const i=batches.findIndex(x=>String(x.id)===String(b.id));if(i<0)batches.unshift(merged);else batches[i]=merged;
+ if(window.PiggeryFeed)window.PiggeryFeed.setBatches(batches);
+ return merged;
 }
 async function createBatch(d){
  const count=Number(d.initialBirds);if(!Number.isInteger(count)||count<1)throw Error("Opening pig count must be a positive whole number.");
@@ -568,6 +572,7 @@ async function init(){
   batches=(await window.FratelCloud.loadLivestockBatches("piggery",true)).map(E.normaliseBatch);
   farmProfile=await window.FratelCloud.loadPiggeryFarmProfile(false);
   feedingProfile=await window.FratelCloud.loadPiggeryFeedingProfile()||{};
+  if(window.PiggeryFeed?.hydrate){await window.PiggeryFeed.hydrate();window.PiggeryFeed.setBatches(batches);}
   const param=new URLSearchParams(location.search).get("batch");selected=param&&batches.some(x=>x.id===param)?param:"";
   if(!farmProfile)view="setup";
   render();$("#pigConnectionStatus").textContent="Connected to your authenticated farm account";$("#pigConnectionStatus").dataset.kind="success";
@@ -577,6 +582,7 @@ async function init(){
  }
 }
 document.addEventListener("click",click);document.addEventListener("submit",submit);document.addEventListener("change",change);
-$("#pigRefresh").addEventListener("click",async()=>{try{batches=(await window.FratelCloud.loadLivestockBatches("piggery",false)).map(E.normaliseBatch);farmProfile=await window.FratelCloud.loadPiggeryFarmProfile(false);feedingProfile=await window.FratelCloud.loadPiggeryFeedingProfile()||{};render();notify("Piggery records refreshed.");}catch(e){notify(e.message,true);}});
+$("#pigRefresh").addEventListener("click",async()=>{try{batches=(await window.FratelCloud.loadLivestockBatches("piggery",false)).map(E.normaliseBatch);farmProfile=await window.FratelCloud.loadPiggeryFarmProfile(false);feedingProfile=await window.FratelCloud.loadPiggeryFeedingProfile()||{};if(window.PiggeryFeed?.reload){await window.PiggeryFeed.reload();window.PiggeryFeed.setBatches(batches);}render();notify("Piggery records refreshed.");}catch(e){notify(e.message,true);}});
+document.addEventListener("agripredict:piggery-feed-updated",()=>{if(window.PiggeryFeed)window.PiggeryFeed.setBatches(batches);render();});
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});else init();
 })();
