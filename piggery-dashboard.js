@@ -212,9 +212,17 @@ function renderBatches(){
 }
 function renderBreeding(){
  const mothers=batches.filter(b=>b.kind==="mothers"),sows=mothers.flatMap(b=>(b.sows||[]).map(s=>({b,s}))),due=E.upcomingFarrowings(batches,today(),E.addDays(today(),45));
- return header("Breeding & reproduction","Track sow-level mating, pregnancy checks and farrowing events.",'<button class="pig-btn pig-btn-primary" data-action="mating">＋ Record mating</button>')+
- metricGrid([metric("Registered sows",sows.length,"Individual profiles","♀"),metric("Pregnant sows",sows.filter(x=>x.s.status==="pregnant").length,"Confirmed records","♥"),metric("Expected farrowing",due.length,"Next 45 days","▣"),metric("Mother batches",mothers.length,"Breeding groups","🐖")])+
- '<div class="pig-overview-grid"><section class="pig-panel"><h2>Farrowing calendar</h2>'+(due.length?due.map(x=>'<div class="pig-agenda-row"><b>'+date(x.date)+'</b><span>'+esc(x.tag)+'<small>'+esc(x.batchName)+'</small></span><button data-select-batch="'+esc(x.batchId)+'">Open</button></div>').join(""):'<p class="pig-empty-inline">No farrowing dates. Record mating events to create the calendar.</p>')+'</section><section class="pig-panel"><h2>Reproduction workflow</h2><div class="pig-workflow"><b>01</b><span>Mating recorded<small>Record sow, boar and service date.</small></span></div><div class="pig-workflow"><b>02</b><span>Pregnancy check<small>Save confirmed, open or uncertain result.</small></span></div><div class="pig-workflow"><b>03</b><span>Farrowing<small>Create a separate litter batch.</small></span></div><div class="pig-workflow"><b>04</b><span>Weaning / transfer<small>Move pigs forward and keep origin links.</small></span></div></section></div>'+
+ const boarBatches=batches.filter(b=>b.kind==="boars"),boars=boarBatches.flatMap(b=>(b.boars||[]).map(boar=>({b,boar})));
+ const boarTotal=boarBatches.reduce((sum,b)=>sum+live(b),0),unprofiledBoars=boarBatches.reduce((sum,b)=>sum+Math.max(0,live(b)-(b.boars||[]).length),0);
+ const boarAction=boarBatches.length?'<button class="pig-btn pig-btn-outline" data-action="add-boar" data-batch="'+esc(boarBatches[0].id)+'">＋ Register boar</button>':'<button class="pig-btn pig-btn-outline" data-action="new-batch" data-kind="boars">＋ Create boar group</button>';
+ const boarRows=boars.length?'<div class="pig-table-wrap"><table class="pig-table"><thead><tr><th>Boar ID</th><th>Breed</th><th>Age</th><th>Average weight</th><th>Record status</th><th></th></tr></thead><tbody>'+boars.map(x=>{
+  const age=E.batchAgeWeeks(x.boar,today());
+  return '<tr><td><b>'+esc(x.boar.tag||x.boar.name||"Unlabelled")+'</b><small>'+esc(x.b.name)+'</small></td><td>'+esc(x.boar.breed||x.b.breed||"Not recorded")+'</td><td>'+(age==null?"Not recorded":fmt(age)+" weeks")+'</td><td>'+(x.boar.averageWeightKg==null?"Not recorded":fmt(x.boar.averageWeightKg)+" kg")+'</td><td>'+(x.boar.identityStatus==="provisional"?"Temporary ID — confirm":"Confirmed")+'</td><td><button data-action="edit-boar" data-batch="'+esc(x.b.id)+'" data-boar="'+esc(x.boar.id)+'">Update</button></td></tr>';
+ }).join("")+'</tbody></table></div>':'<p class="pig-empty-inline">No individual boar profiles yet. Register each sire to keep breeding records traceable.</p>';
+ return header("Breeding & reproduction","Manage individual boars and sows, mating, pregnancy checks and farrowing.",'<button class="pig-btn pig-btn-primary" data-action="mating">＋ Record mating</button>')+
+ metricGrid([metric("Registered sows",sows.length,"Individual profiles","♀"),metric("Pregnant sows",sows.filter(x=>x.s.status==="pregnant").length,"Confirmed records","♥"),metric("Expected farrowing",due.length,"Next 45 days","▣"),metric("Breeding boars",fmt(boarTotal),unprofiledBoars?unprofiledBoars+" need individual IDs":boars.length+" registered profiles","🐗")])+
+ '<div class="pig-overview-grid"><section class="pig-panel"><h2>Farrowing calendar</h2>'+(due.length?due.map(x=>'<div class="pig-agenda-row"><b>'+date(x.date)+'</b><span>'+esc(x.tag)+'<small>'+esc(x.batchName)+'</small></span><button data-select-batch="'+esc(x.batchId)+'">Open</button></div>').join(""):'<p class="pig-empty-inline">No farrowing dates. Record mating events to create the calendar.</p>')+'</section><section class="pig-panel"><h2>Reproduction workflow</h2><div class="pig-workflow"><b>01</b><span>Mating recorded<small>Record sow and confirmed boar ID.</small></span></div><div class="pig-workflow"><b>02</b><span>Pregnancy check<small>Save confirmed, open or uncertain result.</small></span></div><div class="pig-workflow"><b>03</b><span>Farrowing<small>Create a separate litter batch.</small></span></div><div class="pig-workflow"><b>04</b><span>Weaning / transfer<small>Move pigs forward and keep origin links.</small></span></div></section></div>'+
+ '<section class="pig-panel"><div class="pig-panel-heading"><h2>Breeding boars</h2>'+boarAction+'</div><p>Each breeding male should have a confirmed physical ID, breed, age and weight when known. Temporary IDs from the opening assessment must be checked on the farm.</p>'+boarRows+(unprofiledBoars?'<p class="pig-assessment-warning">'+unprofiledBoars+' live boar(s) still need individual profiles.</p>':"")+'</section>'+
  '<section class="pig-panel"><div class="pig-panel-heading"><h2>Mother batches</h2><button class="pig-btn pig-btn-outline" data-action="new-batch" data-kind="mothers">＋ New mother batch</button></div>'+(mothers.length?'<div class="pig-table-wrap"><table class="pig-table"><thead><tr><th>Mother group</th><th>Live sows</th><th>Profiles</th><th>Pregnant</th><th></th></tr></thead><tbody>'+mothers.map(b=>'<tr><td>'+esc(b.name)+'</td><td>'+fmt(live(b))+'</td><td>'+(b.sows||[]).length+'</td><td>'+(b.sows||[]).filter(s=>s.status==="pregnant").length+'</td><td><button data-select-batch="'+esc(b.id)+'">Manage</button></td></tr>').join("")+'</tbody></table></div>':'<p class="pig-empty-inline">Create a mother batch to start.</p>')+'</section>';
 }
 function renderGenealogy(){
@@ -247,6 +255,44 @@ function createBatchForm(k){
  input("breed","Breed or cross","text","","placeholder='e.g. Large White × Landrace'")+input("placementDate","Start / entry date","date",today(),"required")+
  input("initialBirds","Opening number of pigs","number","","min='1' step='1' required")+input("ageWeeks","Current age (weeks)","number","","min='0' step='0.1'")+input("averageWeightKg","Average starting weight (kg)","number","","min='0' step='0.01'")+
  input("purchaseCost","Acquisition cost (UGX)","number","","min='0' step='any'")+area("notes","Notes"),"Create batch");
+}
+function boarForm(batchId,boarId){
+ const b=batches.find(x=>x.id===batchId)||batches.find(x=>x.kind==="boars");
+ if(!b){notify("Create a boar group first.",true);return;}
+ const boar=boarId?(b.boars||[]).find(x=>x.id===boarId):null;
+ if(boarId&&!boar){notify("Boar record not found.",true);return;}
+ const fields=input("batchId","Boar group","hidden",b.id)+input("boarId","Boar record","hidden",boar?.id||"")+
+  input("tag","Boar ID / ear tag","text",boar?.tag||"","required placeholder='Enter the physical ear tag or confirmed ID'")+
+  input("name","Name (optional)","text",boar?.name||"")+
+  input("breed","Breed","text",boar?.breed||b.breed||"")+
+  input("birthDate","Date of birth (if known)","date",boar?.birthDate||"")+
+  input("ageWeeks","Current age (weeks, if known)","number",boar?.initialAgeWeeks??"","min='0' step='0.1' placeholder='Leave blank if unknown'")+
+  input("averageWeightKg","Current average weight (kg, if known)","number",boar?.averageWeightKg??"","min='0' step='0.01' placeholder='Leave blank if unknown'")+
+  area("notes","Notes / source of information");
+ modal(boar?"Update individual boar":"Register an individual boar",boar?.identityStatus==="provisional"?"This boar has a temporary system ID. Confirm the actual ear tag before using it for breeding records.":"Each breeding boar receives an individual profile so that service history and sire links can be checked.",boar?"edit-boar":"add-boar",fields,boar?"Save boar details":"Register boar");
+}
+async function addBoar(d){
+ const b=batches.find(x=>x.id===d.batchId),tag=d.tag.trim();
+ if(!b||b.kind!=="boars")throw Error("Choose a valid boar group.");
+ if(batches.some(group=>(group.boars||[]).some(item=>String(item.tag).toLowerCase()===tag.toLowerCase())))throw Error("That boar ID already exists on this farm.");
+ if((b.boars||[]).length>=live(b))throw Error("All live boars in this group already have individual profiles.");
+ const boar={id:id("boar"),tag,name:d.name.trim()||tag,breed:d.breed.trim()||b.breed||"",birthDate:d.birthDate||null,
+  initialAgeWeeks:d.ageWeeks===""?null:Number(d.ageWeeks),ageRecordedOn:today(),
+  averageWeightKg:d.averageWeightKg===""?null:Number(d.averageWeightKg),
+  identityStatus:"confirmed",provisionalIdentity:false,notes:d.notes||""};
+ if(!Array.isArray(b.boars))b.boars=[];
+ b.boars.push(boar);await saveBatch(b);view="breeding";render();notify("Boar "+tag+" registered.");
+}
+async function editBoar(d){
+ const b=batches.find(x=>x.id===d.batchId);if(!b||b.kind!=="boars")throw Error("Choose a valid boar group.");
+ const boar=(b.boars||[]).find(x=>x.id===d.boarId);if(!boar)throw Error("Boar record not found.");
+ const tag=d.tag.trim();if(!tag)throw Error("Enter the physical boar ID or ear tag.");
+ if(batches.some(group=>(group.boars||[]).some(item=>String(item.tag).toLowerCase()===tag.toLowerCase()&&item.id!==boar.id)))throw Error("That boar ID already exists on this farm.");
+ Object.assign(boar,{tag,name:d.name.trim()||tag,breed:d.breed.trim()||b.breed||"",birthDate:d.birthDate||null,
+  initialAgeWeeks:d.ageWeeks===""?null:Number(d.ageWeeks),ageRecordedOn:today(),
+  averageWeightKg:d.averageWeightKg===""?null:Number(d.averageWeightKg),
+  identityStatus:"confirmed",provisionalIdentity:false,notes:d.notes||""});
+ await saveBatch(b);view="breeding";render();notify("Boar "+tag+" updated.");
 }
 function sowForm(batchId,sowId){
  const b=batches.find(x=>x.id===batchId)||batches.find(x=>x.kind==="mothers");
@@ -326,7 +372,15 @@ async function createOpeningStockBatches(profile){
   if(count<1)continue;
   const openingId="piggery-opening-"+kindName+"-"+profile.baselineDate;
   if(!batches.some(batch=>String(batch.id)===openingId)){
-   await saveOpening({id:openingId,openingBaselineId:profile.baselineDate,openingKind:kindName,name:"Opening "+label.toLowerCase(),kind:kindName,placementDate:profile.baselineDate,initialBirds:count,status:"active",records:[],notes:"Opening stock imported from the dated farm assessment."});
+   const batch={id:openingId,openingBaselineId:profile.baselineDate,openingKind:kindName,name:"Opening "+label.toLowerCase(),kind:kindName,placementDate:profile.baselineDate,initialBirds:count,status:"active",records:[],notes:"Opening stock imported from the dated farm assessment."};
+   if(kindName==="boars"){
+    batch.boars=Array.from({length:count},(_,index)=>{
+     const sequence=index+1,tag="TEMP-BOAR-"+String(sequence).padStart(3,"0");
+     return {id:"piggery-opening-boar-"+profile.baselineDate+"-"+sequence,tag,name:"",breed:"",birthDate:null,initialAgeWeeks:null,ageRecordedOn:profile.baselineDate,averageWeightKg:null,identityStatus:"provisional",provisionalIdentity:true,notes:"Confirm this temporary identity against the physical boar ID."};
+    });
+    batch.notes="Opening boar stock. Each temporary ID must be confirmed against the physical boar ear tag; ages and weights remain unknown until recorded.";
+   }
+   await saveOpening(batch);
   }
  }
  for(const kindName of ["piglets","weaners","growers","finishers"]){
@@ -464,6 +518,8 @@ function click(e){
   if(act==="new-batch")createBatchForm(a.dataset.kind||"mothers");
   else if(act==="add-sow")sowForm(b);
   else if(act==="edit-sow")sowForm(b,a.dataset.sow);
+  else if(act==="add-boar")boarForm(b);
+  else if(act==="edit-boar")boarForm(b,a.dataset.boar);
   else if(act==="litter")litterForm(b);
   else if(act==="mating")matingForm(b,false);
   else if(act==="pregnancy")matingForm(b,true);
@@ -495,7 +551,7 @@ async function submit(e){
  }
  const f=e.target.closest("#pigActionForm");if(!f)return;e.preventDefault();if(busy)return;
  busy=true;const btn=f.querySelector('[type="submit"]'),err=$("#pigFormError");btn.disabled=true;btn.textContent="Saving…";
- try{const d=Object.fromEntries(new FormData(f).entries());switch(f.dataset.action){case"create-batch":await createBatch(d);break;case"add-sow":await addSow(d);break;case"edit-sow":await editSow(d);break;case"litter":await addLitter(d);break;case"mating":await mating(d);break;case"pregnancy":await pregnancy(d);break;case"activity":await activity(d);break;case"transfer":await transfer(d);break;}closeModal();}
+ try{const d=Object.fromEntries(new FormData(f).entries());switch(f.dataset.action){case"create-batch":await createBatch(d);break;case"add-sow":await addSow(d);break;case"edit-sow":await editSow(d);break;case"add-boar":await addBoar(d);break;case"edit-boar":await editBoar(d);break;case"litter":await addLitter(d);break;case"mating":await mating(d);break;case"pregnancy":await pregnancy(d);break;case"activity":await activity(d);break;case"transfer":await transfer(d);break;}closeModal();}
  catch(error){err.textContent=error.message||"Could not save record.";btn.disabled=false;btn.textContent="Try again";}
  finally{busy=false;}
 }
