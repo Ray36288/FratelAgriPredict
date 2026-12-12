@@ -92,10 +92,12 @@ function renderFarmSetup(){
  '<div class="pig-assessment-section"><h2>2. Piglets and growing pigs</h2><p>Age is recorded in weeks. Separate batches should be maintained for groups of different ages and origins.</p><div class="pig-assessment-grid">'+
  productionRow("piglets","Piglets")+productionRow("weaners","Weaners")+productionRow("growers","Growers")+productionRow("finishers","Finishers")+
  '</div></div>'+
- '<div class="pig-assessment-section"><h2>3. Feed currently in stock</h2><p>Enter the total feed available and its current value. Detailed ingredients and formulas can be recorded in Feed Management.</p><div class="pig-assessment-grid">'+assessOptionalNumber("feedStockKg","Feed available (kg)","0.01")+assessOptionalNumber("feedStockValueUGX","Current value of feed (UGX)","0.01")+'</div></div>'+
+ '<div class="pig-assessment-section"><h2>3. Feed currently in stock</h2><p>Enter the total feed available and its current value. Detailed ingredients and formulas can be recorded in Feed Management.</p><div class="pig-assessment-grid">'+assessOptionalNumber("feedStockKg","Feed available (kg)","0.01")+assessOptionalNumber("feedStockValueUGX","Current value of feed (UGX)","0.01")+
+ '<label class="pig-form-field pig-form-full"><span>Ingredients and formulated feed currently in stock (optional)</span><textarea name="feedStockNotes" rows="3" placeholder="List items and quantities, e.g. maize bran — 150 kg; sow feed — 80 kg"></textarea></label></div></div>'+
  '<div class="pig-assessment-section"><h2>4. Opening financial position</h2><p>These figures establish the financial starting point; they are not treated as new expenses.</p><div class="pig-assessment-grid">'+assessOptionalNumber("cashAvailableUGX","Cash available (UGX)","0.01")+assessOptionalNumber("outstandingLiabilitiesUGX","Outstanding loans and liabilities (UGX)","0.01")+assessOptionalNumber("fixedAssetsValueUGX","Current value of farm assets (UGX)","0.01")+'</div></div>'+
- '<div class="pig-assessment-section"><h2>5. Farm facilities</h2><div class="pig-assessment-grid">'+assessOptionalNumber("penCount","Usable pig pens","1")+assessOptionalSelect("waterStatus","Water supply",[['reliable','Reliable'],['limited','Limited / irregular'],['none','No water supply recorded'],['unknown','Not assessed']])+
- '<label class="pig-form-field pig-form-full"><span>Other important farm details (optional)</span><textarea name="farmNotes" rows="2" placeholder="Housing condition, location, equipment, biosecurity or other relevant details"></textarea></label></div></div>'+
+ '<div class="pig-assessment-section"><h2>5. Farm facilities</h2><div class="pig-assessment-grid">'+assessOptionalNumber("penCount","Usable pig pens","1")+assessOptionalNumber("penCapacity","Total safe housing capacity (pigs)","1")+assessOptionalSelect("waterStatus","Water supply",[['reliable','Reliable'],['limited','Limited / irregular'],['none','No water supply recorded'],['unknown','Not assessed']])+
+ '<label class="pig-form-field pig-form-full"><span>Equipment and other farm facilities (optional)</span><textarea name="equipmentNotes" rows="2" placeholder="Feeders, drinkers, weighing scale, farrowing crates, water tanks, generator, etc."></textarea></label>'+
+ '<label class="pig-form-field pig-form-full"><span>Other important farm details (optional)</span><textarea name="farmNotes" rows="2" placeholder="Housing condition, location, biosecurity or other relevant details"></textarea></label></div></div>'+
  '<div class="pig-assessment-footer"><p>Unknown values must remain unknown. The opening assessment is saved separately from later animal movements and expenses.</p><button class="pig-btn pig-btn-primary" type="submit">Save current farm position</button></div></form>';
 }
 function renderPregnant(){
@@ -359,9 +361,9 @@ async function saveFarmAssessment(formData){
   profileVersion:2,baselineDate:get("baselineDate"),
   breedingStock:{boars:number("boarsCount"),gilts:number("giltsCount"),openSows:number("openSowsCount"),pregnantSows:number("pregnantSowsCount"),lactatingSows:number("lactatingSowsCount"),drySows:number("drySowsCount")},
   productionStock:{piglets:collectCohorts("piglets"),weaners:collectCohorts("weaners"),growers:collectCohorts("growers"),finishers:collectCohorts("finishers")},
-  feedInventory:{totalFeedKg:number("feedStockKg"),totalFeedValueUGX:number("feedStockValueUGX")},
+  feedInventory:{totalFeedKg:number("feedStockKg"),totalFeedValueUGX:number("feedStockValueUGX"),stockNotes:String(get("feedStockNotes")||"").trim()},
   financialPosition:{cashAvailableUGX:number("cashAvailableUGX"),outstandingLiabilitiesUGX:number("outstandingLiabilitiesUGX"),fixedAssetsValueUGX:number("fixedAssetsValueUGX")},
-  facilities:{penCount:number("penCount"),waterStatus:get("waterStatus")||"",notes:String(get("farmNotes")||"").trim()}
+  facilities:{penCount:number("penCount"),penCapacity:number("penCapacity"),waterStatus:get("waterStatus")||"",equipmentNotes:String(get("equipmentNotes")||"").trim(),notes:String(get("farmNotes")||"").trim()}
  };
  E.validateFarmAssessment(profile);
  profile.operationMode=E.farmAssessmentSummary(profile).operationMode;
