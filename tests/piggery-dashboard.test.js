@@ -374,7 +374,7 @@ test("Piggery feed allocation and consumption retain reproductive group labels i
 });
 
 
-test("sow, mating and pregnancy modals focus an editable field and submit on Enter", async () => {
+test("sow, mating and pregnancy modals focus the first field and Enter advances without submitting", async () => {
   const { readFile } = await import("node:fs/promises");
   const source = await readFile(new URL("../piggery-dashboard.js", import.meta.url), "utf8");
   const start = source.indexOf("function modal(");
@@ -384,6 +384,10 @@ test("sow, mating and pregnancy modals focus an editable field and submit on Ent
   assert.ok(modal.includes('input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([disabled])'));
   assert.ok(modal.includes('firstEditable?.focus({preventScroll:true})'));
   assert.ok(modal.includes('event.key!=="Enter"'));
-  assert.ok(modal.includes('form.requestSubmit(form.querySelector(\'[type="submit"]\'))'));
+  assert.ok(modal.includes("const fields=Array.from(form.querySelectorAll("));
+  assert.ok(modal.includes("const next=fields[fields.indexOf(target)+1]"));
+  assert.ok(modal.includes("if(next)next.focus({preventScroll:true})"));
+  assert.ok(modal.includes("else form.querySelector('[type="submit"]')?.focus({preventScroll:true})"));
+  assert.ok(!modal.includes("form.requestSubmit"));
   assert.ok(modal.includes('target.matches(\'input:not([type="hidden"]):not([type="submit"]):not([type="button"])\')'));
 });
