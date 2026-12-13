@@ -150,19 +150,15 @@ test("batch age advances by whole and partial weeks from the dated opening age",
   assert.equal(E.batchAgeWeeks({ ...batch, initialAgeWeeks: null }, "2026-12-18"), null);
 });
 
-test("farm baseline and production batch ages are recorded separately from later activity", async () => {
+test("batch ages remain independent and historical farm profiles stay stored after removing assessment", async () => {
   const { readFile } = await import("node:fs/promises");
   const source = await readFile(new URL("../piggery-dashboard.js", import.meta.url), "utf8");
   const html = await readFile(new URL("../piggery-dashboard.html", import.meta.url), "utf8");
   const cloud = await readFile(new URL("../cloud-data.js", import.meta.url), "utf8");
-  assert.ok(source.includes('window.FratelCloud.loadPiggeryFarmProfile(false)'));
-  assert.ok(source.includes('window.FratelCloud.savePiggeryFarmProfile(profile)'));
-  assert.ok(source.includes('function renderFarmSetup()'));
-  assert.ok(source.includes('function renderPregnant()'));
+  assert.ok(!html.includes('data-view="setup"'));
+  assert.ok(html.includes('data-view="pregnant"'));
   assert.ok(source.includes('initialAgeWeeks'));
   assert.ok(source.includes('data-action="edit-sow"'));
-  assert.ok(html.includes('data-view="setup"'));
-  assert.ok(html.includes('data-view="pregnant"'));
   assert.ok(cloud.includes('async function loadPiggeryFarmProfile'));
   assert.ok(cloud.includes('async function savePiggeryFarmProfile'));
 });
@@ -271,13 +267,13 @@ test("Piggery hides standalone farm assessment and daily intake plan without del
 });
 
 
-test("opening breeding males receive provisional IDs and can be individually confirmed", async () => {
+test("boars can be registered and updated directly without the removed opening assessment", async () => {
   const { readFile } = await import("node:fs/promises");
   const source = await readFile(new URL("../piggery-dashboard.js", import.meta.url), "utf8");
-  assert.ok(source.includes('tag="TEMP-BOAR-"'));
   assert.ok(source.includes('function boarForm(batchId,boarId)'));
   assert.ok(source.includes('async function addBoar(d)'));
   assert.ok(source.includes('async function editBoar(d)'));
+  assert.ok(source.includes('identityStatus:"confirmed"'));
   assert.ok(source.includes('data-action="edit-boar"'));
   assert.ok(source.includes('function boarReferenceField()'));
   assert.ok(source.includes('data-action="add-boar"'));
