@@ -254,16 +254,20 @@ function modal(title,desc,action,fields,submit){
  const form=$("#pigActionForm",root);
  const firstEditable=form?.querySelector('input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([disabled]),textarea:not([disabled]),select:not([disabled])');
  firstEditable?.focus({preventScroll:true});
- form?.addEventListener("keydown",event=>{
-  if(event.key!=="Enter"||event.isComposing||event.shiftKey)return;
-  const target=event.target;
-  if(!(target instanceof HTMLElement)||!target.matches('input:not([type="hidden"]):not([type="submit"]):not([type="button"])'))return;
-  event.preventDefault();
-  const fields=Array.from(form.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([disabled]),select:not([disabled]),textarea:not([disabled])'));
-  const next=fields[fields.indexOf(target)+1];
-  if(next)next.focus({preventScroll:true});
-  else form.querySelector('[type="submit"]')?.focus({preventScroll:true});
- });
+
+}
+function enterNextField(event){
+ if(event.key!=="Enter"||event.isComposing||event.shiftKey||event.defaultPrevented)return;
+ const target=event.target;
+ if(!(target instanceof HTMLElement))return;
+ const form=target.closest("form");if(!form)return;
+ const selector='input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="checkbox"]):not([type="radio"]):not([disabled]),select:not([disabled])';
+ if(!target.matches(selector))return;
+ const fields=Array.from(form.querySelectorAll(selector)),index=fields.indexOf(target);
+ if(index<0)return;
+ event.preventDefault();
+ const next=fields[index+1]||form.querySelector('[type="submit"]');
+ next?.focus({preventScroll:true});
 }
 function closeModal(){$("#pigModal").hidden=true;$("#pigModal").innerHTML="";document.body.classList.remove("pig-modal-open");}
 function createBatchForm(k){
@@ -596,7 +600,7 @@ async function init(){
   $("#pigConnectionStatus").textContent="Not connected";$("#pigConnectionStatus").dataset.kind="error";
  }
 }
-document.addEventListener("click",click);document.addEventListener("submit",submit);document.addEventListener("change",change);
+document.addEventListener("click",click);document.addEventListener("submit",submit);document.addEventListener("change",change);document.addEventListener("keydown",enterNextField);
 $("#pigRefresh").addEventListener("click",async()=>{try{batches=(await window.FratelCloud.loadLivestockBatches("piggery",false)).map(E.normaliseBatch);farmProfile=await window.FratelCloud.loadPiggeryFarmProfile(false);feedingProfile=await window.FratelCloud.loadPiggeryFeedingProfile()||{};if(window.PiggeryFeed?.reload){await window.PiggeryFeed.reload();window.PiggeryFeed.setBatches(batches);}render();notify("Piggery records refreshed.");}catch(e){notify(e.message,true);}});
 document.addEventListener("agripredict:piggery-feed-updated",()=>{if(window.PiggeryFeed)window.PiggeryFeed.setBatches(batches);render();});
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});else init();
