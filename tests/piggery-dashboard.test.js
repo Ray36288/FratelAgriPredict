@@ -247,25 +247,27 @@ test("opening farm assessment accepts unknown capacity but rejects invalid housi
   assert.throws(() => E.validateFarmAssessment(profile), /housing capacity/i);
 });
 
-test("piggery onboarding and feed planning persist opening profiles and feeding values separately", async () => {
+test("Piggery hides standalone farm assessment and daily intake plan without deleting saved profile data", async () => {
   const { readFile } = await import("node:fs/promises");
   const source = await readFile(new URL("../piggery-dashboard.js", import.meta.url), "utf8");
   const html = await readFile(new URL("../piggery-dashboard.html", import.meta.url), "utf8");
   const cloud = await readFile(new URL("../cloud-data.js", import.meta.url), "utf8");
   const migration = await readFile(new URL("../supabase/migrations/20261212195000_add_piggery_feeding_profiles.sql", import.meta.url), "utf8");
-  assert.ok(source.includes('function renderFeeding()'));
-  assert.ok(source.includes('function saveFeedingProfile(formData)'));
-  assert.ok(source.includes('window.FratelCloud.loadPiggeryFeedingProfile()'));
-  assert.ok(source.includes('window.FratelCloud.savePiggeryFeedingProfile(profile)'));
-  assert.ok(source.includes('data-add-cohort'));
-  assert.ok(source.includes('penCapacity:number("penCapacity")'));
-  assert.ok(source.includes('stockNotes:String(get("feedStockNotes")'));
-  assert.ok(source.includes('equipmentNotes:String(get("equipmentNotes")'));
-  assert.ok(source.includes('initialAgeWeeks'));
-  assert.ok(html.includes('data-view="feeding"'));
+  assert.ok(!html.includes('data-view="setup"'));
+  assert.ok(!html.includes('data-view="feeding"'));
+  assert.ok(html.includes('data-view="feed"'), "Feed Management must remain available.");
+  assert.ok(html.includes("piggery-feed-ui.js"), "The dedicated Feed Management interface must remain loaded.");
+  assert.ok(!source.includes("function renderFarmSetup()"));
+  assert.ok(!source.includes("function renderFeeding()"));
+  assert.ok(!source.includes("function assessmentOverviewPanel()"));
+  assert.ok(!source.includes("function renderOverviewFeeding()"));
+  assert.ok(!source.includes('loadPiggeryFeedingProfile()'));
+  assert.ok(!source.includes('savePiggeryFeedingProfile(profile)'));
+  assert.ok(source.includes('window.FratelCloud.loadLivestockBatches("piggery",true)'));
+  assert.ok(source.includes('function renderPregnant()'));
   assert.ok(cloud.includes('async function loadPiggeryFeedingProfile'));
   assert.ok(cloud.includes('async function savePiggeryFeedingProfile'));
-  assert.ok(migration.includes('feeding_data jsonb'));
+  assert.ok(migration.includes('feeding_data jsonb'), "Legacy saved feeding data remains in the database schema.");
 });
 
 
