@@ -320,6 +320,19 @@ test("piggery action buttons have click handlers and safe button types", async (
   assert.ok(source.includes('querySelectorAll("button:not([type])")'), "Buttons without a type should be made non-submit buttons.");
 });
 
+test("clicking inside an Open Batch action form does not reopen it or reset entered fields", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../piggery-dashboard.js", import.meta.url), "utf8");
+  const clickStart = source.indexOf("function click(");
+  const submitStart = source.indexOf("async function submit(");
+  const clickHandler = source.slice(clickStart, submitStart);
+  assert.ok(clickHandler.includes("t.closest(\"button[data-action],a[data-action],[role='button'][data-action]\")"));
+  assert.ok(!clickHandler.includes('t.closest("[data-action]")'));
+  assert.ok(source.includes('<form id="pigActionForm" data-action="'+action+'">'));
+  assert.ok(source.includes('const f=e.target.closest("#pigActionForm")'));
+  assert.ok(source.includes("document.addEventListener(\"click\",click)"));
+});
+
 test("editing a served or uncertain sow does not erase its recorded expected farrowing date", async () => {
   const { readFile } = await import("node:fs/promises");
   const source = await readFile(new URL("../piggery-dashboard.js", import.meta.url), "utf8");
