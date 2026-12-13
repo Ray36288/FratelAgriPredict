@@ -372,3 +372,18 @@ test("Piggery feed allocation and consumption retain reproductive group labels i
   assert.ok(cloud.includes("PIGGERY_GROUP:"));
   assert.ok(cloud.includes('animalGroup: String(row.notes || "").match'));
 });
+
+
+test("sow, mating and pregnancy modals focus an editable field and submit on Enter", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../piggery-dashboard.js", import.meta.url), "utf8");
+  const start = source.indexOf("function modal(");
+  const end = source.indexOf("function closeModal(", start);
+  const modal = source.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.ok(modal.includes('input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([disabled])'));
+  assert.ok(modal.includes('firstEditable?.focus({preventScroll:true})'));
+  assert.ok(modal.includes('event.key!=="Enter"'));
+  assert.ok(modal.includes('form.requestSubmit(form.querySelector(\'[type="submit"]\'))'));
+  assert.ok(modal.includes('target.matches(\'input:not([type="hidden"]):not([type="submit"]):not([type="button"])\')'));
+});
