@@ -259,7 +259,10 @@ function modal(title,desc,action,fields,submit){
   const target=event.target;
   if(!(target instanceof HTMLElement)||!target.matches('input:not([type="hidden"]):not([type="submit"]):not([type="button"])'))return;
   event.preventDefault();
-  form.requestSubmit(form.querySelector('[type="submit"]'));
+  const fields=Array.from(form.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([disabled]),select:not([disabled]),textarea:not([disabled])'));
+  const next=fields[fields.indexOf(target)+1];
+  if(next)next.focus({preventScroll:true});
+  else form.querySelector('[type="submit"]')?.focus({preventScroll:true});
  });
 }
 function closeModal(){$("#pigModal").hidden=true;$("#pigModal").innerHTML="";document.body.classList.remove("pig-modal-open");}
