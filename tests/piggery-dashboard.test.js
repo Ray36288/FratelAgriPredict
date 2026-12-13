@@ -374,21 +374,26 @@ test("Piggery feed allocation and consumption retain reproductive group labels i
 });
 
 
-test("sow, mating and pregnancy modals focus the first field and Enter advances without submitting", async () => {
+test("all Piggery forms use Enter to advance fields without submitting", async () => {
   const { readFile } = await import("node:fs/promises");
   const source = await readFile(new URL("../piggery-dashboard.js", import.meta.url), "utf8");
   const start = source.indexOf("function modal(");
-  const end = source.indexOf("function closeModal(", start);
-  const modal = source.slice(start, end);
-  assert.ok(start >= 0 && end > start);
-  assert.ok(modal.includes('input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([disabled])'));
+  const close = source.indexOf("function enterNextField(", start);
+  const modal = source.slice(start, close);
+  const handlerStart = source.indexOf("function enterNextField(");
+  const handlerEnd = source.indexOf("function closeModal(", handlerStart);
+  const handler = source.slice(handlerStart, handlerEnd);
+  assert.ok(start >= 0 && close > start);
   assert.ok(modal.includes('firstEditable?.focus({preventScroll:true})'));
-  assert.ok(modal.includes('event.key!=="Enter"'));
-  assert.ok(modal.includes("const fields=Array.from(form.querySelectorAll("));
-  assert.ok(modal.includes("const next=fields[fields.indexOf(target)+1]"));
-  assert.ok(modal.includes("if(next)next.focus({preventScroll:true})"));
-  assert.ok(modal.includes("else form.querySelector("));
-  assert.ok(modal.includes("?.focus({preventScroll:true})"));
-  assert.ok(!modal.includes("form.requestSubmit"));
-  assert.ok(modal.includes('target.matches(\'input:not([type="hidden"]):not([type="submit"]):not([type="button"])\')'));
+  assert.ok(handlerStart >= 0 && handlerEnd > handlerStart);
+  assert.ok(handler.includes('target.closest("form")'));
+  assert.ok(handler.includes('if(!target.matches(selector))return'));
+  assert.ok(handler.includes("const fields=Array.from(form.querySelectorAll(selector))"));
+  assert.ok(handler.includes("const next=fields[index+1]||form.querySelector('[type=\"submit\"]')"));
+  assert.ok(handler.includes("next?.focus({preventScroll:true})"));
+  assert.ok(handler.includes('event.preventDefault()'));
+  assert.ok(!handler.includes("requestSubmit"));
+  assert.ok(source.includes('document.addEventListener("keydown",enterNextField)'));
+  assert.ok(handler.includes(":not([type=\"radio\"])"));
+  assert.ok(!handler.includes("textarea"));
 });
