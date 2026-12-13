@@ -542,7 +542,7 @@ function click(e){
  if(addCohort){addCohortRow(addCohort.dataset.addCohort);return;}
  const removeCohort=t.closest("[data-remove-cohort]");
  if(removeCohort){const row=removeCohort.closest("[data-cohort-kind]");if(row)row.remove();return;}
- const a=t.closest("[data-action]");
+ const a=t.closest("button[data-action],a[data-action],[role='button'][data-action]");
  if(a){const act=a.dataset.action,b=a.dataset.batch||selected;
   if(act==="new-batch")createBatchForm(a.dataset.kind||"mothers");
   else if(act==="add-sow")sowForm(b);
