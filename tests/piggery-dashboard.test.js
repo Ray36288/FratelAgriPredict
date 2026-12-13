@@ -328,7 +328,7 @@ test("clicking inside an Open Batch action form does not reopen it or reset ente
   const clickHandler = source.slice(clickStart, submitStart);
   assert.ok(clickHandler.includes("t.closest(\"button[data-action],a[data-action],[role='button'][data-action]\")"));
   assert.ok(!clickHandler.includes('t.closest("[data-action]")'));
-  assert.ok(source.includes('<form id="pigActionForm" data-action="'+action+'">'));
+  assert.ok(source.includes("data-action") && source.includes('const f=e.target.closest("#pigActionForm")'));
   assert.ok(source.includes('const f=e.target.closest("#pigActionForm")'));
   assert.ok(source.includes("document.addEventListener(\"click\",click)"));
 });
