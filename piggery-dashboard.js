@@ -247,8 +247,20 @@ function input(name,label,type,value,attrs){return '<label class="pig-form-field
 function select(name,label,opts,value){return '<label class="pig-form-field"><span>'+label+'</span><select name="'+name+'" required>'+opts.map(x=>'<option value="'+esc(x[0])+'" '+(x[0]===value?"selected":"")+'>'+esc(x[1])+'</option>').join("")+'</select></label>';}
 function area(name,label){return '<label class="pig-form-field pig-form-full"><span>'+label+'</span><textarea name="'+name+'" rows="3"></textarea></label>';}
 function modal(title,desc,action,fields,submit){
- $("#pigModal").innerHTML='<div class="pig-modal-backdrop" data-close-modal></div><section class="pig-modal-card" role="dialog" aria-modal="true"><header><div><span class="pig-eyebrow">PIGGERY RECORD</span><h2>'+title+'</h2><p>'+desc+'</p></div><button type="button" data-close-modal class="pig-icon-button">×</button></header><form id="pigActionForm" data-action="'+action+'"><div class="pig-modal-fields">'+fields+'</div><p id="pigFormError" role="alert"></p><footer><button type="button" class="pig-btn pig-btn-outline" data-close-modal>Cancel</button><button type="submit" class="pig-btn pig-btn-primary">'+submit+'</button></footer></form></section>';
- $("#pigModal").hidden=false;document.body.classList.add("pig-modal-open");$("#pigModal input,#pigModal select")?.focus();
+ const root=$("#pigModal");
+ root.innerHTML='<div class="pig-modal-backdrop" data-close-modal></div><section class="pig-modal-card" role="dialog" aria-modal="true" aria-labelledby="pigModalTitle"><header><div><span class="pig-eyebrow">PIGGERY RECORD</span><h2 id="pigModalTitle">'+title+'</h2><p>'+desc+'</p></div><button type="button" data-close-modal class="pig-icon-button" aria-label="Close form">×</button></header><form id="pigActionForm" data-action="'+action+'"><div class="pig-modal-fields">'+fields+'</div><p id="pigFormError" role="alert" aria-live="polite"></p><footer><button type="button" class="pig-btn pig-btn-outline" data-close-modal>Cancel</button><button type="submit" class="pig-btn pig-btn-primary">'+submit+'</button></footer></form></section>';
+ root.hidden=false;
+ document.body.classList.add("pig-modal-open");
+ const form=$("#pigActionForm",root);
+ const firstEditable=form?.querySelector('input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([disabled]),textarea:not([disabled]),select:not([disabled])');
+ firstEditable?.focus({preventScroll:true});
+ form?.addEventListener("keydown",event=>{
+  if(event.key!=="Enter"||event.isComposing||event.shiftKey)return;
+  const target=event.target;
+  if(!(target instanceof HTMLElement)||!target.matches('input:not([type="hidden"]):not([type="submit"]):not([type="button"])'))return;
+  event.preventDefault();
+  form.requestSubmit(form.querySelector('[type="submit"]'));
+ });
 }
 function closeModal(){$("#pigModal").hidden=true;$("#pigModal").innerHTML="";document.body.classList.remove("pig-modal-open");}
 function createBatchForm(k){
