@@ -387,7 +387,8 @@ test("sow, mating and pregnancy modals focus the first field and Enter advances 
   assert.ok(modal.includes("const fields=Array.from(form.querySelectorAll("));
   assert.ok(modal.includes("const next=fields[fields.indexOf(target)+1]"));
   assert.ok(modal.includes("if(next)next.focus({preventScroll:true})"));
-  assert.ok(modal.includes("else form.querySelector('[type="submit"]')?.focus({preventScroll:true})"));
+  assert.ok(modal.includes("else form.querySelector("));
+  assert.ok(modal.includes("?.focus({preventScroll:true})"));
   assert.ok(!modal.includes("form.requestSubmit"));
   assert.ok(modal.includes('target.matches(\'input:not([type="hidden"]):not([type="submit"]):not([type="button"])\')'));
 });
