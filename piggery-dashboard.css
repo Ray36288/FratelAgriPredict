@@ -128,3 +128,36 @@
  .pig-feed-add-control{width:100%}
  .pig-feed-add-control input{flex:1;width:auto}
 }
+
+
+/* Piggery Variables: age-based intake, stage formulas and live flock calculations */
+.pig-variable-intro{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:16px 18px;margin:0 0 14px;background:#fff;border:1px solid var(--pig-line);border-radius:13px}
+.pig-variable-intro h2{margin:4px 0 5px;font:800 18px Manrope,sans-serif;color:var(--pig-deep)}
+.pig-variable-intro p{max-width:760px;margin:0;color:var(--pig-muted);font-size:12px;line-height:1.6}
+.pig-variable-actions{display:flex;gap:8px;flex-shrink:0;flex-wrap:wrap}
+.pig-variable-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:0 0 9px}
+.pig-variable-kpis>div{padding:12px 14px;border:1px solid var(--pig-line);border-radius:11px;background:#fff}
+.pig-variable-kpis small,.pig-variable-kpis b{display:block}
+.pig-variable-kpis small{color:var(--pig-muted);font-size:10px;font-weight:700}
+.pig-variable-kpis b{margin-top:5px;color:var(--pig-deep);font-size:17px}
+.pig-variable-status{margin:0 0 14px;padding:10px 12px;border-radius:9px;background:#f5f8f5;color:var(--pig-muted);font-size:11px;line-height:1.6}
+.pig-variable-stage-table{margin-bottom:14px}
+.pig-variable-stage-table .pig-table{min-width:700px}
+.pig-variable-stage-table td input,.pig-variable-intake-table td input{width:100px;max-width:100%;min-height:34px;padding:6px 8px;border:1px solid #d7e3d9;border-radius:7px;background:#fff;color:var(--pig-ink);font-size:12px}
+.pig-variable-stage-table td select,.pig-variable-curve-heading select{width:100%;min-width:180px;min-height:34px;padding:6px 8px;border:1px solid #d7e3d9;border-radius:7px;background:#fff;color:var(--pig-ink);font-size:12px}
+.pig-variable-intake-table{min-width:1120px}
+.pig-variable-intake-table td{white-space:nowrap}
+.pig-variable-intake-table td:first-child,.pig-variable-intake-table td:nth-child(2){white-space:normal}
+.pig-variable-missing{color:#9a6b26;font-size:11px}
+.pig-variable-curve-heading{display:flex;align-items:center;gap:12px;justify-content:flex-start;margin:0 0 10px;color:var(--pig-deep);font-size:12px}
+.pig-variable-footnote{margin:12px 0 0;color:var(--pig-muted);font-size:11px;line-height:1.6}
+.pig-variable-save-status{margin:14px 0 0;padding:11px 13px;border:1px solid var(--pig-line);border-radius:9px;color:var(--pig-muted);font-size:11px;background:#fff}
+.pig-variable-actions button:disabled{opacity:.6;cursor:wait}
+@media(max-width:740px){
+ .pig-variable-intro{flex-direction:column}
+ .pig-variable-actions{width:100%}
+ .pig-variable-actions .pig-btn{flex:1}
+ .pig-variable-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .pig-variable-curve-heading{align-items:flex-start;flex-direction:column}
+ .pig-variable-curve-heading select{min-width:0}
+}
