@@ -350,7 +350,7 @@ test("Piggery Feed Management uses its own enterprise and actual pig batch count
   assert.ok(feed.includes('pigEngine.currentCount(batch)'));
   assert.ok(feed.includes('liveAnimalsInGroup(batch, animalGroup)'));
   assert.ok(ui.includes('["gestatingSows","Pregnant mothers"]'));
-  assert.ok(ui.includes('["lactatingSows","Lactating mothers"]'));
+  assert.ok(ui.includes('["lactatingSows","Lactating sows"]'));
   assert.ok(ui.includes('["openSows","Open / served sows"]'));
   assert.ok(ui.includes('["formulas","Formulas"]'));
   assert.ok(cloud.includes('async function loadFeedState(createIfMissing = true, enterpriseType = "broiler")'));
