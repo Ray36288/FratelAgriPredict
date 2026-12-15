@@ -302,11 +302,20 @@
   async function loadPiggeryFeedingProfile() {
     const enterprise = await findEnterprise("piggery");
     if (!enterprise) return null;
-    const rows = await select("piggery_farm_profiles", "feeding_data", query =>
+    const currentRows = await select("piggery_feeding_variables", "feeding_data", query =>
       query.eq("enterprise_id", enterprise.id).limit(1)
     );
-    const data = rows[0]?.feeding_data;
-    return data && typeof data === "object" ? data : {};
+    const current = currentRows[0]?.feeding_data;
+    if (current && typeof current === "object" && !Array.isArray(current) && Object.keys(current).length) {
+      return current;
+    }
+
+    // Read the former assessment-linked location for a safe one-time migration into Variables.
+    const legacyRows = await select("piggery_farm_profiles", "feeding_data", query =>
+      query.eq("enterprise_id", enterprise.id).limit(1)
+    );
+    const legacy = legacyRows[0]?.feeding_data;
+    return legacy && typeof legacy === "object" && !Array.isArray(legacy) ? legacy : {};
   }
 
   async function savePiggeryFeedingProfile(profile) {
@@ -314,14 +323,14 @@
       throw new Error("A valid piggery feeding profile is required.");
     }
     const { user } = await ready();
-    const enterprise = await findEnterprise("piggery");
-    if (!enterprise) throw new Error("Complete the current farm assessment before saving feed settings.");
-    const saved = await update("piggery_farm_profiles", {
+    const enterprise = await ensureEnterprise("piggery", "Piggery Farming");
+    const saved = await upsert("piggery_feeding_variables", [{
+      enterprise_id: enterprise.id,
       feeding_data: profile,
       updated_by: user.id,
       updated_at: new Date().toISOString()
-    }, query => query.eq("enterprise_id", enterprise.id), "enterprise_id,feeding_data,updated_at");
-    if (!saved?.[0]) throw new Error("Supabase did not confirm the piggery feeding settings were saved.");
+    }], "enterprise_id");
+    if (!saved?.[0]) throw new Error("Supabase did not confirm the piggery Variables were saved.");
     return saved[0].feeding_data && typeof saved[0].feeding_data === "object"
       ? saved[0].feeding_data : {};
   }
