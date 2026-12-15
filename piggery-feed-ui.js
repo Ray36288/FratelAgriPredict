@@ -24,6 +24,11 @@ function notify(msg,error=false){const el=$("#pigNotice");if(!el)return;el.textC
 function btn(label,attrs="",kind="outline"){return '<button type="button" class="pig-btn pig-btn-'+kind+'" '+attrs+'>'+label+'</button>';}
 function input(name,label,type,value="",attrs=""){return '<label class="pig-form-field"><span>'+esc(label)+'</span><input name="'+esc(name)+'" type="'+type+'" value="'+esc(value)+'" '+attrs+'></label>';}
 function select(name,label,options,value="",attrs=""){return '<label class="pig-form-field"><span>'+esc(label)+'</span><select name="'+esc(name)+'" '+attrs+'>'+options.map(x=>'<option value="'+esc(x[0])+'" '+(x[0]===value?"selected":"")+'>'+esc(x[1])+'</option>').join("")+'</select></label>';}
+
+function selectHtml(name,options,value="",attrs=""){
+ return '<select name="'+esc(name)+'" '+(attrs||"")+'>'+options.map(option=>'<option value="'+esc(option[0])+'" '+(String(option[0])===String(value)?"selected":"")+'>'+esc(option[1])+'</option>').join("")+'</select>';
+}
+
 function panel(title,desc,body){return '<section class="pig-panel pig-feed-panel"><div class="pig-panel-heading"><div><h2>'+title+'</h2><p>'+desc+'</p></div></div>'+body+'</section>';}
 function groupOptions(batch){
  if(!batch)return [];
@@ -368,7 +373,7 @@ async function saveFormula(form){
  const name=form.elements.formulaName.value.trim();if(!name)throw new Error("Enter a formula name.");if(!draft.items.length)throw new Error("Add at least one ingredient.");
  const v={name,stage:form.elements.formulaStage.value,targetWeight:form.elements.targetWeight.value,notes:form.elements.formulaNotes.value,items:draft.items.map(x=>({ingredientId:x.ingredientId,quantity:n(x.quantity)}))};
  const saved=editingId?await APP.reviseFormula(editingId,v):await APP.createFormula(v);
- draft={name:"",stage:"custom",targetWeight:"",notes:"",items:[]};editingId=null;tab="formulas";draw();notice(saved.name+" saved. Ingredient stock was not deducted.");
+ draft={name:"",stage:"custom",targetWeight:"",notes:"",items:[]};editingId=null;tab="formulas";draw();notify(saved.name+" saved. Ingredient stock was not deducted.");
 }
 async function submit(e){
  const form=e.target;if(!form.id||!form.id.startsWith("pigFeed"))return;e.preventDefault();if(busy)return;busy=true;
@@ -377,25 +382,25 @@ async function submit(e){
   const v=Object.fromEntries(new FormData(form).entries());
   switch(form.id){
    case "pigFeedFormulaForm":await saveFormula(form);break;
-   case "pigFeedIngredientForm":await APP.addIngredient(v);tab="ingredients";draw();notice(v.name+" added.");break;
-   case "pigFeedSupplierForm":await APP.addSupplier(v);tab="purchases";draw();notice(v.name+" supplier saved.");break;
-   case "pigFeedPurchaseForm":await APP.recordPurchase(v);tab="purchases";draw();notice("Purchase saved and raw stock updated.");break;
-   case "pigFeedAdjustmentForm":await APP.addRawMovement(v);tab="inventory";draw();notice("Stock adjustment saved.");break;
-   case "pigFeedProductionForm":await APP.produceFeed(v);tab="production";draw();notice("Production saved; raw stock deducted and finished feed added.");break;
-   case "pigFeedAllocationForm":await APP.allocateFeed(v);tab="allocations";draw();notice("Feed allocated to pig batch.");break;
-   case "pigFeedConsumptionForm":{const record=await APP.recordConsumption(v);await syncBatchConsumption(record);tab="consumption";draw();notice("Daily use and pig batch feed cost saved.");break;}
+   case "pigFeedIngredientForm":await APP.addIngredient(v);tab="ingredients";draw();notify(v.name+" added.");break;
+   case "pigFeedSupplierForm":await APP.addSupplier(v);tab="purchases";draw();notify(v.name+" supplier saved.");break;
+   case "pigFeedPurchaseForm":await APP.recordPurchase(v);tab="purchases";draw();notify("Purchase saved and raw stock updated.");break;
+   case "pigFeedAdjustmentForm":await APP.addRawMovement(v);tab="inventory";draw();notify("Stock adjustment saved.");break;
+   case "pigFeedProductionForm":await APP.produceFeed(v);tab="production";draw();notify("Production saved; raw stock deducted and finished feed added.");break;
+   case "pigFeedAllocationForm":await APP.allocateFeed(v);tab="allocations";draw();notify("Feed allocated to pig batch.");break;
+   case "pigFeedConsumptionForm":{const record=await APP.recordConsumption(v);await syncBatchConsumption(record);tab="consumption";draw();notify("Daily use and pig batch feed cost saved.");break;}
   }
- }catch(err){notice(err.message||"Feed record could not be saved.",true);if(submit)submit.disabled=false;}finally{busy=false;}
+ }catch(err){notify(err.message||"Feed record could not be saved.",true);if(submit)submit.disabled=false;}finally{busy=false;}
 }
 async function click(e){
  const t=e.target;
  const tabBtn=t.closest("[data-pig-feed-tab]");if(tabBtn){tab=tabBtn.dataset.pigFeedTab;draw();return;}
- if(t.closest("[data-pig-feed-refresh]")){try{await APP.reload();APP.setBatches(batches());draw();notice("Piggery feed records refreshed.");}catch(err){notice(err.message,true);}return;}
+ if(t.closest("[data-pig-feed-refresh]")){try{await APP.reload();APP.setBatches(batches());draw();notify("Piggery feed records refreshed.");}catch(err){notify(err.message,true);}return;}
  if(t.closest("[data-save-variables]")){
   const button=t.closest("[data-save-variables]"),status=$("#pigVariablesSaveStatus");if(button)button.disabled=true;
   if(status)status.textContent="Saving Variables to your farm account…";
-  try{await APP.saveFeedingProfile(formulaProfile());if(status)status.textContent="Variables saved successfully to the cloud.";notice("Piggery Variables saved.");}
-  catch(err){if(status)status.textContent="Save failed: "+(err.message||"Check your connection and try again.");notice(err.message||"Variables could not be saved.",true);}
+  try{await APP.saveFeedingProfile(formulaProfile());if(status)status.textContent="Variables saved successfully to the cloud.";notify("Piggery Variables saved.");}
+  catch(err){if(status)status.textContent="Save failed: "+(err.message||"Check your connection and try again.");notify(err.message||"Variables could not be saved.",true);}
   finally{if(button)button.disabled=false;}return;
  }
  if(t.closest("[data-clear-variables]")){
@@ -406,21 +411,21 @@ async function click(e){
   p.breeding.lactation.dailyIntakeKgPerHead=Array(35).fill(null);p.breeding.lactation.formulaId="";
   draw();const status=$("#pigVariablesSaveStatus");if(status)status.textContent="Values cleared on screen. Press Save Variables to confirm.";return;
  }
- const add=t.closest("[data-add-draft]");if(add){const id=add.dataset.addDraft,q=$('[data-library-qty="'+CSS.escape(id)+'"]'),qty=n(q?.value);if(!(qty>0))return notice("Enter an ingredient quantity greater than zero.",true);const old=draft.items.find(x=>x.ingredientId===id);if(old)old.quantity=n(old.quantity)+qty;else draft.items.push({ingredientId:id,quantity:qty});draw();return;}
+ const add=t.closest("[data-add-draft]");if(add){const id=add.dataset.addDraft,q=$('[data-library-qty="'+CSS.escape(id)+'"]'),qty=n(q?.value);if(!(qty>0))return notify("Enter an ingredient quantity greater than zero.",true);const old=draft.items.find(x=>x.ingredientId===id);if(old)old.quantity=n(old.quantity)+qty;else draft.items.push({ingredientId:id,quantity:qty});draw();return;}
  const remove=t.closest("[data-remove-draft]");if(remove){draft.items.splice(Number(remove.dataset.removeDraft),1);draw();return;}
  if(t.closest("[data-new-formula]")){draft={name:"",stage:"custom",targetWeight:"",notes:"",items:[]};editingId=null;draw();return;}
  const edit=t.closest("[data-edit-formula]");if(edit){const f=APP.state.formulas.find(x=>x.id===edit.dataset.editFormula);if(!f)return;editingId=f.id;draft={name:f.name,stage:f.stage,targetWeight:f.targetWeight??"",notes:f.notes||"",items:(f.items||[]).map(x=>({ingredientId:x.ingredientId,quantity:x.quantity}))};tab="formulas";draw();return;}
- const del=t.closest("[data-delete-formula]");if(del){if(!confirm("Delete or archive this formula? Linked production and stock history will be retained."))return;try{const result=await APP.deleteFormula(del.dataset.deleteFormula);draw();notice(result.archived?"Formula archived because it is linked.":"Formula deleted.");}catch(err){notice(err.message,true);}return;}
- const ie=t.closest("[data-edit-ingredient]");if(ie){const ing=APP.getIngredient(ie.dataset.editIngredient);if(!ing)return;const p=prompt("Current landed price per kg (UGX):",String(ing.currentPrice));if(p===null)return;try{await APP.updateIngredient(ing.id,{currentPrice:p});draw();notice("Ingredient price updated.");}catch(err){notice(err.message,true);}return;}
- const idel=t.closest("[data-delete-ingredient]");if(idel){const ing=APP.getIngredient(idel.dataset.deleteIngredient);if(!ing||!confirm("Delete or archive "+ing.name+"? Linked records will be retained."))return;try{const result=await APP.deleteIngredient(ing.id);draw();notice(result.archived?"Ingredient archived.":"Ingredient deleted.");}catch(err){notice(err.message,true);}return;}
- const pe=t.closest("[data-edit-purchase]");if(pe){const p=APP.state.purchases.find(x=>x.id===pe.dataset.editPurchase);if(!p)return;const q=prompt("Correct quantity (kg):",String(p.quantity));if(q===null)return;const price=prompt("Correct purchase price per kg (UGX):",String(p.unitPrice));if(price===null)return;try{await APP.updatePurchase(p.id,{...p,quantity:q,unitPrice:price});draw();notice("Purchase amended.");}catch(err){notice(err.message,true);}return;}
- const pd=t.closest("[data-delete-purchase]");if(pd){if(!confirm("Delete / void this purchase and reverse its stock movement?"))return;try{await APP.deletePurchase(pd.dataset.deletePurchase);draw();notice("Purchase deleted and stock reversed.");}catch(err){notice(err.message,true);}return;}
- const prod=t.closest("[data-edit-production]");if(prod){const p=APP.state.production.find(x=>x.id===prod.dataset.editProduction);if(!p)return;const q=prompt("Correct produced quantity (kg):",String(p.quantity));if(q===null)return;try{await APP.updateProduction(p.id,{quantity:q});draw();notice("Production updated.");}catch(err){notice(err.message,true);}return;}
- const pdel=t.closest("[data-delete-production]");if(pdel){if(!confirm("Delete this lot? Raw ingredients return only if finished feed remains available."))return;try{await APP.deleteProduction(pdel.dataset.deleteProduction);draw();notice("Production lot deleted and stock balanced.");}catch(err){notice(err.message,true);}return;}
- const ae=t.closest("[data-edit-allocation]");if(ae){const a=APP.state.allocations.find(x=>x.id===ae.dataset.editAllocation);if(!a)return;const q=prompt("Correct allocated quantity (kg):",String(a.quantity));if(q===null)return;try{await APP.updateAllocation(a.id,{batchId:a.batchId,formulaId:a.formulaId,animalGroup:a.animalGroup,quantity:q,date:a.date,notes:a.notes});draw();notice("Allocation updated.");}catch(err){notice(err.message,true);}return;}
- const ad=t.closest("[data-delete-allocation]");if(ad){if(!confirm("Delete this allocation? Only unused feed can be returned to store."))return;try{await APP.deleteAllocation(ad.dataset.deleteAllocation);draw();notice("Allocation deleted; unused stock returned.");}catch(err){notice(err.message,true);}return;}
- const ce=t.closest("[data-edit-consumption]");if(ce){const r=APP.state.consumption.find(x=>x.id===ce.dataset.editConsumption);if(!r)return;const q=prompt("Correct actual quantity consumed (kg):",String(r.quantity));if(q===null)return;try{const updated=await APP.updateConsumption(r.id,{quantity:q});await syncBatchConsumption(updated);draw();notice("Consumption and batch cost updated.");}catch(err){notice(err.message,true);}return;}
- const cd=t.closest("[data-delete-consumption]");if(cd){const r=APP.state.consumption.find(x=>x.id===cd.dataset.deleteConsumption);if(!r||!confirm("Delete this daily feed record and reverse its batch feed cost?"))return;try{await APP.deleteConsumption(r.id);await syncBatchConsumption(r,true);draw();notice("Daily use deleted and batch feed cost reversed.");}catch(err){notice(err.message,true);}return;}
+ const del=t.closest("[data-delete-formula]");if(del){if(!confirm("Delete or archive this formula? Linked production and stock history will be retained."))return;try{const result=await APP.deleteFormula(del.dataset.deleteFormula);draw();notify(result.archived?"Formula archived because it is linked.":"Formula deleted.");}catch(err){notify(err.message,true);}return;}
+ const ie=t.closest("[data-edit-ingredient]");if(ie){const ing=APP.getIngredient(ie.dataset.editIngredient);if(!ing)return;const p=prompt("Current landed price per kg (UGX):",String(ing.currentPrice));if(p===null)return;try{await APP.updateIngredient(ing.id,{currentPrice:p});draw();notify("Ingredient price updated.");}catch(err){notify(err.message,true);}return;}
+ const idel=t.closest("[data-delete-ingredient]");if(idel){const ing=APP.getIngredient(idel.dataset.deleteIngredient);if(!ing||!confirm("Delete or archive "+ing.name+"? Linked records will be retained."))return;try{const result=await APP.deleteIngredient(ing.id);draw();notify(result.archived?"Ingredient archived.":"Ingredient deleted.");}catch(err){notify(err.message,true);}return;}
+ const pe=t.closest("[data-edit-purchase]");if(pe){const p=APP.state.purchases.find(x=>x.id===pe.dataset.editPurchase);if(!p)return;const q=prompt("Correct quantity (kg):",String(p.quantity));if(q===null)return;const price=prompt("Correct purchase price per kg (UGX):",String(p.unitPrice));if(price===null)return;try{await APP.updatePurchase(p.id,{...p,quantity:q,unitPrice:price});draw();notify("Purchase amended.");}catch(err){notify(err.message,true);}return;}
+ const pd=t.closest("[data-delete-purchase]");if(pd){if(!confirm("Delete / void this purchase and reverse its stock movement?"))return;try{await APP.deletePurchase(pd.dataset.deletePurchase);draw();notify("Purchase deleted and stock reversed.");}catch(err){notify(err.message,true);}return;}
+ const prod=t.closest("[data-edit-production]");if(prod){const p=APP.state.production.find(x=>x.id===prod.dataset.editProduction);if(!p)return;const q=prompt("Correct produced quantity (kg):",String(p.quantity));if(q===null)return;try{await APP.updateProduction(p.id,{quantity:q});draw();notify("Production updated.");}catch(err){notify(err.message,true);}return;}
+ const pdel=t.closest("[data-delete-production]");if(pdel){if(!confirm("Delete this lot? Raw ingredients return only if finished feed remains available."))return;try{await APP.deleteProduction(pdel.dataset.deleteProduction);draw();notify("Production lot deleted and stock balanced.");}catch(err){notify(err.message,true);}return;}
+ const ae=t.closest("[data-edit-allocation]");if(ae){const a=APP.state.allocations.find(x=>x.id===ae.dataset.editAllocation);if(!a)return;const q=prompt("Correct allocated quantity (kg):",String(a.quantity));if(q===null)return;try{await APP.updateAllocation(a.id,{batchId:a.batchId,formulaId:a.formulaId,animalGroup:a.animalGroup,quantity:q,date:a.date,notes:a.notes});draw();notify("Allocation updated.");}catch(err){notify(err.message,true);}return;}
+ const ad=t.closest("[data-delete-allocation]");if(ad){if(!confirm("Delete this allocation? Only unused feed can be returned to store."))return;try{await APP.deleteAllocation(ad.dataset.deleteAllocation);draw();notify("Allocation deleted; unused stock returned.");}catch(err){notify(err.message,true);}return;}
+ const ce=t.closest("[data-edit-consumption]");if(ce){const r=APP.state.consumption.find(x=>x.id===ce.dataset.editConsumption);if(!r)return;const q=prompt("Correct actual quantity consumed (kg):",String(r.quantity));if(q===null)return;try{const updated=await APP.updateConsumption(r.id,{quantity:q});await syncBatchConsumption(updated);draw();notify("Consumption and batch cost updated.");}catch(err){notify(err.message,true);}return;}
+ const cd=t.closest("[data-delete-consumption]");if(cd){const r=APP.state.consumption.find(x=>x.id===cd.dataset.deleteConsumption);if(!r||!confirm("Delete this daily feed record and reverse its batch feed cost?"))return;try{await APP.deleteConsumption(r.id);await syncBatchConsumption(r,true);draw();notify("Daily use deleted and batch feed cost reversed.");}catch(err){notify(err.message,true);}return;}
 }
 function change(e){
  if(e.target.matches("[data-draft-qty]")){const i=Number(e.target.dataset.draftQty);if(draft.items[i])draft.items[i].quantity=e.target.value;const p=preview(),sum=$("#pigFeedTabContent .pig-feed-summary-row");if(sum)sum.innerHTML='<div><small>Recipe weight</small><b>'+fmt(p.weight)+' kg</b></div><div><small>Recipe cost</small><b>'+money(p.cost)+'</b></div><div><small>Cost/kg</small><b>'+(p.perKg===null?"Not available":money(p.perKg))+'</b></div>';return;}
