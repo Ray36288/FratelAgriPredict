@@ -96,12 +96,11 @@ function renderPerformance(){
 }
 function renderRecords(){return header("Farm records","A searchable history of activities across your pig batches.",'<button class="pig-btn pig-btn-primary" data-action="record">＋ Add record</button>')+'<section class="pig-panel"><h2>Recent activity</h2>'+recordRows(allRecords())+'</section>';}
 function render(){
- const titles={overview:"Farm overview",feed:"Feed Management",variables:"Variables",batches:"Production batches",breeding:"Breeding & reproduction",pregnant:"Pregnant mothers",genealogy:"Batch genealogy",performance:"Growth & performance",records:"Farm records"};
+ const titles={overview:"Farm overview",feed:"Feed Management",batches:"Production batches",breeding:"Breeding & reproduction",pregnant:"Pregnant mothers",genealogy:"Batch genealogy",performance:"Growth & performance",records:"Farm records"};
  $("#pigPageHeading").textContent=titles[view]||titles.overview;
- $(".pig-nav-link").forEach(x=>{const on=x.dataset.view===view;x.classList.toggle("active",on);if(on)x.setAttribute("aria-current","page");else x.removeAttribute("aria-current");});
+ $$(".pig-nav-link").forEach(x=>{const on=x.dataset.view===view;x.classList.toggle("active",on);if(on)x.setAttribute("aria-current","page");else x.removeAttribute("aria-current");});
  const content=$("#pigContent");
  if(view==="feed"&&window.PiggeryFeedUI){window.PiggeryFeedUI.render(content,batches);}
- else if(view==="variables"&&window.PiggeryFeedUI){window.PiggeryFeedUI.renderVariables(content,batches);}
  else{content.innerHTML=({overview:renderOverview,batches:renderBatches,breeding:renderBreeding,pregnant:renderPregnant,genealogy:renderGenealogy,performance:renderPerformance,records:renderRecords}[view]||renderOverview)();}
  content.querySelectorAll("button:not([type])").forEach(button=>{button.type="button";});
 }
