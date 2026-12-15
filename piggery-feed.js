@@ -33,6 +33,7 @@
     allocations: [],
     consumption: [],
     priceHistory: [],
+    feedingProfile: null,
     ownerId: null,
     batches: [],
     selectedBatch: "",
@@ -41,6 +42,143 @@
 
   let cloudSaveQueue = Promise.resolve();
   let cloudHydrationPromise = null;
+
+  function defaultFeedingProfile() {
+    return {
+      version: 1,
+      growOut: {
+        weeks: 30,
+        daysPerWeek: 7,
+        dailyIntakeKgPerHead: Array(30).fill(null),
+        stages: [
+          { id: "pre_starter_1", name: "Pre-starter 1", startWeek: 1, endWeek: 1, formulaId: "" },
+          { id: "pre_starter_2", name: "Pre-starter 2", startWeek: 2, endWeek: 6, formulaId: "" },
+          { id: "starter", name: "Starter", startWeek: 7, endWeek: 10, formulaId: "" },
+          { id: "grower", name: "Grower", startWeek: 11, endWeek: 16, formulaId: "" },
+          { id: "finisher", name: "Finisher", startWeek: 17, endWeek: 30, formulaId: "" }
+        ]
+      },
+      breeding: {
+        groups: {
+          boars: { dailyIntakeKgPerHead: null, formulaId: "" },
+          gilts: { dailyIntakeKgPerHead: null, formulaId: "" },
+          openSows: { dailyIntakeKgPerHead: null, formulaId: "" },
+          drySows: { dailyIntakeKgPerHead: null, formulaId: "" }
+        },
+        gestation: {
+          days: 115,
+          dailyIntakeKgPerHead: Array(115).fill(null),
+          formulaId: ""
+        },
+        lactation: {
+          days: 35,
+          dailyIntakeKgPerHead: Array(35).fill(null),
+          formulaId: ""
+        }
+      }
+    };
+  }
+
+  function normaliseFeedingProfile(input) {
+    const defaults = defaultFeedingProfile();
+    const source = input && typeof input === "object" && !Array.isArray(input) ? input : {};
+    const grow = source.growOut && typeof source.growOut === "object" ? source.growOut : {};
+    const oldGroups = source.breeding?.groups || {};
+    const oldWeekValues = Array.isArray(grow.dailyIntakeKgPerHead) ? grow.dailyIntakeKgPerHead : [];
+    const stages = Array.isArray(grow.stages) ? grow.stages : defaults.growOut.stages;
+    const groupKeys = ["boars", "gilts", "openSows", "drySows"];
+    const groups = {};
+    groupKeys.forEach(key => {
+      const prior = oldGroups[key] || source[key] || {};
+      const raw = prior.dailyIntakeKgPerHead;
+      groups[key] = {
+        dailyIntakeKgPerHead: raw === "" || raw === undefined ? null : raw,
+        formulaId: String(prior.formulaId || "")
+      };
+    });
+    const copyCurve = (section, length) => {
+      const raw = Array.isArray(section?.dailyIntakeKgPerHead) ? section.dailyIntakeKgPerHead : [];
+      return Array.from({ length }, (_, index) => {
+        const value = raw[index];
+        if (value === null || value === undefined || value === "") return null;
+        const parsed = Number(value);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+      });
+    };
+    return {
+      version: 1,
+      growOut: {
+        weeks: 30,
+        daysPerWeek: 7,
+        dailyIntakeKgPerHead: copyCurve({ dailyIntakeKgPerHead: oldWeekValues }, 30),
+        stages: stages.map((stage, index) => ({
+          id: String(stage.id || defaults.growOut.stages[index]?.id || "stage_" + (index + 1)),
+          name: String(stage.name || defaults.growOut.stages[index]?.name || "Stage " + (index + 1)),
+          startWeek: Number(stage.startWeek ?? defaults.growOut.stages[index]?.startWeek ?? 1),
+          endWeek: Number(stage.endWeek ?? defaults.growOut.stages[index]?.endWeek ?? 30),
+          formulaId: String(stage.formulaId || "")
+        }))
+      },
+      breeding: {
+        groups,
+        gestation: {
+          days: 115,
+          dailyIntakeKgPerHead: copyCurve(source.breeding?.gestation, 115),
+          formulaId: String(source.breeding?.gestation?.formulaId || "")
+        },
+        lactation: {
+          days: 35,
+          dailyIntakeKgPerHead: copyCurve(source.breeding?.lactation, 35),
+          formulaId: String(source.breeding?.lactation?.formulaId || "")
+        }
+      },
+      legacy: source.legacy && typeof source.legacy === "object" ? source.legacy : {}
+    };
+  }
+
+  function validateFeedingVariablesProfile(profile) {
+    const validateCurve = (values, label) => {
+      if (!Array.isArray(values)) throw new Error(label + " intake curve is invalid.");
+      values.forEach((value, index) => {
+        if (value === null || value === undefined || value === "") return;
+        const parsed = Number(value);
+        if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 100) {
+          throw new Error(label + " intake on row " + (index + 1) + " must be greater than 0 and no more than 100 kg per animal per day.");
+        }
+      });
+    };
+    validateCurve(profile.growOut.dailyIntakeKgPerHead, "Grow-out");
+    validateCurve(profile.breeding.gestation.dailyIntakeKgPerHead, "Gestation");
+    validateCurve(profile.breeding.lactation.dailyIntakeKgPerHead, "Lactation");
+    for (const [key, row] of Object.entries(profile.breeding.groups)) {
+      if (row.dailyIntakeKgPerHead !== null && row.dailyIntakeKgPerHead !== "") {
+        const value = Number(row.dailyIntakeKgPerHead);
+        if (!Number.isFinite(value) || value <= 0 || value > 100) {
+          throw new Error(key + " daily intake must be greater than 0 and no more than 100 kg per animal.");
+        }
+      }
+    }
+    const seenWeeks = new Set();
+    profile.growOut.stages.forEach(stage => {
+      const start = Number(stage.startWeek), end = Number(stage.endWeek);
+      if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end > 30 || end < start) {
+        throw new Error(stage.name + " must have a valid week range between Week 1 and Week 30.");
+      }
+      for (let week = start; week <= end; week++) {
+        if (seenWeeks.has(week)) throw new Error("Grow-out formula stages overlap at Week " + week + ".");
+        seenWeeks.add(week);
+      }
+      if (stage.formulaId && !state.formulas.some(formula => formula.id === stage.formulaId && formula.status === "active")) {
+        throw new Error("Choose an active saved formula for " + stage.name + ", or leave it unassigned.");
+      }
+    });
+    for (const section of [profile.breeding.gestation, profile.breeding.lactation, ...Object.values(profile.breeding.groups)]) {
+      if (section.formulaId && !state.formulas.some(formula => formula.id === section.formulaId && formula.status === "active")) {
+        throw new Error("One of the selected feeding formulas is no longer active. Choose an active formula.");
+      }
+    }
+    return true;
+  }
 
   async function loadState() {
     return hydrateFromCloud();
@@ -107,6 +245,12 @@
       arrayKeys.forEach(key => { state[key] = Array.isArray(remote[key]) ? remote[key] : []; });
       state.ingredients.forEach(ingredient => refreshActiveFormulaCosts(ingredient.id));
       state.batches = Array.isArray(remote.batches) ? remote.batches : [];
+      if (typeof window.FratelCloud.loadPiggeryFeedingProfile === "function") {
+        const savedProfile = await window.FratelCloud.loadPiggeryFeedingProfile();
+        state.feedingProfile = normaliseFeedingProfile(savedProfile);
+      } else {
+        state.feedingProfile = defaultFeedingProfile();
+      }
       state.ownerId = user.id;
       state.selectedBatch = state.batches.some(batch => batch.id === state.selectedBatch)
         ? state.selectedBatch : (state.batches[0]?.id || "");
@@ -1672,6 +1816,25 @@
     save: saveState,
     reload: hydrateFromCloud,
     hydrate: hydrateFromCloud,
+    getFeedingProfile() {
+      if (!state.feedingProfile) state.feedingProfile = defaultFeedingProfile();
+      return state.feedingProfile;
+    },
+    async saveFeedingProfile(profile) {
+      if (cloudHydrationPromise) await cloudHydrationPromise;
+      else if (!state.ownerId) await hydrateFromCloud();
+      const nextProfile = normaliseFeedingProfile(profile);
+      validateFeedingVariablesProfile(nextProfile);
+      if (!window.FratelCloud || typeof window.FratelCloud.savePiggeryFeedingProfile !== "function") {
+        throw new Error("Piggery Variables cloud storage is unavailable. Refresh the page and try again.");
+      }
+      const saved = await window.FratelCloud.savePiggeryFeedingProfile(nextProfile);
+      state.feedingProfile = normaliseFeedingProfile(saved);
+      document.dispatchEvent(new CustomEvent("agripredict:piggery-variables-updated", {
+        detail: { operation: "save", profile: state.feedingProfile }
+      }));
+      return state.feedingProfile;
+    },
     setBatches(batches, selectedId = "") {
       state.batches = Array.isArray(batches) ? batches : [];
       state.selectedBatch = state.batches.some(batch => batch.id === selectedId)
