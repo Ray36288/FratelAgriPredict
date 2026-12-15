@@ -13,7 +13,7 @@ const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth
 const date=v=>v?new Date(v+"T00:00:00").toLocaleDateString("en-UG",{day:"numeric",month:"short",year:"numeric"}):"—";
 const groups=[["piglets","Piglets / creep feed"],["weaners","Weaners"],["growers","Growers"],["finishers","Finishers"],["boars","Breeding boars"],["gilts","Replacement gilts"],["openSows","Open / served sows"],["gestatingSows","Pregnant mothers"],["lactatingSows","Lactating mothers"],["drySows","Dry / resting mothers"],["unclassifiedSows","Unclassified mothers"],["custom","Custom formula"]];
 const groupLabel=k=>groups.find(x=>x[0]===k)?.[1]||k||"Unassigned";
-let host=null,tab="variables",draft={name:"",stage:"custom",targetWeight:"",notes:"",items:[]},editingId=null,busy=false,timer=null;
+let host=null,tab="formulas",standaloneVariables=false,draft={name:"",stage:"custom",targetWeight:"",notes:"",items:[]},editingId=null,busy=false,timer=null;
 const formulas=()=>APP.state.formulas.filter(x=>x.status==="active");
 const ingredients=()=>APP.state.ingredients.filter(x=>x.active!==false);
 const batches=()=>APP.state.batches||[];
@@ -38,7 +38,7 @@ function groupOptions(batch){
  return rows.length?rows.map(x=>[x[0],groupLabel(x[0])+" · "+x[1]+" sows"]):[["unclassifiedSows","Unclassified mothers"]];
 }
 function tabs(){
- const rows=[["variables","Variables"],["formulas","Formulas"],["ingredients","Ingredients"],["purchases","Purchases"],["inventory","Inventory"],["production","Production"],["allocations","Allocation"],["consumption","Daily use"]];
+ const rows=[["formulas","Formulas"],["ingredients","Ingredients"],["purchases","Purchases"],["inventory","Inventory"],["production","Production"],["allocations","Allocation"],["consumption","Daily use"]];
  return '<div class="pig-feed-tabs">'+rows.map(x=>'<button type="button" data-pig-feed-tab="'+x[0]+'" class="'+(tab===x[0]?"active":"")+'">'+x[1]+'</button>').join("")+'</div>';
 }
 function preview(){
@@ -450,16 +450,37 @@ function change(e){
 }
 function draw(){
  if(!host)return;
- const content={variables:renderVariables,formulas:renderFormulas,ingredients:renderIngredients,purchases:renderPurchases,inventory:renderInventory,production:renderProduction,allocations:renderAllocations,consumption:renderConsumption}[tab]||renderVariables;
+ if(standaloneVariables){
+  host.innerHTML='<div id="pigVariablesPage">'+renderVariables()+'</div>';
+  return;
+ }
+ const content={formulas:renderFormulas,ingredients:renderIngredients,purchases:renderPurchases,inventory:renderInventory,production:renderProduction,allocations:renderAllocations,consumption:renderConsumption}[tab]||renderFormulas;
  host.innerHTML='<div id="pigFeedManagementRoot"><div class="pig-section-heading"><div><span class="pig-eyebrow">PIGGERY · FEED MANAGEMENT</span><h1>Feed Management</h1><p>Formula first, then ingredients, stock, production and actual consumption.</p></div><div class="pig-feed-header-actions">'+btn("Refresh",'data-pig-feed-refresh')+'</div></div>'+tabs()+'<div id="pigFeedTabContent">'+content()+'</div></div>';
  if(tab==="allocations")updateGroupSelect($("#pigFeedAllocationForm"));
  if(tab==="consumption")updateAllocationSelect($("#pigFeedConsumptionForm"));
 }
+function bindHost(){
+ if(!host.dataset.pigFeedBound){
+  host.dataset.pigFeedBound="true";
+  host.addEventListener("click",click);
+  host.addEventListener("submit",submit);
+  host.addEventListener("change",change);
+  host.addEventListener("input",onVariableInput);
+ }
+}
 function render(target,batchList){
  host=target||$("#pigContent");if(!host)return;
  APP.setBatches(Array.isArray(batchList)?batchList:batches());
- if(!host.dataset.pigFeedBound){host.dataset.pigFeedBound="true";host.addEventListener("click",click);host.addEventListener("submit",submit);host.addEventListener("change",change);host.addEventListener("input",onVariableInput);}
+ standaloneVariables=false;
+ bindHost();
  draw();
 }
-window.PiggeryFeedUI=Object.freeze({render,refresh:draw,getActiveTab:()=>tab});
+function renderVariablesPage(target,batchList){
+ host=target||$("#pigContent");if(!host)return;
+ APP.setBatches(Array.isArray(batchList)?batchList:batches());
+ standaloneVariables=true;
+ bindHost();
+ draw();
+}
+window.PiggeryFeedUI=Object.freeze({render,renderVariables:renderVariablesPage,refresh:draw,getActiveTab:()=>tab});
 })();
