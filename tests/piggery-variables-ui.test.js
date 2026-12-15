@@ -16,7 +16,7 @@ test("Piggery Variables is the first Feed Management tab and uses editable age-b
   assert.match(ui, /data-growout-weekly-head=/);
   assert.match(ui, /data-growout-weekly=/);
   assert.match(ui, /data-growout-cost=/);
-  assert.match(ui, /for\(let week=1;week<=GROWOUT_WEEKS;week\+\+\)/);
+  assert.match(ui, /Array\.from\(\{length:30\}/);
   assert.doesNotMatch(ui, /value="0\.08"/);
 });
 
@@ -37,6 +37,7 @@ test("Breeding animals have separate group, gestation-day and lactation-day inta
   assert.match(ui, /data-sow-curve-formula=/);
   assert.match(feed, /Array\(115\)\.fill\(null\)/);
   assert.match(feed, /Array\(35\)\.fill\(null\)/);
+  assert.match(feed, /unclassifiedSows/);
 });
 
 test("Live pigs are derived from recorded batches and current age, not typed into Variables", () => {
