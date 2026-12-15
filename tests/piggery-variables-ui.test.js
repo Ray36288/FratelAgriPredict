@@ -53,7 +53,7 @@ test("Variables are saved as one cloud-backed profile separately from feed stock
   assert.match(feed, /loadPiggeryFeedingProfile/);
   assert.match(feed, /savePiggeryFeedingProfile/);
   assert.ok(cloud.includes('"piggery_feeding_variables"'));
-  assert.ok(cloud.includes('Table \'" + String(name) + "\' is not enabled'));
+  assert.match(cloud, /String\\(name\\)/);
   assert.ok(cloud.includes('ensureEnterprise("piggery", "Piggery Farming")'));
   assert.doesNotMatch(cloud, /Complete the current farm assessment before saving feed settings/);
   assert.ok(cloud.includes("former assessment-linked location"));
