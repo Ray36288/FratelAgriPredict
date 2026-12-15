@@ -50,6 +50,23 @@ test("Lactating sows appear in Breeding stock and use the separate day-based lac
   assert.match(ui, /Lactating sows · intake by day after farrowing/);
 });
 
+test("Piggery Variables automatically save intake and formula edits without a manual save click", () => {
+  assert.match(ui, /function scheduleVariablesAutosave\(delay=700\)/);
+  assert.match(ui, /variablesEditRevision\+\+/);
+  assert.match(ui, /saveVariablesNow\(\)\.catch/);
+  assert.match(ui, /function saveVariablesNow\(force=false\)/);
+  assert.match(ui, /scheduleVariablesAutosave\(\);draw\(\);return;/);
+  assert.match(ui, /It is now safe to refresh/);
+  assert.match(ui, /focusout/);
+});
+
+test("A change made during a cloud save is retained for the next autosave", () => {
+  assert.match(feed, /const sourceProfile = profile/);
+  assert.match(feed, /const latestLocalProfile = normaliseFeedingProfile\(sourceProfile\)/);
+  assert.match(feed, /JSON\.stringify\(latestLocalProfile\) !== JSON\.stringify\(nextProfile\)/);
+  assert.match(feed, /changedDuringSave\s*\?\s*latestLocalProfile/);
+});
+
 test("Live pigs are derived from recorded batches and current age, not typed into Variables", () => {
   assert.match(ui, /E\.currentCount\(batch\)/);
   assert.match(ui, /E\.batchAgeWeeks\(batch,today\(\)\)/);
