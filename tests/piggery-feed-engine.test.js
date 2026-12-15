@@ -22,7 +22,9 @@ globalThis.FratelCloud = {
   saveFeedState: async (snapshot, enterpriseType) => {
     savedEnterpriseTypes.push(enterpriseType);
     return { enterpriseId: "piggery-enterprise-test" };
-  }
+  },
+  loadPiggeryFeedingProfile: async () => null,
+  savePiggeryFeedingProfile: async profile => profile
 };
 
 await import("../piggery-feed.js");
@@ -32,6 +34,13 @@ const activityDate = new Date().toISOString().slice(0, 10);
 test("Piggery feed lifecycle supports formula-first, stock-gated production and reproductive-group costing", async () => {
   assert.ok(APP, "Piggery feed engine must be available");
   await APP.hydrate();
+
+  const variables = APP.getFeedingProfile();
+  assert.equal(variables.growOut.dailyIntakeKgPerHead.length, 30);
+  assert.equal(variables.growOut.dailyIntakeKgPerHead[0], null);
+  assert.equal(variables.growOut.stages[0].startWeek, 1);
+  assert.equal(variables.breeding.gestation.dailyIntakeKgPerHead.length, 115);
+  assert.equal(variables.breeding.lactation.dailyIntakeKgPerHead.length, 35);
 
   const maize = await APP.addIngredient({
     name: "Test maize meal", category: "energy", unit: "kg", currentPrice: 1000
@@ -50,6 +59,14 @@ test("Piggery feed lifecycle supports formula-first, stock-gated production and 
   });
   assert.equal(formula.totalWeight, 10);
   assert.equal(formula.costPerKg, 1300);
+  variables.growOut.dailyIntakeKgPerHead[0] = 0.08;
+  variables.growOut.stages[0].formulaId = formula.id;
+  variables.breeding.gestation.dailyIntakeKgPerHead[0] = 2.2;
+  variables.breeding.gestation.formulaId = formula.id;
+  const savedVariables = await APP.saveFeedingProfile(variables);
+  assert.equal(savedVariables.growOut.dailyIntakeKgPerHead[0], 0.08);
+  assert.equal(savedVariables.growOut.stages[0].formulaId, formula.id);
+  assert.equal(savedVariables.breeding.gestation.dailyIntakeKgPerHead[0], 2.2);
   assert.equal(APP.rawStock(maize.id), 0);
   await assert.rejects(
     APP.produceFeed({ formulaId: formula.id, quantity: 10, date: activityDate }),
