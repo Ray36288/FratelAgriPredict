@@ -7,14 +7,9 @@ const feed = readFileSync(new URL("../piggery-feed.js", import.meta.url), "utf8"
 const html = readFileSync(new URL("../piggery-dashboard.html", import.meta.url), "utf8");
 const cloud = readFileSync(new URL("../cloud-data.js", import.meta.url), "utf8");
 
-test("Piggery Variables is a dedicated page, separate from the existing Feed Management tabs", () => {
-  const dashboard = readFileSync(new URL("../piggery-dashboard.js", import.meta.url), "utf8");
-  assert.match(ui, /let host=null,tab="formulas",standaloneVariables=false/);
-  assert.match(ui, /\[\["formulas","Formulas"\],\["ingredients","Ingredients"\]/);
-  assert.match(ui, /function renderVariablesPage/);
-  assert.match(ui, /renderVariables:renderVariablesPage/);
-  assert.match(dashboard, /view==="variables"&&window\.PiggeryFeedUI/);
-  assert.match(html, /data-view="variables"/);
+test("Piggery Variables is the first Feed Management tab and uses editable age-based intake rows", () => {
+  assert.match(ui, /let host=null,tab="variables"/);
+  assert.match(ui, /\[\["variables","Variables"\],\["formulas","Formulas"\]/);
   assert.match(ui, /data-growout-week=/);
   assert.match(ui, /data-growout-grams=/);
   assert.match(ui, /data-growout-heads=/);
@@ -63,13 +58,13 @@ test("Variables are saved as one cloud-backed profile separately from feed stock
   assert.doesNotMatch(cloud, /Complete the current farm assessment before saving feed settings/);
   assert.ok(cloud.includes("former assessment-linked location"));
   assert.ok(html.includes("cloud-data.js?v=20261215-3"));
-  assert.match(html, /piggery-feed-ui\.js\?v=20261215-4/);
+  assert.match(html, /piggery-feed-ui\.js\?v=20261215-3/);
 });
 
 
-test("Feed Management render helpers remain defined and action notifications use the correct helper", () => {
+test("Feed Management Variables render helpers are defined and action notifications use the correct helper", () => {
   assert.match(ui, /function selectHtml\(name,options,value=""/);
   assert.match(ui, /function notify\(msg,error=false\)/);
   assert.doesNotMatch(ui, /\bnotice\(/);
-  assert.match(html, /piggery-feed-ui\.js\?v=20261215-4/);
+  assert.match(html, /piggery-feed-ui\.js\?v=20261215-3/);
 });
