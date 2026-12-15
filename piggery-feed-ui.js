@@ -14,6 +14,7 @@ const date=v=>v?new Date(v+"T00:00:00").toLocaleDateString("en-UG",{day:"numeric
 const groups=[["piglets","Piglets / creep feed"],["weaners","Weaners"],["growers","Growers"],["finishers","Finishers"],["boars","Breeding boars"],["gilts","Replacement gilts"],["openSows","Open / served sows"],["gestatingSows","Pregnant mothers"],["lactatingSows","Lactating sows"],["drySows","Dry / resting mothers"],["unclassifiedSows","Unclassified mothers"],["custom","Custom formula"]];
 const groupLabel=k=>groups.find(x=>x[0]===k)?.[1]||k||"Unassigned";
 let host=null,tab="variables",draft={name:"",stage:"custom",targetWeight:"",notes:"",items:[]},editingId=null,busy=false,timer=null;
+let variablesSaveTimer=null,variablesSavePromise=null,variablesEditRevision=0,variablesSavedRevision=0;
 const formulas=()=>APP.state.formulas.filter(x=>x.status==="active");
 const ingredients=()=>APP.state.ingredients.filter(x=>x.active!==false);
 const batches=()=>APP.state.batches||[];
@@ -67,6 +68,35 @@ function formulaEditor(){
 const GROWOUT_WEEKS=30;
 const GROWOUT_KINDS=new Set(["piglets","weaners","growers","finishers"]);
 const formulaProfile=()=>APP.getFeedingProfile();
+function variableSaveStatus(message){const status=$("#pigVariablesSaveStatus");if(status)status.textContent=message;}
+function scheduleVariablesAutosave(delay=700){
+ variablesEditRevision++;
+ variableSaveStatus("Change detected — saving automatically to your farm account…");
+ clearTimeout(variablesSaveTimer);
+ variablesSaveTimer=setTimeout(()=>{saveVariablesNow().catch(()=>{});},delay);
+}
+function saveVariablesNow(force=false){
+ clearTimeout(variablesSaveTimer);variablesSaveTimer=null;
+ if(force&&variablesEditRevision===variablesSavedRevision)variablesEditRevision++;
+ if(variablesSavePromise)return variablesSavePromise;
+ const task=(async()=>{
+  try{
+   while(variablesSavedRevision<variablesEditRevision){
+    const savingRevision=variablesEditRevision;
+    variableSaveStatus("Saving Variables to your farm account…");
+    await APP.saveFeedingProfile(formulaProfile());
+    variablesSavedRevision=savingRevision;
+   }
+   variableSaveStatus("Saved to your farm account. It is now safe to refresh.");
+   return true;
+  }catch(error){
+   variableSaveStatus("Auto-save failed: "+(error.message||"Check your connection.")+" Your edits remain on screen; press Save Variables to retry.");
+   throw error;
+  }
+ })();
+ variablesSavePromise=task.finally(()=>{variablesSavePromise=null;});
+ return variablesSavePromise;
+}
 const formulaForId=id=>formulas().find(x=>x.id===id)||null;
 const costForFormula=id=>{const f=formulaForId(id);return f&&n(f.costPerKg)>0?n(f.costPerKg):null;};
 const formulaSelectOptions=()=>[['',"Select a saved formula"],...formulaOptions()];
@@ -255,7 +285,7 @@ function renderVariables(){
    '<div class="pig-variable-curve-heading"><b>Gestation formula</b>'+variableFormulaSelect(profile.breeding.gestation.formulaId,'data-sow-curve-formula="gestation"')+'</div><div class="pig-table-wrap"><table class="pig-table pig-variable-intake-table"><thead><tr><th>Gestation age</th><th>Daily intake (kg/sow)</th><th>Equivalent (g/sow/day)</th><th>Live sows (automatic)</th><th>Daily feed (kg)</th><th>Cost per day (UGX)</th></tr></thead><tbody>'+sowCurveRows(profile,breed,"gestation")+'</tbody></table></div>')+
   panel("Lactating sows · intake by day after farrowing","Enter the daily ration for each day after farrowing. Litter records supply the farrowing date used to calculate each sow's lactation day.",
    '<div class="pig-variable-curve-heading"><b>Lactation formula</b>'+variableFormulaSelect(profile.breeding.lactation.formulaId,'data-sow-curve-formula="lactation"')+'</div><div class="pig-table-wrap"><table class="pig-table pig-variable-intake-table"><thead><tr><th>Lactation age</th><th>Daily intake (kg/sow)</th><th>Equivalent (g/sow/day)</th><th>Live sows (automatic)</th><th>Daily feed (kg)</th><th>Cost per day (UGX)</th></tr></thead><tbody>'+sowCurveRows(profile,breed,"lactation")+'</tbody></table></div>')+
-  '<p class="pig-variable-footnote">Technical feeding guidance is not inserted as a default ration. Enter the farm&#39;s actual feeding programme and select the matching saved feed formula.</p><p id="pigVariablesSaveStatus" class="pig-variable-save-status" role="status" aria-live="polite">Unsaved edits stay on this screen until Save Variables is pressed.</p>';
+  '<p class="pig-variable-footnote">Technical feeding guidance is not inserted as a default ration. Enter the farm&#39;s actual feeding programme and select the matching saved feed formula. Changes are saved automatically after editing; wait for the saved confirmation before refreshing.</p><p id="pigVariablesSaveStatus" class="pig-variable-save-status" role="status" aria-live="polite">Your saved farm Variables are loaded. New edits will save automatically.</p>';
 }
 function refreshVariableSummary(){
  const target=$("#pigVariablesSummary");if(!target)return;
@@ -292,7 +322,7 @@ function updateVariableRow(type,key){
   row.querySelector('[data-sow-day-cost]')?.replaceChildren(document.createTextNode(feed===null?(heads?"Not available":"—"):cost===null?"Not available":money(feed*cost)));
  }
  refreshVariableSummary();
- const status=$("#pigVariablesSaveStatus");if(status)status.textContent="Unsaved intake edit. Calculations update immediately; press Save Variables to store the complete profile.";
+ scheduleVariablesAutosave();
 }
 function onVariableInput(e){
  const target=e.target,profile=formulaProfile();
@@ -402,10 +432,9 @@ async function click(e){
  const tabBtn=t.closest("[data-pig-feed-tab]");if(tabBtn){tab=tabBtn.dataset.pigFeedTab;draw();return;}
  if(t.closest("[data-pig-feed-refresh]")){try{await APP.reload();APP.setBatches(batches());draw();notify("Piggery feed records refreshed.");}catch(err){notify(err.message,true);}return;}
  if(t.closest("[data-save-variables]")){
-  const button=t.closest("[data-save-variables]"),status=$("#pigVariablesSaveStatus");if(button)button.disabled=true;
-  if(status)status.textContent="Saving Variables to your farm account…";
-  try{await APP.saveFeedingProfile(formulaProfile());if(status)status.textContent="Variables saved successfully to the cloud.";notify("Piggery Variables saved.");}
-  catch(err){if(status)status.textContent="Save failed: "+(err.message||"Check your connection and try again.");notify(err.message||"Variables could not be saved.",true);}
+  const button=t.closest("[data-save-variables]");if(button)button.disabled=true;
+  try{await saveVariablesNow(true);notify("Piggery Variables saved.");}
+  catch(err){notify(err.message||"Variables could not be saved.",true);}
   finally{if(button)button.disabled=false;}return;
  }
  if(t.closest("[data-clear-variables]")){
@@ -414,7 +443,7 @@ async function click(e){
   Object.values(p.breeding.groups).forEach(x=>{x.dailyIntakeKgPerHead=null;x.formulaId="";});
   p.breeding.gestation.dailyIntakeKgPerHead=Array(115).fill(null);p.breeding.gestation.formulaId="";
   p.breeding.lactation.dailyIntakeKgPerHead=Array(35).fill(null);p.breeding.lactation.formulaId="";
-  draw();const status=$("#pigVariablesSaveStatus");if(status)status.textContent="Values cleared on screen. Press Save Variables to confirm.";return;
+  draw();scheduleVariablesAutosave(100);return;
  }
  const add=t.closest("[data-add-draft]");if(add){const id=add.dataset.addDraft,q=$('[data-library-qty="'+CSS.escape(id)+'"]'),qty=n(q?.value);if(!(qty>0))return notify("Enter an ingredient quantity greater than zero.",true);const old=draft.items.find(x=>x.ingredientId===id);if(old)old.quantity=n(old.quantity)+qty;else draft.items.push({ingredientId:id,quantity:qty});draw();return;}
  const remove=t.closest("[data-remove-draft]");if(remove){draft.items.splice(Number(remove.dataset.removeDraft),1);draw();return;}
@@ -433,21 +462,22 @@ async function click(e){
  const cd=t.closest("[data-delete-consumption]");if(cd){const r=APP.state.consumption.find(x=>x.id===cd.dataset.deleteConsumption);if(!r||!confirm("Delete this daily feed record and reverse its batch feed cost?"))return;try{await APP.deleteConsumption(r.id);await syncBatchConsumption(r,true);draw();notify("Daily use deleted and batch feed cost reversed.");}catch(err){notify(err.message,true);}return;}
 }
 function change(e){
+ if(e.target.matches("[data-growout-week],[data-sow-group-intake],[data-sow-day-intake]")){scheduleVariablesAutosave(150);return;}
  if(e.target.matches("[data-draft-qty]")){const i=Number(e.target.dataset.draftQty);if(draft.items[i])draft.items[i].quantity=e.target.value;const p=preview(),sum=$("#pigFeedTabContent .pig-feed-summary-row");if(sum)sum.innerHTML='<div><small>Recipe weight</small><b>'+fmt(p.weight)+' kg</b></div><div><small>Recipe cost</small><b>'+money(p.cost)+'</b></div><div><small>Cost/kg</small><b>'+(p.perKg===null?"Not available":money(p.perKg))+'</b></div>';return;}
  if(e.target.matches("[data-stage-start]")||e.target.matches("[data-stage-end]")){
   const id=e.target.dataset.stageStart||e.target.dataset.stageEnd,stage=formulaProfile().growOut.stages.find(x=>x.id===id);
   if(stage){if(e.target.matches("[data-stage-start]"))stage.startWeek=Number(e.target.value);else stage.endWeek=Number(e.target.value);}
-  draw();return;
+  scheduleVariablesAutosave();draw();return;
  }
  if(e.target.matches("[data-stage-formula]")){
   const stage=formulaProfile().growOut.stages.find(x=>x.id===e.target.dataset.stageFormula);
-  if(stage)stage.formulaId=e.target.value;draw();return;
+  if(stage)stage.formulaId=e.target.value;scheduleVariablesAutosave();draw();return;
  }
  if(e.target.matches("[data-sow-group-formula]")){
-  formulaProfile().breeding.groups[e.target.dataset.sowGroupFormula].formulaId=e.target.value;draw();return;
+  formulaProfile().breeding.groups[e.target.dataset.sowGroupFormula].formulaId=e.target.value;scheduleVariablesAutosave();draw();return;
  }
  if(e.target.matches("[data-sow-curve-formula]")){
-  formulaProfile().breeding[e.target.dataset.sowCurveFormula].formulaId=e.target.value;draw();return;
+  formulaProfile().breeding[e.target.dataset.sowCurveFormula].formulaId=e.target.value;scheduleVariablesAutosave();draw();return;
  }
  if(e.target.name==="batchId"&&e.target.closest("#pigFeedAllocationForm"))updateGroupSelect(e.target.form);
  if(e.target.name==="batchId"&&e.target.closest("#pigFeedConsumptionForm"))updateAllocationSelect(e.target.form);
@@ -463,7 +493,7 @@ function draw(){
 function render(target,batchList){
  host=target||$("#pigContent");if(!host)return;
  APP.setBatches(Array.isArray(batchList)?batchList:batches());
- if(!host.dataset.pigFeedBound){host.dataset.pigFeedBound="true";host.addEventListener("click",click);host.addEventListener("submit",submit);host.addEventListener("change",change);host.addEventListener("input",onVariableInput);}
+ if(!host.dataset.pigFeedBound){host.dataset.pigFeedBound="true";host.addEventListener("click",click);host.addEventListener("submit",submit);host.addEventListener("change",change);host.addEventListener("input",onVariableInput);host.addEventListener("focusout",e=>{if(e.target.matches("[data-growout-week],[data-sow-group-intake],[data-sow-day-intake]"))scheduleVariablesAutosave(150);});}
  draw();
 }
 window.PiggeryFeedUI=Object.freeze({render,refresh:draw,getActiveTab:()=>tab});
