@@ -63,7 +63,8 @@
           boars: { dailyIntakeKgPerHead: null, formulaId: "" },
           gilts: { dailyIntakeKgPerHead: null, formulaId: "" },
           openSows: { dailyIntakeKgPerHead: null, formulaId: "" },
-          drySows: { dailyIntakeKgPerHead: null, formulaId: "" }
+          drySows: { dailyIntakeKgPerHead: null, formulaId: "" },
+          unclassifiedSows: { dailyIntakeKgPerHead: null, formulaId: "" }
         },
         gestation: {
           days: 115,
@@ -85,8 +86,8 @@
     const grow = source.growOut && typeof source.growOut === "object" ? source.growOut : {};
     const oldGroups = source.breeding?.groups || {};
     const oldWeekValues = Array.isArray(grow.dailyIntakeKgPerHead) ? grow.dailyIntakeKgPerHead : [];
-    const stages = Array.isArray(grow.stages) ? grow.stages : defaults.growOut.stages;
-    const groupKeys = ["boars", "gilts", "openSows", "drySows"];
+    const stages = Array.isArray(grow.stages) && grow.stages.length ? grow.stages : defaults.growOut.stages;
+    const groupKeys = ["boars", "gilts", "openSows", "drySows", "unclassifiedSows"];
     const groups = {};
     groupKeys.forEach(key => {
       const prior = oldGroups[key] || source[key] || {};
@@ -132,7 +133,9 @@
           formulaId: String(source.breeding?.lactation?.formulaId || "")
         }
       },
-      legacy: source.legacy && typeof source.legacy === "object" ? source.legacy : {}
+      legacy: source.legacy && typeof source.legacy === "object"
+        ? source.legacy
+        : (Object.keys(source).length ? { previousFeedingProfile: source } : {})
     };
   }
 
