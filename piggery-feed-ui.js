@@ -14,7 +14,7 @@ const date=v=>v?new Date(v+"T00:00:00").toLocaleDateString("en-UG",{day:"numeric
 const groups=[["piglets","Piglets / creep feed"],["weaners","Weaners"],["growers","Growers"],["finishers","Finishers"],["boars","Breeding boars"],["gilts","Replacement gilts"],["openSows","Open / served sows"],["gestatingSows","Pregnant mothers"],["lactatingSows","Lactating sows"],["drySows","Dry / resting mothers"],["unclassifiedSows","Unclassified mothers"],["custom","Custom formula"]];
 const groupLabel=k=>groups.find(x=>x[0]===k)?.[1]||k||"Unassigned";
 let host=null,tab="variables",draft={name:"",stage:"custom",targetWeight:"",notes:"",items:[]},editingId=null,busy=false,timer=null;
-let variablesSaveTimer=null,variablesSavePromise=null,variablesEditRevision=0,variablesSavedRevision=0;
+let variablesSaveTimer=null,variablesSavePromise=null,variablesEditRevision=0,variablesSavedRevision=0,localDraftRestoredOwner="";
 const formulas=()=>APP.state.formulas.filter(x=>x.status==="active");
 const ingredients=()=>APP.state.ingredients.filter(x=>x.active!==false);
 const batches=()=>APP.state.batches||[];
@@ -69,7 +69,37 @@ const GROWOUT_WEEKS=30;
 const GROWOUT_KINDS=new Set(["piglets","weaners","growers","finishers"]);
 const formulaProfile=()=>APP.getFeedingProfile();
 function variableSaveStatus(message){const status=$("#pigVariablesSaveStatus");if(status)status.textContent=message;}
+function variableDraftKey(){
+ const owner=APP.state?.ownerId;
+ return owner?"fratel_piggery_variables_draft_v1:"+String(owner):"";
+}
+function cacheVariablesDraft(){
+ const key=variableDraftKey();if(!key)return;
+ try{localStorage.setItem(key,JSON.stringify({ownerId:String(APP.state.ownerId),savedAt:Date.now(),profile:formulaProfile()}));}catch(_error){}
+}
+function clearVariablesDraft(){
+ const key=variableDraftKey();if(!key)return;
+ try{localStorage.removeItem(key);}catch(_error){}
+}
+function restoreLocalVariablesDraft(){
+ const owner=APP.state?.ownerId;if(!owner||localDraftRestoredOwner===String(owner))return;
+ localDraftRestoredOwner=String(owner);
+ const key=variableDraftKey();if(!key)return;
+ try{
+  const raw=localStorage.getItem(key);if(!raw)return;
+  const saved=JSON.parse(raw),profile=saved?.profile;
+  if(String(saved?.ownerId)!==String(owner)||!Array.isArray(profile?.growOut?.dailyIntakeKgPerHead)||!profile?.breeding?.groups)return;
+  const current=formulaProfile();
+  current.version=profile.version||current.version;
+  current.growOut=profile.growOut;
+  current.breeding=profile.breeding;
+  if(profile.legacy)current.legacy=profile.legacy;
+  scheduleVariablesAutosave(100);
+  variableSaveStatus("Recovered unsaved changes from this browser. Saving them to your farm account…");
+ }catch(_error){}
+}
 function scheduleVariablesAutosave(delay=700){
+ cacheVariablesDraft();
  variablesEditRevision++;
  variableSaveStatus("Change detected — saving automatically to your farm account…");
  clearTimeout(variablesSaveTimer);
@@ -87,6 +117,7 @@ function saveVariablesNow(force=false){
     await APP.saveFeedingProfile(formulaProfile());
     variablesSavedRevision=savingRevision;
    }
+   clearVariablesDraft();
    variableSaveStatus("Saved to your farm account. It is now safe to refresh.");
    return true;
   }catch(error){
@@ -485,6 +516,7 @@ function change(e){
 }
 function draw(){
  if(!host)return;
+ if(tab==="variables")restoreLocalVariablesDraft();
  const content={variables:renderVariables,formulas:renderFormulas,ingredients:renderIngredients,purchases:renderPurchases,inventory:renderInventory,production:renderProduction,allocations:renderAllocations,consumption:renderConsumption}[tab]||renderVariables;
  host.innerHTML='<div id="pigFeedManagementRoot"><div class="pig-section-heading"><div><span class="pig-eyebrow">PIGGERY · FEED MANAGEMENT</span><h1>Feed Management</h1><p>Formula first, then ingredients, stock, production and actual consumption.</p></div><div class="pig-feed-header-actions">'+btn("Refresh",'data-pig-feed-refresh')+'</div></div>'+tabs()+'<div id="pigFeedTabContent">'+content()+'</div></div>';
  if(tab==="allocations")updateGroupSelect($("#pigFeedAllocationForm"));
