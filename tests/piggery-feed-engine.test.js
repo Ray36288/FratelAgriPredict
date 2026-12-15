@@ -63,10 +63,13 @@ test("Piggery feed lifecycle supports formula-first, stock-gated production and 
   variables.growOut.stages[0].formulaId = formula.id;
   variables.breeding.gestation.dailyIntakeKgPerHead[0] = 2.2;
   variables.breeding.gestation.formulaId = formula.id;
+  variables.breeding.groups.unclassifiedSows.dailyIntakeKgPerHead = 1.5;
+  variables.breeding.groups.unclassifiedSows.formulaId = formula.id;
   const savedVariables = await APP.saveFeedingProfile(variables);
   assert.equal(savedVariables.growOut.dailyIntakeKgPerHead[0], 0.08);
   assert.equal(savedVariables.growOut.stages[0].formulaId, formula.id);
   assert.equal(savedVariables.breeding.gestation.dailyIntakeKgPerHead[0], 2.2);
+  assert.equal(savedVariables.breeding.groups.unclassifiedSows.dailyIntakeKgPerHead, 1.5);
   assert.equal(APP.rawStock(maize.id), 0);
   await assert.rejects(
     APP.produceFeed({ formulaId: formula.id, quantity: 10, date: activityDate }),
