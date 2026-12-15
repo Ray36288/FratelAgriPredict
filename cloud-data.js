@@ -15,7 +15,7 @@
     "finished_feed_movements", "feed_allocations", "feed_consumption",
     "farm_transactions", "farm_price_history", "forecast_runs",
     "forecast_scenarios", "broiler_workbook_models", "broiler_capex_assets", "inventory_items", "inventory_movements",
-    "layer_enterprise_data", "piggery_farm_profiles"
+    "layer_enterprise_data", "piggery_farm_profiles", "piggery_feeding_variables"
   ]);
 
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
