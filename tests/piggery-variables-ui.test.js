@@ -89,7 +89,7 @@ test("Variables are saved as one cloud-backed profile separately from feed stock
   assert.doesNotMatch(cloud, /Complete the current farm assessment before saving feed settings/);
   assert.ok(cloud.includes("former assessment-linked location"));
   assert.ok(html.includes("cloud-data.js?v=20261215-3"));
-  assert.match(html, /piggery-feed-ui\.js\?v=20261215-6/);
+  assert.match(html, /piggery-feed-ui\.js\?v=20261215-7/);
 });
 
 
@@ -97,5 +97,15 @@ test("Feed Management Variables render helpers are defined and action notificati
   assert.match(ui, /function selectHtml\(name,options,value=""/);
   assert.match(ui, /function notify\(msg,error=false\)/);
   assert.doesNotMatch(ui, /\bnotice\(/);
-  assert.match(html, /piggery-feed-ui\.js\?v=20261215-6/);
+  assert.match(html, /piggery-feed-ui\.js\?v=20261215-7/);
+});
+test("The Feed Management refresh action waits for pending Variables autosave before reloading cloud data", () => {
+  const clickStart = ui.indexOf("async function click(e)");
+  const clickEnd = ui.indexOf("function change(e)", clickStart);
+  const handler = ui.slice(clickStart, clickEnd);
+  const refreshStart = handler.indexOf('if(t.closest("[data-pig-feed-refresh]"))');
+  const refreshEnd = handler.indexOf('if(t.closest("[data-save-variables]"))', refreshStart);
+  const refresh = handler.slice(refreshStart, refreshEnd);
+  assert.ok(refreshStart >= 0 && refreshEnd > refreshStart);
+  assert.ok(refresh.indexOf('await saveVariablesNow()') < refresh.indexOf('await APP.reload()'));
 });
