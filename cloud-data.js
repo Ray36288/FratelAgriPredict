@@ -7,6 +7,7 @@
 (() => {
   "use strict";
 
+  // Version 20261215-3: includes the standalone piggery Variables profile table.
   const TABLES = new Set([
     "farms", "farm_enterprises", "livestock_batches", "livestock_records",
     "production_records", "feed_ingredients", "feed_suppliers",
@@ -15,7 +16,8 @@
     "finished_feed_movements", "feed_allocations", "feed_consumption",
     "farm_transactions", "farm_price_history", "forecast_runs",
     "forecast_scenarios", "broiler_workbook_models", "broiler_capex_assets", "inventory_items", "inventory_movements",
-    "layer_enterprise_data", "piggery_farm_profiles", "piggery_feeding_variables"
+    "layer_enterprise_data", "piggery_farm_profiles",
+    "piggery_feeding_variables"
   ]);
 
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -172,7 +174,7 @@
   }
 
   function table(name) {
-    if (!TABLES.has(name)) throw new Error("This table is not enabled in the AgriPredict data service.");
+    if (!TABLES.has(name)) throw new Error("Table '" + String(name) + "' is not enabled in the AgriPredict data service.");
     return client().from(name);
   }
 
