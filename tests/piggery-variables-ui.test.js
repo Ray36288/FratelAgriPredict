@@ -41,6 +41,15 @@ test("Breeding animals have separate group, gestation-day and lactation-day inta
   assert.match(feed, /unclassifiedSows/);
 });
 
+test("Lactating sows appear in Breeding stock and use the separate day-based lactation curve", () => {
+  assert.match(ui, /lactatingSows:0/);
+  assert.match(ui, /groups\.lactatingSows\+\+/);
+  assert.match(ui, /\["lactatingSows","Lactating sows"\]/);
+  assert.match(ui, /if\(key==="lactatingSows"\)/);
+  assert.match(ui, /Daily intake and formula are managed in the Lactation section below/);
+  assert.match(ui, /Lactating sows · intake by day after farrowing/);
+});
+
 test("Live pigs are derived from recorded batches and current age, not typed into Variables", () => {
   assert.match(ui, /E\.currentCount\(batch\)/);
   assert.match(ui, /E\.batchAgeWeeks\(batch,today\(\)\)/);
