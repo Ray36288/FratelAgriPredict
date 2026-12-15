@@ -461,7 +461,7 @@ async function submit(e){
 async function click(e){
  const t=e.target;
  const tabBtn=t.closest("[data-pig-feed-tab]");if(tabBtn){tab=tabBtn.dataset.pigFeedTab;draw();return;}
- if(t.closest("[data-pig-feed-refresh]")){try{await APP.reload();APP.setBatches(batches());draw();notify("Piggery feed records refreshed.");}catch(err){notify(err.message,true);}return;}
+ if(t.closest("[data-pig-feed-refresh]")){try{if(tab==="variables")await saveVariablesNow();await APP.reload();APP.setBatches(batches());draw();notify("Piggery feed records refreshed.");}catch(err){notify(err.message||"Refresh cancelled. Your unsaved Variables remain in this browser.",true);}return;}
  if(t.closest("[data-save-variables]")){
   const button=t.closest("[data-save-variables]");if(button)button.disabled=true;
   try{await saveVariablesNow(true);notify("Piggery Variables saved.");}
