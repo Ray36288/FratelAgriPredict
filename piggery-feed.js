@@ -1826,13 +1826,18 @@
     async saveFeedingProfile(profile) {
       if (cloudHydrationPromise) await cloudHydrationPromise;
       else if (!state.ownerId) await hydrateFromCloud();
-      const nextProfile = normaliseFeedingProfile(profile);
+      const sourceProfile = profile;
+      const nextProfile = normaliseFeedingProfile(sourceProfile);
       validateFeedingVariablesProfile(nextProfile);
       if (!window.FratelCloud || typeof window.FratelCloud.savePiggeryFeedingProfile !== "function") {
         throw new Error("Piggery Variables cloud storage is unavailable. Refresh the page and try again.");
       }
       const saved = await window.FratelCloud.savePiggeryFeedingProfile(nextProfile);
-      state.feedingProfile = normaliseFeedingProfile(saved);
+      // Preserve edits made while this network write was in flight. The UI autosave
+      // loop sees the newer revision and immediately sends it in the next write.
+      const latestLocalProfile = normaliseFeedingProfile(sourceProfile);
+      const changedDuringSave = JSON.stringify(latestLocalProfile) !== JSON.stringify(nextProfile);
+      state.feedingProfile = changedDuringSave ? latestLocalProfile : normaliseFeedingProfile(saved);
       document.dispatchEvent(new CustomEvent("agripredict:piggery-variables-updated", {
         detail: { operation: "save", profile: state.feedingProfile }
       }));
