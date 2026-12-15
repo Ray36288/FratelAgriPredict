@@ -11,7 +11,7 @@ const money=v=>"UGX "+Math.round(n(v)).toLocaleString("en-UG");
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");};
 const date=v=>v?new Date(v+"T00:00:00").toLocaleDateString("en-UG",{day:"numeric",month:"short",year:"numeric"}):"—";
-const groups=[["piglets","Piglets / creep feed"],["weaners","Weaners"],["growers","Growers"],["finishers","Finishers"],["boars","Breeding boars"],["gilts","Replacement gilts"],["openSows","Open / served sows"],["gestatingSows","Pregnant mothers"],["lactatingSows","Lactating mothers"],["drySows","Dry / resting mothers"],["unclassifiedSows","Unclassified mothers"],["custom","Custom formula"]];
+const groups=[["piglets","Piglets / creep feed"],["weaners","Weaners"],["growers","Growers"],["finishers","Finishers"],["boars","Breeding boars"],["gilts","Replacement gilts"],["openSows","Open / served sows"],["gestatingSows","Pregnant mothers"],["lactatingSows","Lactating sows"],["drySows","Dry / resting mothers"],["unclassifiedSows","Unclassified mothers"],["custom","Custom formula"]];
 const groupLabel=k=>groups.find(x=>x[0]===k)?.[1]||k||"Unassigned";
 let host=null,tab="variables",draft={name:"",stage:"custom",targetWeight:"",notes:"",items:[]},editingId=null,busy=false,timer=null;
 const formulas=()=>APP.state.formulas.filter(x=>x.status==="active");
@@ -93,7 +93,7 @@ function daysFromDate(value){
 }
 function breedingCounts(){
  const E=window.FratelPiggeryEngine;
- const groups={boars:0,gilts:0,openSows:0,drySows:0,unclassifiedSows:0};
+ const groups={boars:0,gilts:0,openSows:0,lactatingSows:0,drySows:0,unclassifiedSows:0};
  const gestationDays=Array(115).fill(0),lactationDays=Array(35).fill(0);
  let total=0,gestationUnknown=0,lactationUnknown=0,gestationLate=0,lactationLate=0,estimatedGestation=0,excessSows=0;
  activeVariablesBatches().forEach(batch=>{
@@ -113,6 +113,7 @@ function breedingCounts(){
     if(day===null){gestationUnknown++;return;}
     if(day>115){gestationLate++;return;}gestationDays[day-1]++;
    }else if(status==="lactating"){
+    groups.lactatingSows++;
     const day=daysFromDate(sow.lastFarrowingDate);
     if(day===null){lactationUnknown++;return;}
     if(day>35){lactationLate++;return;}lactationDays[day-1]++;
@@ -169,6 +170,10 @@ function growoutStats(profile,live){
  return {dailyFeed,dailyCost,missingIntake,missingFormula};
 }
 function breedingGroupRow(profile,count,key,label){
+ if(key==="lactatingSows"){
+  const heads=count.groups.lactatingSows||0;
+  return '<tr data-sow-group-row="lactatingSows"><td><b>'+label+'</b></td><td data-sow-heads="lactatingSows">'+fmt(heads)+'</td><td colspan="5"><span class="pig-footnote">Daily intake and formula are managed in the Lactation section below, by day after farrowing.</span></td></tr>';
+ }
  const row=profile.breeding.groups[key]||(profile.breeding.groups[key]={dailyIntakeKgPerHead:null,formulaId:""});
  const heads=count.groups[key]||0,intake=row.dailyIntakeKgPerHead===""?null:row.dailyIntakeKgPerHead;
  const feed=intake==null?null:Number(intake)*heads,cost=costForFormula(row.formulaId);
@@ -236,7 +241,7 @@ function renderVariables(){
  const profile=formulaProfile(),live=currentGrowoutCounts(),breed=breedingCounts(),grow=growoutStats(profile,live);
  const weeks=Array.from({length:30},(_,i)=>growoutRow(profile,live,i+1)).join("");
  const groups=[
-  ["boars","Breeding boars"],["gilts","Replacement gilts"],["openSows","Open / served sows"],["drySows","Dry / resting sows"],["unclassifiedSows","Unclassified mothers"]
+  ["boars","Breeding boars"],["gilts","Replacement gilts"],["openSows","Open / served sows"],["lactatingSows","Lactating sows"],["drySows","Dry / resting sows"],["unclassifiedSows","Unclassified mothers"]
  ].map(([k,label])=>breedingGroupRow(profile,breed,k,label)).join("");
  const stages=stageConfigurationRows(profile);
  return '<section class="pig-variable-intro"><div><span class="pig-eyebrow">PIGGERY · VARIABLES</span><h2>Daily feed intake and formula stages</h2><p>Enter what one pig consumes each day at its age. Animal counts come from farm records. FratelAgriPredict calculates total daily feed and cost using the selected formula.</p></div><div class="pig-variable-actions">'+btn("Clear intake values",'data-clear-variables')+'<button type="button" class="pig-btn pig-btn-primary" data-save-variables>Save Variables</button></div></section>'+
@@ -244,11 +249,11 @@ function renderVariables(){
   panel("Grow-out pigs · daily intake by age week","Enter kg per pig per day. The weekly intake per pig and total weekly feed are calculated from 7 days. No example intake figures are prefilled.",
    '<div class="pig-table-wrap"><table class="pig-table"><thead><tr><th>Feed stage</th><th>From week</th><th>To week</th><th>Saved formula</th><th>Formula cost/kg</th></tr></thead><tbody>'+stages+'</tbody></table></div><p class="pig-footnote">Stage names and week ranges follow the uploaded workbook as a starting structure. You can adjust the week bands and choose a farm formula for each stage.</p>'+
    '<div class="pig-table-wrap"><table class="pig-table pig-variable-intake-table"><thead><tr><th>Age</th><th>Stage</th><th>Daily intake (kg/pig)</th><th>Equivalent (g/pig/day)</th><th>Live pigs (automatic)</th><th>Daily feed for live pigs (kg)</th><th>Weekly intake per pig (kg)</th><th>Total weekly feed (kg)</th><th>Cost per day (UGX)</th></tr></thead><tbody>'+weeks+'</tbody></table></div>')+
-  panel("Breeding stock · daily feed per animal","Boars, replacement gilts, open / served sows, dry sows and unclassified mothers are kept separate from the grow-out intake curve.",
+  panel("Breeding stock · daily feed per animal","Boars, replacement gilts, open / served sows, lactating sows, dry sows and unclassified mothers are kept separate from the grow-out intake curve. Lactating sows use the separate day-after-farrowing intake curve below.",
    '<div class="pig-table-wrap"><table class="pig-table"><thead><tr><th>Animal group</th><th>Live animals (automatic)</th><th>Daily intake (kg/head)</th><th>Equivalent (g/head/day)</th><th>Daily feed (kg)</th><th>Saved formula</th><th>Cost per day (UGX)</th></tr></thead><tbody>'+groups+'</tbody></table></div><p class="pig-footnote">Unclassified mothers are shown separately. Register and identify them under Breeding & reproduction before assigning a more specific feeding group.</p>')+
   panel("Pregnant mothers · gestation intake by day","Enter the daily ration for each day of pregnancy. The sow's service date counts her gestation day; a recorded pregnancy week is used only as an estimate when a date is missing.",
    '<div class="pig-variable-curve-heading"><b>Gestation formula</b>'+variableFormulaSelect(profile.breeding.gestation.formulaId,'data-sow-curve-formula="gestation"')+'</div><div class="pig-table-wrap"><table class="pig-table pig-variable-intake-table"><thead><tr><th>Gestation age</th><th>Daily intake (kg/sow)</th><th>Equivalent (g/sow/day)</th><th>Live sows (automatic)</th><th>Daily feed (kg)</th><th>Cost per day (UGX)</th></tr></thead><tbody>'+sowCurveRows(profile,breed,"gestation")+'</tbody></table></div>')+
-  panel("Lactating mothers · intake by day after farrowing","Enter the daily ration for each day after farrowing. Litter records supply the farrowing date used to calculate each sow's lactation day.",
+  panel("Lactating sows · intake by day after farrowing","Enter the daily ration for each day after farrowing. Litter records supply the farrowing date used to calculate each sow's lactation day.",
    '<div class="pig-variable-curve-heading"><b>Lactation formula</b>'+variableFormulaSelect(profile.breeding.lactation.formulaId,'data-sow-curve-formula="lactation"')+'</div><div class="pig-table-wrap"><table class="pig-table pig-variable-intake-table"><thead><tr><th>Lactation age</th><th>Daily intake (kg/sow)</th><th>Equivalent (g/sow/day)</th><th>Live sows (automatic)</th><th>Daily feed (kg)</th><th>Cost per day (UGX)</th></tr></thead><tbody>'+sowCurveRows(profile,breed,"lactation")+'</tbody></table></div>')+
   '<p class="pig-variable-footnote">Technical feeding guidance is not inserted as a default ration. Enter the farm&#39;s actual feeding programme and select the matching saved feed formula.</p><p id="pigVariablesSaveStatus" class="pig-variable-save-status" role="status" aria-live="polite">Unsaved edits stay on this screen until Save Variables is pressed.</p>';
 }
