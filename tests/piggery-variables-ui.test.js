@@ -58,6 +58,11 @@ test("Piggery Variables automatically save intake and formula edits without a ma
   assert.match(ui, /scheduleVariablesAutosave\(\);draw\(\);return;/);
   assert.match(ui, /It is now safe to refresh/);
   assert.match(ui, /focusout/);
+  assert.match(ui, /function cacheVariablesDraft\(\)/);
+  assert.match(ui, /localStorage\.setItem/);
+  assert.match(ui, /function restoreLocalVariablesDraft\(\)/);
+  assert.match(ui, /restoreLocalVariablesDraft\(\)/);
+  assert.match(ui, /clearVariablesDraft\(\)/);
 });
 
 test("A change made during a cloud save is retained for the next autosave", () => {
@@ -84,7 +89,7 @@ test("Variables are saved as one cloud-backed profile separately from feed stock
   assert.doesNotMatch(cloud, /Complete the current farm assessment before saving feed settings/);
   assert.ok(cloud.includes("former assessment-linked location"));
   assert.ok(html.includes("cloud-data.js?v=20261215-3"));
-  assert.match(html, /piggery-feed-ui\.js\?v=20261215-5/);
+  assert.match(html, /piggery-feed-ui\.js\?v=20261215-6/);
 });
 
 
@@ -92,5 +97,5 @@ test("Feed Management Variables render helpers are defined and action notificati
   assert.match(ui, /function selectHtml\(name,options,value=""/);
   assert.match(ui, /function notify\(msg,error=false\)/);
   assert.doesNotMatch(ui, /\bnotice\(/);
-  assert.match(html, /piggery-feed-ui\.js\?v=20261215-5/);
+  assert.match(html, /piggery-feed-ui\.js\?v=20261215-6/);
 });
