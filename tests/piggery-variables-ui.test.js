@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 const ui = readFileSync(new URL("../piggery-feed-ui.js", import.meta.url), "utf8");
 const feed = readFileSync(new URL("../piggery-feed.js", import.meta.url), "utf8");
 const html = readFileSync(new URL("../piggery-dashboard.html", import.meta.url), "utf8");
+const cloud = readFileSync(new URL("../cloud-data.js", import.meta.url), "utf8");
 
 test("Piggery Variables is the first Feed Management tab and uses editable age-based intake rows", () => {
   assert.match(ui, /let host=null,tab="variables"/);
@@ -51,5 +52,9 @@ test("Variables are saved as one cloud-backed profile separately from feed stock
   assert.match(ui, /APP\.saveFeedingProfile\(formulaProfile\(\)\)/);
   assert.match(feed, /loadPiggeryFeedingProfile/);
   assert.match(feed, /savePiggeryFeedingProfile/);
-  assert.match(html, /piggery-feed-ui\.js\?v=20261215-1/);
+  assert.match(html, /piggery-feed-ui\.js\?v=20261215-2/);
+  assert.match(cloud, /piggery_feeding_variables/);
+  assert.match(cloud, /ensureEnterprise\("piggery", "Piggery Farming"\)/);
+  assert.doesNotMatch(cloud, /Complete the current farm assessment before saving feed settings/);
+  assert.match(cloud, /former assessment-linked location/);
 });
