@@ -53,7 +53,9 @@ test("Variables are saved as one cloud-backed profile separately from feed stock
   assert.match(feed, /loadPiggeryFeedingProfile/);
   assert.match(feed, /savePiggeryFeedingProfile/);
   assert.match(html, /piggery-feed-ui\.js\?v=20261215-2/);
-  assert.match(cloud, /piggery_feeding_variables/);
+  assert.match(cloud, /"layer_enterprise_data", "piggery_farm_profiles", "piggery_feeding_variables"/);
+  assert.match(cloud, /if \(!TABLES\.has\(name\)\)/);
+  assert.ok(html.includes("cloud-data.js?v=20261215-2"));
   assert.ok(html.includes("cloud-data.js?v=20261215-1"));
   assert.match(cloud, /ensureEnterprise\("piggery", "Piggery Farming"\)/);
   assert.doesNotMatch(cloud, /Complete the current farm assessment before saving feed settings/);
