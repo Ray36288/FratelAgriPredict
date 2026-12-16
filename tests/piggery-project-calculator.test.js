@@ -117,3 +117,11 @@ test("funding gap stays unknown until available project cash is entered", () => 
   const result = Engine.calculateProject(input);
   assert.equal(result.additionalFundingRequiredUGX, null);
 });
+test("blank mortality is not silently treated as zero", () => {
+  const input = baseInput({ mortalityPercent:"" });
+  input.currentBatches = [{ id:"b1", name:"Current growers", kind:"growers", liveCount:10, ageWeeks:0 }];
+  const result = Engine.calculateProject(input);
+  assert.equal(result.costComplete, false);
+  assert.equal(result.totalInvestmentUGX, null);
+  assert.ok(result.missingInputs.some(value => value.includes("mortality")));
+});
