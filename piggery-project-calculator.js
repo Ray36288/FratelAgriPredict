@@ -376,7 +376,7 @@
       const title = $('[data-formula-cost="' + formula.id + '"]', host);
       if (title) title.textContent = detail.costPerKg == null ? "Price incomplete" : money(detail.costPerKg) + " / kg";
     }
-    for (const input of $("[data-price-formula]", host)) {
+    for (const input of $$("[data-price-formula]", host)) {
       const formula = formulaById(input.dataset.priceFormula);
       const item = formula?.items?.find(row => String(row.ingredientId) === String(input.dataset.priceIngredient));
       if (!formula || !item) continue;
