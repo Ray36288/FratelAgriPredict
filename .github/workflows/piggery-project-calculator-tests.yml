@@ -1,0 +1,31 @@
+name: Piggery project calculator tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "piggery-project-calculator-engine.js"
+      - "tests/piggery-project-calculator.test.js"
+      - ".github/workflows/piggery-project-calculator-tests.yml"
+  pull_request:
+    paths:
+      - "piggery-project-calculator-engine.js"
+      - "tests/piggery-project-calculator.test.js"
+      - ".github/workflows/piggery-project-calculator-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  piggery-project-calculator:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run calculator tests
+        run: node --test tests/piggery-project-calculator.test.js
