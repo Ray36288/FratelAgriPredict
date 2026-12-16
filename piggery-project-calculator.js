@@ -34,7 +34,7 @@
     { id:"finisher", name:"Finisher", startWeek:17, endWeek:30 }
   ];
   let host = null, batches = [], ownerId = "", scenario = null, sourceFingerprint = "", lastResult = null, lastPayload = null;
-  let bound = false, saveTimer = null;
+  let bound = false, saveTimer = null, loadedOwnerId = "";
 
   function feed() { return window.PiggeryFeed; }
   function farmEngine() { return window.FratelPiggeryEngine; }
@@ -127,6 +127,7 @@
   }
   function loadScenario() {
     ownerId = String(feed()?.state?.ownerId || "");
+    loadedOwnerId = ownerId;
     const fresh = defaultScenario();
     sourceFingerprint = JSON.stringify({ growOut:profile().growOut, groups:profile().breeding?.groups, formulas:formulaList().map(item => item.id) });
     if (!ownerId) { scenario = fresh; return; }
@@ -211,7 +212,7 @@
     return used.map(formula => {
       const snapshot = formulaSnapshot(formula);
       const detail = Engine.formulaCost(snapshot, scenario.priceOverrides);
-      return '<section class="pig-project-formula-card"><div class="pig-project-formula-title"><div><b>' + esc(formula.name) + '</b><small>' + esc(formula.stage || "Saved feed formula") + '</small></div><strong>' + (detail.costPerKg == null ? "Price incomplete" : money(detail.costPerKg) + " / kg") + '</strong></div>' +
+      return '<section class="pig-project-formula-card"><div class="pig-project-formula-title"><div><b>' + esc(formula.name) + '</b><small>' + esc(formula.stage || "Saved feed formula") + '</small></div><strong data-formula-cost="' + esc(formula.id) + '">' + (detail.costPerKg == null ? "Price incomplete" : money(detail.costPerKg) + " / kg") + '</strong></div>' +
         '<div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Ingredient</th><th>Recipe quantity (kg)</th><th>Original price/kg</th><th>Price in this calculator (UGX/kg)</th><th>Line cost</th></tr></thead><tbody>' +
         snapshot.items.map(item => {
           const key = String(formula.id) + "::" + String(item.ingredientId);
@@ -369,7 +370,12 @@
     }
   }
   function updateFormulaPriceLines() {
-    for (const input of $$("[data-price-formula]", host)) {
+    for (const formula of formulaList()) {
+      const detail = Engine.formulaCost(formulaSnapshot(formula), scenario.priceOverrides);
+      const title = $('[data-formula-cost="' + formula.id + '"]', host);
+      if (title) title.textContent = detail.costPerKg == null ? "Price incomplete" : money(detail.costPerKg) + " / kg";
+    }
+    for (const input of $("[data-price-formula]", host)) {
       const formula = formulaById(input.dataset.priceFormula);
       const item = formula?.items?.find(row => String(row.ingredientId) === String(input.dataset.priceIngredient));
       if (!formula || !item) continue;
@@ -408,6 +414,7 @@
     const target = isCapital ? $("#pigProjectCapitalCosts", host) : $("#pigProjectOtherCosts", host);
     if (target) target.innerHTML = expenseRows(list, kind);
     scheduleSave();
+    recalculate(false);
   }
   function collectExpenseRows() {
     for (const kind of ["other","capital"]) {
@@ -465,7 +472,6 @@
       const key = String(target.dataset.priceFormula) + "::" + String(target.dataset.priceIngredient);
       scenario.priceOverrides[key] = target.value === "" ? "" : Number(target.value);
       updateFormulaPriceLines();
-      updateFormulaPriceSection();
     } else if (target.id === "pcSellingBasis") {
       scenario.settings.sellingBasis = target.value;
       updateSaleWeightVisibility();
@@ -514,7 +520,7 @@
       host.innerHTML = '<section class="pig-panel"><h2>Project Calculator unavailable</h2><p>Feed Management has not finished loading. Refresh the Piggery page and try again.</p></section>';
       return;
     }
-    if (!scenario || ownerId !== String(scenario.ownerId || ownerId)) loadScenario();
+    if (!scenario || loadedOwnerId !== ownerId) loadScenario();
     if (!bound) {
       host.addEventListener("input", handleInput);
       host.addEventListener("change", handleChange);
