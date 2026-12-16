@@ -89,7 +89,8 @@
     if (!Number.isInteger(targetWeeks) || targetWeeks < 1 || targetWeeks > 30) {
       throw new Error("Harvest age must be between Week 1 and Week 30 because the saved intake profile ends at Week 30.");
     }
-    const mortalityPct = number(settings.mortalityPercent);
+    const mortalityProvided = finite(settings.mortalityPercent);
+    const mortalityPct = mortalityProvided ? Number(settings.mortalityPercent) : 0;
     if (mortalityPct < 0 || mortalityPct > 100) throw new Error("Mortality must be between 0% and 100%.");
 
     const formulas = new Map((p.formulas || []).map(formula => [String(formula.id), formula]));
@@ -197,6 +198,10 @@
         }
         dailyRows.push({ date, week, livePigs, feedKg, dailyCost });
       }
+      if (!mortalityProvided) {
+        complete = false;
+        missing.push((cohort.name || "Pig batch") + ": enter the expected mortality percentage; it is not assumed to be zero.");
+      }
       if (!complete) {
         growOutFeedComplete = false;
         missing.push((cohort.name || "Pig batch") + ": one or more remaining intake or formula-price values are missing.");
@@ -289,6 +294,10 @@
             addMonthlySpend(feedDate, "feedCostUGX", dailyCost);
           }
           dailyRows.push({ date: feedDate, week, livePigs, feedKg, dailyCost });
+        }
+        if (!mortalityProvided) {
+          complete = false;
+          missing.push("Planned batch " + numberOfNewBatches + ": enter the expected mortality percentage; it is not assumed to be zero.");
         }
         if (!complete) {
           growOutFeedComplete = false;
