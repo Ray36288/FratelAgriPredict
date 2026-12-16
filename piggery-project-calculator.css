@@ -1,0 +1,56 @@
+
+/* Piggery project calculator */
+#pigProjectCalculatorRoot{min-width:0}
+.pig-project-actions{display:flex;flex-wrap:wrap;gap:8px}
+.pig-project-save-status{margin:-7px 0 15px;color:var(--pig-muted);font-size:11px}
+.pig-project-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.pig-project-grid .pig-form-field{min-width:0}
+.pig-project-grid input,.pig-project-grid select,.pig-project-inline-input input,.pig-project-inline-input select,.pig-project-expense-row input,.pig-project-expense-row select,.pig-project-table input,.pig-project-table select{width:100%;min-height:39px;padding:8px 10px;border:1px solid #d4e0d6;border-radius:8px;background:#fff;color:var(--pig-ink);font:inherit;outline:none}
+.pig-project-grid input:focus,.pig-project-grid select:focus,.pig-project-inline-input input:focus,.pig-project-inline-input select:focus,.pig-project-expense-row input:focus,.pig-project-expense-row select:focus,.pig-project-table input:focus,.pig-project-table select:focus{border-color:#43a66b;box-shadow:0 0 0 3px #e7f5eb}
+.pig-project-inline-input{display:grid;grid-template-columns:minmax(70px,1fr) minmax(110px,1fr);gap:7px}
+.pig-project-stock-grid,.pig-project-metric-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
+.pig-project-metric{display:flex;flex-direction:column;gap:4px;min-width:0;padding:13px;border:1px solid var(--pig-line);border-radius:11px;background:#f9fbf9}
+.pig-project-metric small,.pig-project-metric span{color:var(--pig-muted);font-size:10px}
+.pig-project-metric strong{color:var(--pig-deep);font:800 18px Manrope,sans-serif;overflow-wrap:anywhere}
+.pig-project-table-wrap{width:100%;overflow:auto;border:1px solid #e8eee9;border-radius:10px;margin:10px 0}
+.pig-project-table{width:100%;min-width:650px;border-collapse:collapse;font-size:11px}
+.pig-project-table th,.pig-project-table td{padding:9px 10px;border-bottom:1px solid #edf1ed;text-align:left;vertical-align:middle;white-space:nowrap}
+.pig-project-table th{background:#f6f9f6;color:#718078;font-size:9px;text-transform:uppercase;letter-spacing:.4px}
+.pig-project-table td input,.pig-project-table td select{min-width:115px;max-width:210px}
+.pig-project-table td b{color:var(--pig-deep)}
+.pig-project-note{margin:10px 0 0;color:var(--pig-muted);font-size:10px;line-height:1.55}
+.pig-project-empty{padding:11px 0;color:var(--pig-muted);font-size:11px}
+.pig-project-formula-card{margin:12px 0;padding:13px;border:1px solid var(--pig-line);border-radius:11px;background:#fcfdfc}
+.pig-project-formula-title{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}
+.pig-project-formula-title b,.pig-project-formula-title small{display:block}
+.pig-project-formula-title b{color:var(--pig-deep);font-size:12px}
+.pig-project-formula-title small{margin-top:3px;color:var(--pig-muted);font-size:10px}
+.pig-project-formula-title strong{font-size:12px;white-space:nowrap}
+.pig-project-inline-summary{display:flex;flex-wrap:wrap;gap:9px 18px;margin:12px 0;font-size:11px;color:var(--pig-muted)}
+.pig-project-inline-summary b{color:var(--pig-deep)}
+.pig-project-heading-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pig-project-heading-row h2{margin:0}
+.pig-project-heading-row p{margin:4px 0 0;color:var(--pig-muted);font-size:11px}
+.pig-project-warning{margin-top:13px;padding:12px;border:1px solid #f1dfbb;border-radius:10px;background:#fffaf0;color:#755323;font-size:11px;line-height:1.5}
+.pig-project-warning ul{margin:7px 0 0;padding-left:19px}
+.pig-project-warning li{margin:3px 0}
+.pig-project-success{margin:12px 0 0;color:#24613b;font-size:11px}
+.pig-project-status{margin:10px 0 0;color:var(--pig-muted);font-size:11px}
+.pig-project-status[data-kind=success]{color:var(--pig-green)}
+.pig-project-status[data-kind=warning]{color:#94621d}
+.pig-project-status[data-kind=error]{color:var(--pig-danger)}
+.pig-project-expense-row{display:grid;grid-template-columns:minmax(150px,1.4fr) minmax(120px,1fr) minmax(110px,.9fr) auto;gap:8px;align-items:center;margin:8px 0}
+.pig-project-remove{padding:8px;border:0;background:transparent;color:var(--pig-danger);font-size:10px;font-weight:800}
+.pig-project-report-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:15px}
+.pig-project-report-heading h2{margin:4px 0}
+.pig-project-report-heading p{margin:0;color:var(--pig-muted);font-size:11px}
+.pig-project-warning-list{padding-left:20px;color:#795522;font-size:11px;line-height:1.6}
+@media(max-width:900px){.pig-project-stock-grid,.pig-project-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.pig-project-grid{grid-template-columns:1fr}.pig-project-actions{width:100%}.pig-project-actions .pig-btn{flex:1}.pig-project-heading-row,.pig-project-report-heading{align-items:flex-start;flex-direction:column}.pig-project-heading-row .pig-btn{width:100%}.pig-project-expense-row{grid-template-columns:1fr 1fr}.pig-project-expense-row input:first-child{grid-column:1/-1}.pig-project-expense-row .pig-project-remove{justify-self:end}.pig-project-stock-grid,.pig-project-metric-grid{gap:7px}.pig-project-metric{padding:10px}.pig-project-metric strong{font-size:15px}}
+@media print{
+ body.pig-project-printing .pig-sidebar,body.pig-project-printing .pig-topbar,body.pig-project-printing #pigProjectCalculatorRoot>.pig-section-heading,body.pig-project-printing #pigProjectCalculatorRoot>.pig-project-save-status,body.pig-project-printing #pigProjectCalculatorRoot>.pig-panel{display:none!important}
+ body.pig-project-printing #pigProjectReport{display:block!important}
+ body.pig-project-printing #pigProjectReport .pig-panel{box-shadow:none;break-inside:avoid;border:1px solid #bbb}
+ body.pig-project-printing .pig-shell{display:block}
+ body.pig-project-printing .pig-content{max-width:none;padding:0}
+}
