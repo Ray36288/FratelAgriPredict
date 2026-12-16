@@ -454,6 +454,8 @@
   }
   function recalculate(showReport = false) {
     if (!host || !scenario || !Engine) return;
+    lastResult = null;
+    lastPayload = null;
     try {
       const payload = buildPayload();
       const result = Engine.calculateProject(payload);
@@ -642,7 +644,10 @@
       host.innerHTML = '<section class="pig-panel"><h2>Project Calculator unavailable</h2><p>Feed Management has not finished loading. Refresh the Piggery page and try again.</p></section>';
       return;
     }
-    if (!scenario || loadedOwnerId !== ownerId) loadScenario();
+    if (!scenario || loadedOwnerId !== ownerId) {
+      if (loadedOwnerId !== ownerId) { savedPlans = []; savedPlansLoaded = false; }
+      loadScenario();
+    }
     if (!bound) {
       host.addEventListener("input", handleInput);
       host.addEventListener("change", handleChange);
