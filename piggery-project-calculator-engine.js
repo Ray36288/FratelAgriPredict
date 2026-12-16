@@ -183,11 +183,14 @@
         const feedKg = intakeKg === null ? null : intakeKg * livePigs;
         const dailyCost = feedKg === null || priced.cost === null ? null : feedKg * priced.cost;
         const date = addDays(startDate, day);
-        if (feedKg === null || dailyCost === null) complete = false;
+        if (feedKg === null) complete = false;
         else {
           feedKgTotal += feedKg;
-          costTotal += dailyCost;
           knownGrowOutFeedKg += feedKg;
+        }
+        if (dailyCost === null) complete = false;
+        else {
+          costTotal += dailyCost;
           knownGrowOutFeedCost += dailyCost;
           addIngredientUsage(priced.formula, feedKg, date);
           addMonthlySpend(date, "feedCostUGX", dailyCost);
@@ -273,11 +276,14 @@
           const feedKg = intakeKg === null ? null : intakeKg * livePigs;
           const dailyCost = feedKg === null || priced.cost === null ? null : feedKg * priced.cost;
           const feedDate = addDays(placementDate, day);
-          if (feedKg === null || dailyCost === null) complete = false;
+          if (feedKg === null) complete = false;
           else {
             feedKgTotal += feedKg;
-            costTotal += dailyCost;
             knownGrowOutFeedKg += feedKg;
+          }
+          if (dailyCost === null) complete = false;
+          else {
+            costTotal += dailyCost;
             knownGrowOutFeedCost += dailyCost;
             addIngredientUsage(priced.formula, feedKg, feedDate);
             addMonthlySpend(feedDate, "feedCostUGX", dailyCost);
@@ -321,14 +327,19 @@
         ? Number(group.dailyIntakeKgPerHead) : null;
       const formulaId = selections["group:" + group.key] ?? group.formulaId ?? "";
       const priced = selectedFormulaCost(formulaId, intakeKg === null ? "" : group.label);
-      if (intakeKg === null || priced.cost === null) {
+      if (intakeKg === null) {
         breedingComplete = false;
-        missing.push(group.label + ": enter daily intake and select a formula with complete ingredient prices.");
+        missing.push(group.label + ": enter daily feed intake per animal.");
         continue;
       }
       const dailyFeed = count * intakeKg;
-      const dailyCost = dailyFeed * priced.cost;
       breedingFeedKg += dailyFeed * horizonDays;
+      if (priced.cost === null) {
+        breedingComplete = false;
+        missing.push(group.label + ": select a formula with complete ingredient prices.");
+        continue;
+      }
+      const dailyCost = dailyFeed * priced.cost;
       breedingFeedCost += dailyCost * horizonDays;
       for (let day = 0; day < Math.ceil(horizonDays); day++) {
         const date = addDays(startDate, day);
