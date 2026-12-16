@@ -7,7 +7,7 @@
 (() => {
   "use strict";
 
-  // Version 20261215-3: includes the standalone piggery Variables profile table.
+  // Version 20261216-1: includes persistent Piggery project forecasts.
   const TABLES = new Set([
     "farms", "farm_enterprises", "livestock_batches", "livestock_records",
     "production_records", "feed_ingredients", "feed_suppliers",
@@ -984,7 +984,8 @@
     if (!snapshot || typeof snapshot !== "object") throw new Error("A forecast snapshot is required.");
     const { user } = await ready();
     const farm = await ensureFarm();
-    const enterprise = await ensureEnterprise("broiler", "Broiler Farming");
+    const enterpriseType = normaliseEnterpriseType(snapshot.enterpriseType || "broiler");
+    const enterprise = await ensureEnterprise(enterpriseType, enterpriseDisplayName(enterpriseType));
     const runId = UUID_RE.test(snapshot.id || "") ? snapshot.id : crypto.randomUUID();
     const run = {
       id: runId, farm_id: farm.id, enterprise_id: enterprise.id,
@@ -1020,12 +1021,16 @@
     return { run: savedRuns?.[0] || run, scenarios: savedScenarios };
   }
 
-  async function loadForecastRuns(limit = 20) {
+  async function loadForecastRuns(limit = 20, enterpriseType = "broiler") {
     await ready();
     const farm = await findFarm();
     if (!farm) return [];
+    const enterprise = await findEnterprise(enterpriseType);
+    if (!enterprise) return [];
     return select("forecast_runs", "*", query =>
-      query.eq("farm_id", farm.id).order("generated_at", { ascending: false }).limit(Math.max(1, Math.min(100, Number(limit) || 20)))
+      query.eq("farm_id", farm.id).eq("enterprise_id", enterprise.id)
+        .order("generated_at", { ascending: false })
+        .limit(Math.max(1, Math.min(100, Number(limit) || 20)))
     );
   }
 
