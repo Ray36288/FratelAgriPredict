@@ -216,8 +216,9 @@
         '<div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Ingredient</th><th>Recipe quantity (kg)</th><th>Original price/kg</th><th>Price in this calculator (UGX/kg)</th><th>Line cost</th></tr></thead><tbody>' +
         snapshot.items.map(item => {
           const key = String(formula.id) + "::" + String(item.ingredientId);
-          const price = scenario.priceOverrides[key] !== undefined ? Number(scenario.priceOverrides[key]) : Number(item.unitPrice);
-          const line = Number(item.quantity) * (Number.isFinite(price) ? price : 0);
+          const rawPrice = scenario.priceOverrides[key] !== undefined ? scenario.priceOverrides[key] : item.unitPrice;
+          const price = n(rawPrice);
+          const line = price === null ? null : Number(item.quantity) * price;
           return '<tr><td>' + esc(item.name) + '</td><td>' + fmt(item.quantity) + '</td><td>' + money(item.unitPrice) + '</td><td><input type="number" min="0" step="any" inputmode="decimal" data-price-formula="' + esc(formula.id) + '" data-price-ingredient="' + esc(item.ingredientId) + '" value="' + (Number.isFinite(price) ? esc(price) : "") + '" aria-label="' + esc(item.name) + ' scenario price per kg"></td><td data-price-line="' + esc(key) + '">' + money(line) + '</td></tr>';
         }).join("") + '</tbody></table></div><p class="pig-project-note">Price changes here affect this scenario only. The saved Feed Management formula and ingredient catalogue are not edited.</p></section>';
     }).join("");
