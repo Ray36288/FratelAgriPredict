@@ -34,7 +34,7 @@
     { id:"finisher", name:"Finisher", startWeek:17, endWeek:30 }
   ];
   let host = null, batches = [], ownerId = "", scenario = null, sourceFingerprint = "", lastResult = null, lastPayload = null;
-  let bound = false, saveTimer = null, loadedOwnerId = "";
+  let bound = false, saveTimer = null, loadedOwnerId = "", savedPlans = [], savedPlansLoaded = false, savedPlansLoading = false;
 
   function feed() { return window.PiggeryFeed; }
   function farmEngine() { return window.FratelPiggeryEngine; }
@@ -42,7 +42,12 @@
   function getLive(batch) { return farmEngine()?.currentCount(batch) ?? Math.max(0, number(batch.initialBirds)); }
   function currentAgeWeeks(batch) { return farmEngine()?.batchAgeWeeks(batch, today()) ?? null; }
   function scenarioKey() { return ownerId ? "fratel_piggery_project_scenario_v1:" + ownerId : ""; }
-  function formulaList() { return (feed()?.state?.formulas || []).filter(formula => formula.status === "active"); }
+  function formulaList() {
+    const current = (feed()?.state?.formulas || []).filter(formula => formula.status === "active");
+    const ids = new Set(current.map(formula => String(formula.id)));
+    const saved = (scenario?.savedFormulaSnapshots || []).filter(formula => formula?.id && !ids.has(String(formula.id)));
+    return current.concat(saved.map(formula => ({ ...formula, status:"active" })));
+  }
   function profile() { return feed()?.getFeedingProfile?.() || {}; }
   function formulaById(id) { return formulaList().find(item => String(item.id) === String(id)); }
   function currentFormulaPrice(formula, item) {
@@ -121,7 +126,7 @@
         const value = grow.dailyIntakeKgPerHead?.[index];
         return value == null || value === "" ? "" : Number(value);
       }),
-      stages, breedingGroups, priceOverrides:{}, otherCosts:[], capitalCosts:[],
+      stages, breedingGroups, priceOverrides:{}, otherCosts:[], capitalCosts:[], savedFormulaSnapshots:[],
       formulaSelections:Object.fromEntries(stages.map(stage => ["stage:" + stage.id, stage.formulaId]))
     };
   }
@@ -144,6 +149,7 @@
         stages:Array.isArray(saved.scenario.stages) ? saved.scenario.stages : fresh.stages,
         breedingGroups:{ ...fresh.breedingGroups, ...(saved.scenario.breedingGroups || {}) },
         priceOverrides:{ ...(saved.scenario.priceOverrides || {}) },
+        savedFormulaSnapshots:Array.isArray(saved.scenario.savedFormulaSnapshots) ? saved.scenario.savedFormulaSnapshots : [],
         formulaSelections:{ ...fresh.formulaSelections, ...(saved.scenario.formulaSelections || {}) },
         otherCosts:Array.isArray(saved.scenario.otherCosts) ? saved.scenario.otherCosts : [],
         capitalCosts:Array.isArray(saved.scenario.capitalCosts) ? saved.scenario.capitalCosts : []
@@ -254,14 +260,125 @@
         '<select data-expense-frequency aria-label="Cost frequency"><option value="once" ' + (item.frequency !== "monthly" ? "selected" : "") + '>One-off</option><option value="monthly" ' + (item.frequency === "monthly" ? "selected" : "") + '>Monthly</option></select>') +
       '<button type="button" data-remove-expense="' + kind + ':' + index + '" class="pig-project-remove">Remove</button></div>').join("");
   }
+  function renderSavedPlans() {
+    const target = $("#pigProjectSavedPlans", host);
+    if (!target) return;
+    if (savedPlansLoading) { target.innerHTML = '<p class="pig-project-empty">Loading saved plans…</p>'; return; }
+    if (!savedPlansLoaded) { target.innerHTML = '<p class="pig-project-empty">Saved plans have not been loaded yet.</p>'; return; }
+    if (!savedPlans.length) { target.innerHTML = '<p class="pig-project-empty">No saved Piggery plans yet. Use “Save plan to farm account” after entering your plan.</p>'; return; }
+    target.innerHTML = '<div class="pig-project-saved-list">' + savedPlans.map(row => {
+      const name = row.assumptions?.planName || row.method || "Piggery project plan";
+      const complete = row.assumptions?.costComplete === true;
+      const date = row.generated_at ? new Date(row.generated_at).toLocaleString() : "Saved plan";
+      return '<article class="pig-project-saved-row"><div><b>' + esc(name) + '</b><small>' + esc(date) + '</small></div><span class="' + (complete ? 'pig-project-saved-complete' : 'pig-project-saved-incomplete') + '">' + (complete ? "Cost complete" : "Draft / incomplete") + '</span><button type="button" class="pig-btn pig-btn-outline" data-load-saved-plan="' + esc(row.id) + '">Open</button></article>';
+    }).join("") + '</div>';
+  }
+  async function loadSavedPlans(force = false) {
+    if (!force && (savedPlansLoaded || savedPlansLoading)) return;
+    const cloud = window.FratelCloud;
+    const target = $("#pigProjectSavedPlans", host);
+    if (!cloud?.loadForecastRuns) {
+      if (target) target.textContent = "Account saving is unavailable. Check that you are signed in.";
+      return;
+    }
+    savedPlansLoading = true;
+    renderSavedPlans();
+    try {
+      const rows = await cloud.loadForecastRuns(50, "piggery");
+      savedPlans = (rows || []).filter(row => row.method === "piggery-project-calculator-v1");
+      savedPlansLoaded = true;
+    } catch (error) {
+      savedPlansLoaded = false;
+      if (target) target.textContent = "Saved plans could not be loaded: " + (error.message || "Check your connection.");
+    } finally {
+      savedPlansLoading = false;
+      renderSavedPlans();
+    }
+  }
+  async function saveCurrentPlan() {
+    collectExpenseRows();
+    recalculate(true);
+    if (!lastResult || !lastPayload) return;
+    const cloud = window.FratelCloud;
+    if (!cloud?.saveForecastRun) {
+      statusMessage("Cloud saving is unavailable. Your working draft remains on this device.", "error");
+      return;
+    }
+    statusMessage("Saving this project plan to your farm account…");
+    try {
+      const resultSnapshot = {
+        ...lastResult,
+        cohorts:lastResult.cohorts.map(({ dailyRows, ...row }) => row)
+      };
+      const saved = await cloud.saveForecastRun({
+        enterpriseType:"piggery",
+        horizonDays:lastResult.horizonDays,
+        method:"piggery-project-calculator-v1",
+        modelVersion:"piggery-project-1.0",
+        dataThroughDate:lastResult.startDate,
+        baselineDailyCost:lastResult.feedCostUGX == null ? null : lastResult.feedCostUGX / Math.max(1,lastResult.horizonDays),
+        projectedCost:lastResult.totalInvestmentUGX,
+        projectedRevenue:lastResult.projectedRevenueUGX,
+        projectedProfit:lastResult.projectedProfitUGX,
+        assumptions:{
+          planName:scenario.name,
+          costComplete:lastResult.costComplete,
+          revenueComplete:lastResult.revenueComplete,
+          missingInputs:lastResult.missingInputs,
+          periodValue:scenario.settings.periodValue,
+          periodUnit:scenario.settings.periodUnit
+        },
+        inputSnapshot:lastPayload,
+        resultSnapshot
+      });
+      await loadSavedPlans(true);
+      statusMessage("Project plan saved to your farm account.", "success");
+      const state = $("#pigProjectSaveStatus", host);
+      if (state) state.textContent = "Saved to your farm account and kept as a local working draft.";
+      return saved;
+    } catch (error) {
+      statusMessage("Cloud save failed: " + (error.message || "Try again after checking your connection."), "error");
+    }
+  }
+  function openSavedPlan(id) {
+    const row = savedPlans.find(item => String(item.id) === String(id));
+    if (!row) return;
+    const payload = row.input_snapshot || {};
+    const assumptions = row.assumptions || {};
+    const savedSettings = { ...(payload.settings || {}) };
+    delete savedSettings.planName;
+    const groups = {};
+    BREEDING_GROUPS.forEach(([key]) => {
+      const item = (payload.breedingGroups || []).find(group => group.key === key);
+      groups[key] = item ? { dailyIntakeKgPerHead:item.dailyIntakeKgPerHead ?? "", formulaId:item.formulaId || "" } :
+        { dailyIntakeKgPerHead:"", formulaId:"" };
+    });
+    scenario = {
+      ...scenario,
+      name:assumptions.planName || "Saved Piggery project plan",
+      settings:{ ...scenario.settings, ...savedSettings },
+      growOutIntake:Array.isArray(payload.growOutIntake) ? payload.growOutIntake.slice(0,30) : scenario.growOutIntake,
+      stages:Array.isArray(payload.stages) ? payload.stages : scenario.stages,
+      formulaSelections:{ ...(payload.formulaSelections || {}) },
+      priceOverrides:{ ...(payload.priceOverrides || {}) },
+      breedingGroups:groups,
+      otherCosts:Array.isArray(payload.otherCosts) ? payload.otherCosts : [],
+      capitalCosts:Array.isArray(payload.capitalCosts) ? payload.capitalCosts : [],
+      savedFormulaSnapshots:Array.isArray(payload.formulas) ? payload.formulas : []
+    };
+    render();
+    statusMessage("Loaded saved plan. Current farm counts still come from live farm records.", "success");
+    scheduleSave();
+  }
   function render() {
     if (!host || !scenario) return;
     const batchesNow = currentGrowOutBatches();
     const counts = calculateBreedingCounts(activeBatches());
     const countTotal = Object.values(counts).reduce((sum, value) => sum + value, 0);
     host.innerHTML = '<div id="pigProjectCalculatorRoot">' +
-      '<div class="pig-section-heading"><div><span class="pig-eyebrow">PIGGERY · INVESTMENT PLANNING</span><h1>Project Calculator</h1><p>Forecast the feed, purchases and cash needed from the project start date through completion.</p></div><div class="pig-project-actions"><button type="button" class="pig-btn pig-btn-outline" data-project-reset>Reload farm Variables</button><button type="button" class="pig-btn pig-btn-outline" data-project-print>Print / PDF</button></div></div>' +
+      '<div class="pig-section-heading"><div><span class="pig-eyebrow">PIGGERY · INVESTMENT PLANNING</span><h1>Project Calculator</h1><p>Forecast the feed, purchases and cash needed from the project start date through completion.</p></div><div class="pig-project-actions"><button type="button" class="pig-btn pig-btn-outline" data-project-reset>Reload farm Variables</button><button type="button" class="pig-btn pig-btn-outline" data-project-print>Print / PDF</button><button type="button" class="pig-btn pig-btn-primary" data-save-project>Save plan to farm account</button></div></div>' +
       '<p id="pigProjectSaveStatus" class="pig-project-save-status" role="status" aria-live="polite">Scenario is ready. Changes are saved on this device.</p>' +
+      '<section class="pig-panel"><div class="pig-project-heading-row"><div><h2>Saved project plans</h2><p>Saved securely to this farm account. Open a previous scenario to compare or continue editing it.</p></div><button type="button" class="pig-btn pig-btn-outline" data-refresh-saved-plans>Refresh saved plans</button></div><div id="pigProjectSavedPlans"><p class="pig-project-empty">Loading saved plans…</p></div></section>' +
       '<section class="pig-panel"><h2>1. Project plan</h2><div class="pig-project-grid">' +
       '<label class="pig-form-field pig-form-full"><span>Project / plan name</span><input id="pcPlanName" type="text" value="' + esc(scenario.name) + '"></label>' +
       '<label class="pig-form-field"><span>Forecast start date</span><input id="pcStartDate" type="date" value="' + esc(scenario.settings.startDate) + '" required></label>' +
@@ -293,6 +410,7 @@
     updateSaleWeightVisibility();
     updateFormulaPriceSection();
     recalculate(false);
+    loadSavedPlans().catch(() => {});
   }
   function updateFormulaPriceSection() {
     const section = $("#pigProjectFormulaPrices", host);
@@ -500,10 +618,13 @@
     scheduleSave();
     recalculate(false);
   }
-  function handleClick(event) {
+  async function handleClick(event) {
     const button = event.target.closest("button");
     if (!button) return;
     if (button.hasAttribute("data-project-calculate")) { collectExpenseRows(); recalculate(true); }
+    else if (button.hasAttribute("data-save-project")) await saveCurrentPlan();
+    else if (button.hasAttribute("data-refresh-saved-plans")) await loadSavedPlans(true);
+    else if (button.hasAttribute("data-load-saved-plan")) openSavedPlan(button.dataset.loadSavedPlan);
     else if (button.hasAttribute("data-project-reset")) resetFromVariables();
     else if (button.hasAttribute("data-project-print")) {
       recalculate(true);
