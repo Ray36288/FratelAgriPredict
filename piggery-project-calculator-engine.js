@@ -381,7 +381,7 @@
     const totalInvestment = investmentComplete ? totalKnownInvestment : null;
     const periodSpend = investmentComplete ? Array.from(monthMap.values()).reduce((sum, row) => sum + row.totalSpendUGX, 0) : null;
     const cashAvailable = finite(settings.cashAvailableUGX) ? Number(settings.cashAvailableUGX) : null;
-    const fundingGap = totalInvestment === null ? null : Math.max(0, totalInvestment - (cashAvailable || 0));
+    const fundingGap = totalInvestment === null || cashAvailable === null ? null : Math.max(0, totalInvestment - cashAvailable);
 
     if (settings.sellingBasis === "per_kg" && !(number(settings.saleWeightKg) > 0)) {
       revenueComplete = false;
