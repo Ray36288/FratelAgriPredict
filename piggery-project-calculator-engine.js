@@ -419,13 +419,26 @@
     }
 
     const reproductiveKeys = new Set(["openSows", "pregnantSows", "lactatingSows", "drySows"]);
+    const motherKeys = new Set([...reproductiveKeys, "unclassifiedSows"]);
     const productiveSowCount = groups.reduce((sum, group) =>
       sum + (reproductiveKeys.has(group.key) ? positiveInt(group.count) : 0), 0);
-    const littersPerSowPerYear = finite(settings.littersPerSowPerYear) && Number(settings.littersPerSowPerYear) >= 0
+    const totalMotherCount = groups.reduce((sum, group) =>
+      sum + (motherKeys.has(group.key) ? positiveInt(group.count) : 0), 0);
+    const unclassifiedMotherCount = groups.reduce((sum, group) =>
+      sum + (group.key === "unclassifiedSows" ? positiveInt(group.count) : 0), 0);
+    const littersPerSowPerYear = [2.2, 2.3, 2.5].includes(Number(settings.littersPerSowPerYear))
       ? Number(settings.littersPerSowPerYear) : null;
+    const pigletsPerLitter = finite(settings.pigletsPerLitter) && Number(settings.pigletsPerLitter) > 0
+      ? Number(settings.pigletsPerLitter) : null;
     const expectedLitters = littersPerSowPerYear === null
       ? null
       : round(productiveSowCount * littersPerSowPerYear * horizonDays / 365.25, 1);
+    const expectedPigletsPerMotherPerYear = littersPerSowPerYear === null || pigletsPerLitter === null
+      ? null : round(littersPerSowPerYear * pigletsPerLitter, 1);
+    const expectedPigletsPerMotherInPeriod = expectedPigletsPerMotherPerYear === null
+      ? null : round(expectedPigletsPerMotherPerYear * horizonDays / 365.25, 1);
+    const expectedPiglets = expectedLitters === null || pigletsPerLitter === null
+      ? null : round(expectedLitters * pigletsPerLitter, 1);
 
     const otherCosts = Array.isArray(p.otherCosts) ? p.otherCosts : [];
     let operatingCost = 0, operatingComplete = true;
@@ -499,8 +512,14 @@
       projectedGrowOutBatchCount: (p.currentBatches || []).length + numberOfNewBatches,
       cohorts,
       productiveSowCount,
+      totalMotherCount,
+      unclassifiedMotherCount,
       littersPerSowPerYear,
+      pigletsPerLitter,
       expectedLitters,
+      expectedPigletsPerMotherPerYear,
+      expectedPigletsPerMotherInPeriod,
+      expectedPiglets,
       breedingGroups: breedingGroupSummaries,
       breedingFeedKg: round(breedingFeedKg, 3),
       breedingFeedCostUGX: round(breedingFeedCost),
