@@ -6,8 +6,9 @@ const ui = readFileSync(new URL("../piggery-feed-ui.js", import.meta.url), "utf8
 const feed = readFileSync(new URL("../piggery-feed.js", import.meta.url), "utf8");
 const html = readFileSync(new URL("../piggery-dashboard.html", import.meta.url), "utf8");
 const cloud = readFileSync(new URL("../cloud-data.js", import.meta.url), "utf8");
+const calculator = readFileSync(new URL("../piggery-project-calculator.js", import.meta.url), "utf8");
 
-test("Piggery Variables is the first Feed Management tab and uses editable age-based intake rows", () => {
+test("Piggery Variables is the first Feed Management tab and uses one editable age-week intake table", () => {
   assert.match(ui, /let host=null,tab="variables"/);
   assert.match(ui, /\[\["variables","Variables"\],\["formulas","Formulas"\]/);
   assert.match(ui, /data-growout-week=/);
@@ -21,7 +22,7 @@ test("Piggery Variables is the first Feed Management tab and uses editable age-b
   assert.doesNotMatch(ui, /value="0\.08"/);
 });
 
-test("Grow-out stages are linked to farmer-saved formulas and are validated for overlap", () => {
+test("Grow-out stages use saved formulas and remain linked to the shared intake curve", () => {
   assert.match(feed, /pre_starter_1/);
   assert.match(feed, /pre_starter_2/);
   assert.match(feed, /starter/);
@@ -29,28 +30,33 @@ test("Grow-out stages are linked to farmer-saved formulas and are validated for 
   assert.match(feed, /finisher/);
   assert.match(feed, /formulaId/);
   assert.match(feed, /Grow-out formula stages overlap/);
+  assert.match(ui, /function stageForWeek\(profile,week\)/);
 });
 
-test("Breeding animals have separate group, gestation-day and lactation-day intake variables", () => {
-  assert.match(ui, /data-sow-group-intake=/);
+test("Breeding groups select their own formulas but do not create separate intake tables", () => {
   assert.match(ui, /data-sow-group-formula=/);
-  assert.match(ui, /data-sow-day-intake=/);
-  assert.match(ui, /data-sow-curve-formula=/);
+  assert.match(ui, /key==="pregnantSows"/);
+  assert.match(ui, /key==="lactatingSows"/);
+  assert.match(ui, /Shared age-week Variables/);
+  assert.doesNotMatch(ui, /data-sow-group-intake/);
+  assert.doesNotMatch(ui, /data-sow-day-intake/);
+  assert.doesNotMatch(ui, /data-sow-curve-formula/);
   assert.match(feed, /Array\(115\)\.fill\(null\)/);
   assert.match(feed, /Array\(35\)\.fill\(null\)/);
   assert.match(feed, /unclassifiedSows/);
 });
 
-test("Lactating sows appear in Breeding stock and use the separate day-based lactation curve", () => {
-  assert.match(ui, /lactatingSows:0/);
+test("Lactating and pregnant sows remain separate formula groups", () => {
+  assert.match(ui, /pregnantSows:0/);
+  assert.match(ui, /groups\.pregnantSows\+\+/);
   assert.match(ui, /groups\.lactatingSows\+\+/);
+  assert.match(ui, /\["pregnantSows","Pregnant sows"\]/);
   assert.match(ui, /\["lactatingSows","Lactating sows"\]/);
-  assert.match(ui, /if\(key==="lactatingSows"\)/);
-  assert.match(ui, /Daily intake and formula are managed in the Lactation section below/);
-  assert.match(ui, /Lactating sows · intake by day after farrowing/);
+  assert.match(ui, /p\.breeding\.gestation\.formulaId=e\.target\.value/);
+  assert.match(ui, /p\.breeding\.lactation\.formulaId=e\.target\.value/);
 });
 
-test("Piggery Variables automatically save intake and formula edits without a manual save click", () => {
+test("Piggery Variables automatically save shared intake and formula edits", () => {
   assert.match(ui, /function scheduleVariablesAutosave\(delay=700\)/);
   assert.match(ui, /variablesEditRevision\+\+/);
   assert.match(ui, /saveVariablesNow\(\)\.catch/);
@@ -78,7 +84,16 @@ test("Live pigs are derived from recorded batches and current age, not typed int
   assert.match(ui, /Live pigs \(automatic\)/);
 });
 
-test("Variables are saved as one cloud-backed profile separately from feed stock transactions", () => {
+test("Project Calculator reads shared Variables and matches breeding animals by recorded age", () => {
+  assert.match(calculator, /Daily feed intake · linked to Piggery Variables/);
+  assert.match(calculator, /calculateBreedingAgeDistribution/);
+  assert.match(calculator, /ageDistribution:ageDistribution\[key\]/);
+  assert.match(calculator, /Use formula assigned to age stage/);
+  assert.doesNotMatch(calculator, /data-growout-intake/);
+  assert.doesNotMatch(calculator, /data-group-intake/);
+});
+
+test("Variables are cloud-backed and the refreshed calculator scripts are loaded", () => {
   assert.match(ui, /data-save-variables/);
   assert.match(ui, /APP\.saveFeedingProfile\(formulaProfile\(\)\)/);
   assert.match(feed, /loadPiggeryFeedingProfile/);
@@ -89,17 +104,18 @@ test("Variables are saved as one cloud-backed profile separately from feed stock
   assert.doesNotMatch(cloud, /Complete the current farm assessment before saving feed settings/);
   assert.ok(cloud.includes("former assessment-linked location"));
   assert.ok(html.includes("cloud-data.js?v=20261216-2"));
-  assert.match(html, /piggery-feed-ui\.js\?v=20261215-7/);
+  assert.match(html, /piggery-feed-ui\.js\?v=20261217-1/);
+  assert.match(html, /piggery-project-calculator-engine\.js\?v=20261217-1/);
+  assert.match(html, /piggery-project-calculator\.js\?v=20261217-1/);
 });
 
-
-test("Feed Management Variables render helpers are defined and action notifications use the correct helper", () => {
-  assert.match(ui, /function selectHtml\(name,options,value=""/);
+test("Feed Management Variables render helpers are defined and notifications use the correct helper", () => {
+  assert.match(ui, /function selectHtml\(name,options,value=""\)/);
   assert.match(ui, /function notify\(msg,error=false\)/);
   assert.doesNotMatch(ui, /\bnotice\(/);
-  assert.match(html, /piggery-feed-ui\.js\?v=20261215-7/);
 });
-test("The Feed Management refresh action waits for pending Variables autosave before reloading cloud data", () => {
+
+test("Feed Management refresh waits for pending Variables autosave before reloading cloud data", () => {
   const clickStart = ui.indexOf("async function click(e)");
   const clickEnd = ui.indexOf("function change(e)", clickStart);
   const handler = ui.slice(clickStart, clickEnd);
@@ -107,5 +123,5 @@ test("The Feed Management refresh action waits for pending Variables autosave be
   const refreshEnd = handler.indexOf('if(t.closest("[data-save-variables]"))', refreshStart);
   const refresh = handler.slice(refreshStart, refreshEnd);
   assert.ok(refreshStart >= 0 && refreshEnd > refreshStart);
-  assert.ok(refresh.indexOf('await saveVariablesNow()') < refresh.indexOf('await APP.reload()'));
+  assert.ok(refresh.indexOf("await saveVariablesNow()") < refresh.indexOf("await APP.reload()"));
 });
