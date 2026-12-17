@@ -84,13 +84,23 @@ test("Live pigs are derived from recorded batches and current age, not typed int
   assert.match(ui, /Live pigs \(automatic\)/);
 });
 
-test("Project Calculator reads shared Variables and matches breeding animals by recorded age", () => {
-  assert.match(calculator, /Daily feed intake · linked to Piggery Variables/);
+test("Project Calculator edits a private copy of Variables without writing to the original intake list", () => {
+  assert.match(calculator, /Daily feed intake · calculator copy/);
+  assert.match(calculator, /data-growout-intake=/);
+  assert.match(calculator, /scenario\.growOutIntake\[week - 1\] = raw === "" \? "" : Number\(raw\)/);
+  assert.match(calculator, /localStorage\.setItem\(scenarioKey\(\), JSON\.stringify/);
+  assert.match(calculator, /growOutIntake:Array\.isArray\(saved\.scenario\.growOutIntake\)/);
+  assert.match(calculator, /data-project-reload-intake/);
+  assert.match(calculator, /scenario\.growOutIntake = defaultScenario\(\)\.growOutIntake\.slice\(0,30\)/);
+  assert.doesNotMatch(calculator, /saveFeedingProfile|saveVariablesNow|data-save-variables/);
+  assert.doesNotMatch(calculator, /scenario\.growOutIntake = fresh\.growOutIntake/);
+});
+
+test("Project Calculator matches breeding animals to the editable private intake copy by age", () => {
   assert.match(calculator, /calculateBreedingAgeDistribution/);
   assert.match(calculator, /ageDistribution:ageDistribution\[key\]/);
   assert.match(calculator, /Use formula assigned to age stage/);
-  assert.doesNotMatch(calculator, /data-growout-intake/);
-  assert.doesNotMatch(calculator, /data-group-intake/);
+  assert.match(calculator, /growOutIntake:scenario\.growOutIntake\.slice\(0,30\)/);
 });
 
 test("Variables are cloud-backed and the refreshed calculator scripts are loaded", () => {
