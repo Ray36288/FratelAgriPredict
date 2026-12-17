@@ -81,11 +81,14 @@
   function ageWeeksForAnimal(animal, batch) {
     const fromBirth = ageWeeksFromDate(animal?.birthDate);
     if (fromBirth !== null) return fromBirth;
-    if (animal && n(animal.initialAgeWeeks) !== null) {
-      const recordedOn = animal.ageRecordedOn || animal.placementDate || batch?.placementDate;
-      const elapsed = ageWeeksFromDate(recordedOn);
-      if (elapsed !== null) return Math.max(0, Number(animal.initialAgeWeeks) + elapsed);
-      return Math.max(0, Number(animal.initialAgeWeeks));
+    if (animal && animal.initialAgeWeeks !== null && animal.initialAgeWeeks !== undefined && animal.initialAgeWeeks !== "") {
+      const initialAge = n(animal.initialAgeWeeks);
+      if (initialAge !== null && initialAge >= 0) {
+        const recordedOn = animal.ageRecordedOn || animal.placementDate || batch?.placementDate;
+        const elapsed = ageWeeksFromDate(recordedOn);
+        if (elapsed !== null) return Math.max(0, initialAge + elapsed);
+        return initialAge;
+      }
     }
     return currentAgeWeeks(batch);
   }
@@ -93,7 +96,7 @@
     const groups = Object.fromEntries(BREEDING_GROUPS.map(([key]) => [key, new Map()]));
     const add = (key, ageWeeks, count = 1) => {
       if (!count || !groups[key]) return;
-      const parsed = n(ageWeeks);
+      const parsed = ageWeeks === null || ageWeeks === undefined || ageWeeks === "" ? null : n(ageWeeks);
       const week = parsed === null || parsed < 0 ? null : Math.floor(parsed) + 1;
       const mapKey = week === null ? "unknown" : String(week);
       const row = groups[key].get(mapKey) || { week, count:0 };
@@ -192,12 +195,12 @@
       }
       scenario = { ...fresh, ...saved.scenario,
         settings:{ ...fresh.settings, ...(saved.scenario.settings || {}) },
-        growOutIntake:Array.isArray(saved.scenario.growOutIntake) ? saved.scenario.growOutIntake.slice(0,30) : fresh.growOutIntake,
-        stages:Array.isArray(saved.scenario.stages) ? saved.scenario.stages : fresh.stages,
-        breedingGroups:{ ...fresh.breedingGroups, ...(saved.scenario.breedingGroups || {}) },
+        growOutIntake:fresh.growOutIntake,
+        stages:fresh.stages,
+        breedingGroups:fresh.breedingGroups,
         priceOverrides:{ ...(saved.scenario.priceOverrides || {}) },
         savedFormulaSnapshots:Array.isArray(saved.scenario.savedFormulaSnapshots) ? saved.scenario.savedFormulaSnapshots : [],
-        formulaSelections:{ ...fresh.formulaSelections, ...(saved.scenario.formulaSelections || {}) },
+        formulaSelections:fresh.formulaSelections,
         otherCosts:Array.isArray(saved.scenario.otherCosts) ? saved.scenario.otherCosts : [],
         capitalCosts:Array.isArray(saved.scenario.capitalCosts) ? saved.scenario.capitalCosts : []
       };
