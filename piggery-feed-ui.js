@@ -411,7 +411,7 @@ async function click(e){
  const cd=t.closest("[data-delete-consumption]");if(cd){const r=APP.state.consumption.find(x=>x.id===cd.dataset.deleteConsumption);if(!r||!confirm("Delete this daily feed record and reverse its batch feed cost?"))return;try{await APP.deleteConsumption(r.id);await syncBatchConsumption(r,true);draw();notify("Daily use deleted and batch feed cost reversed.");}catch(err){notify(err.message,true);}return;}
 }
 function change(e){
- if(e.target.matches("[data-growout-week],[data-sow-group-intake],[data-sow-day-intake]")){scheduleVariablesAutosave(150);return;}
+ if(e.target.matches("[data-growout-week]")){scheduleVariablesAutosave(150);return;}
  if(e.target.matches("[data-draft-qty]")){const i=Number(e.target.dataset.draftQty);if(draft.items[i])draft.items[i].quantity=e.target.value;const p=preview(),sum=$("#pigFeedTabContent .pig-feed-summary-row");if(sum)sum.innerHTML='<div><small>Recipe weight</small><b>'+fmt(p.weight)+' kg</b></div><div><small>Recipe cost</small><b>'+money(p.cost)+'</b></div><div><small>Cost/kg</small><b>'+(p.perKg===null?"Not available":money(p.perKg))+'</b></div>';return;}
  if(e.target.matches("[data-stage-start]")||e.target.matches("[data-stage-end]")){
   const id=e.target.dataset.stageStart||e.target.dataset.stageEnd,stage=formulaProfile().growOut.stages.find(x=>x.id===id);
@@ -444,7 +444,7 @@ function draw(){
 function render(target,batchList){
  host=target||$("#pigContent");if(!host)return;
  APP.setBatches(Array.isArray(batchList)?batchList:batches());
- if(!host.dataset.pigFeedBound){host.dataset.pigFeedBound="true";host.addEventListener("click",click);host.addEventListener("submit",submit);host.addEventListener("change",change);host.addEventListener("input",onVariableInput);host.addEventListener("focusout",e=>{if(e.target.matches("[data-growout-week],[data-sow-group-intake],[data-sow-day-intake]"))scheduleVariablesAutosave(150);});}
+ if(!host.dataset.pigFeedBound){host.dataset.pigFeedBound="true";host.addEventListener("click",click);host.addEventListener("submit",submit);host.addEventListener("change",change);host.addEventListener("input",onVariableInput);host.addEventListener("focusout",e=>{if(e.target.matches("[data-growout-week]"))scheduleVariablesAutosave(150);});}
  draw();
 }
 window.PiggeryFeedUI=Object.freeze({render,refresh:draw,getActiveTab:()=>tab});
