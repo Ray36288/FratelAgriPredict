@@ -67,6 +67,21 @@ test("current grow-out batch feed uses the shared weekly intake and its stage fo
   assert.equal(result.costComplete, true);
 });
 
+
+test("calculator-specific intake edits change the project estimate without mutating the original Variables copy", () => {
+  const originalVariables = [0.5];
+  const calculatorCopy = originalVariables.slice();
+  calculatorCopy[0] = 0.75;
+  const input = baseInput({});
+  input.currentBatches = [{ id:"b1", name:"Current growers", kind:"growers", liveCount:10, ageWeeks:0 }];
+  input.growOutIntake = calculatorCopy;
+  const result = Engine.calculateProject(input);
+  assert.equal(result.growOutFeedKg, 52.5);
+  assert.equal(result.feedCostUGX, 63000);
+  assert.equal(originalVariables[0], 0.5);
+  assert.equal(calculatorCopy[0], 0.75);
+});
+
 test("scenario ingredient price changes flow through to whole-project feed costs", () => {
   const input = baseInput({});
   input.currentBatches = [{ id:"b1", name:"Current growers", kind:"growers", liveCount:10, ageWeeks:0 }];
