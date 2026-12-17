@@ -136,6 +136,36 @@ test("entered reproductive cycle rate estimates farrowing batches over the selec
   assert.equal(result.expectedLitters,11.5);
 });
 
+test("reproductive forecast calculates piglets per mother and total farm output for the selected years", () => {
+  const input=baseInput({
+    periodValue:"2", periodUnit:"years",
+    littersPerSowPerYear:"2.3", pigletsPerLitter:"13"
+  });
+  input.breedingGroups=[
+    {key:"pregnantSows",label:"Pregnant sows",count:3,formulaId:""},
+    {key:"openSows",label:"Open / served sows",count:2,formulaId:""},
+    {key:"unclassifiedSows",label:"Unclassified mothers",count:1,formulaId:""}
+  ];
+  const result=Engine.calculateProject(input);
+  assert.equal(result.totalMotherCount,6);
+  assert.equal(result.productiveSowCount,5);
+  assert.equal(result.unclassifiedMotherCount,1);
+  assert.equal(result.expectedLitters,23);
+  assert.equal(result.pigletsPerLitter,13);
+  assert.equal(result.expectedPigletsPerMotherPerYear,29.9);
+  assert.equal(result.expectedPigletsPerMotherInPeriod,59.8);
+  assert.equal(result.expectedPiglets,299);
+});
+
+test("reproductive output stays uncalculated until the farmer selects a supported cycle rate", () => {
+  const input=baseInput({periodValue:"1",periodUnit:"years",littersPerSowPerYear:""});
+  input.breedingGroups=[{key:"pregnantSows",label:"Pregnant sows",count:4,formulaId:""}];
+  const result=Engine.calculateProject(input);
+  assert.equal(result.totalMotherCount,4);
+  assert.equal(result.expectedLitters,null);
+  assert.equal(result.expectedPiglets,null);
+});
+
 test("planned batches add purchases, full-cycle feed and unit cost per pig", () => {
   const input=baseInput({
     periodValue:"14",newPigsPerBatch:"10",firstBatchDate:"2026-12-16",
