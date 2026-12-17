@@ -326,35 +326,54 @@
       }
     }
 
-    // Breeding stock is budgeted separately using one daily intake per animal.
-    // No future farrowing, litter size or replacement rate is assumed.
+    // Breeding stock uses the same age-week intake Variables as grow-out pigs.
+    // A group may select its own formula; otherwise the formula assigned to its age stage applies.
+    // Animals without recorded ages, or beyond the entered Variables weeks, remain unforecasted.
     let breedingFeedKg = 0, breedingFeedCost = 0, breedingComplete = true;
     for (const group of groups) {
       const count = positiveInt(group.count);
       if (!count) continue;
-      const intakeKg = finite(group.dailyIntakeKgPerHead) && Number(group.dailyIntakeKgPerHead) > 0
-        ? Number(group.dailyIntakeKgPerHead) : null;
-      const formulaId = selections["group:" + group.key] ?? group.formulaId ?? "";
-      const priced = selectedFormulaCost(formulaId, intakeKg === null ? "" : group.label);
-      if (intakeKg === null) {
+      const distribution = Array.isArray(group.ageDistribution) ? group.ageDistribution : [];
+      const assigned = distribution.reduce((sum, item) => sum + positiveInt(item.count), 0);
+      if (!distribution.length || assigned < count) {
         breedingComplete = false;
-        missing.push(group.label + ": enter daily feed intake per animal.");
-        continue;
+        missing.push(group.label + ": age is not recorded for " + Math.max(1, count - assigned) + " animal(s), so shared Variables intake cannot be selected.");
       }
-      const dailyFeed = count * intakeKg;
-      breedingFeedKg += dailyFeed * horizonDays;
-      if (priced.cost === null) {
-        breedingComplete = false;
-        missing.push(group.label + ": select a formula with complete ingredient prices.");
-        continue;
-      }
-      const dailyCost = dailyFeed * priced.cost;
-      breedingFeedCost += dailyCost * horizonDays;
-      for (let day = 0; day < Math.ceil(horizonDays); day++) {
-        const date = addDays(startDate, day);
-        if (date > horizonEndDate) break;
-        addMonthlySpend(date, "feedCostUGX", dailyCost);
-        addIngredientUsage(priced.formula, dailyFeed, date);
+      for (const item of distribution) {
+        const heads = positiveInt(item.count);
+        if (!heads) continue;
+        const startWeek = finite(item.week) && Number.isInteger(Number(item.week)) ? Number(item.week) : null;
+        if (startWeek === null || startWeek < 1) {
+          breedingComplete = false;
+          missing.push(group.label + ": age is missing for " + heads + " animal(s); record their age to use shared Variables.");
+          continue;
+        }
+        for (let day = 0; day < Math.ceil(horizonDays); day++) {
+          const date = addDays(startDate, day);
+          if (date > horizonEndDate) break;
+          const week = startWeek + Math.floor(day / 7);
+          const intakeRaw = intake[week - 1];
+          const intakeKg = finite(intakeRaw) && Number(intakeRaw) > 0 ? Number(intakeRaw) : null;
+          if (intakeKg === null) {
+            breedingComplete = false;
+            missing.push(group.label + ": Week " + week + " has no shared daily intake value in Variables.");
+            continue;
+          }
+          const stage = stageForWeek(week);
+          const stageFormulaId = stage ? (selections["stage:" + stage.id] ?? stage.formulaId) : "";
+          const formulaId = group.formulaId || selections["group:" + group.key] || stageFormulaId || "";
+          const priced = selectedFormulaCost(formulaId, group.label + " · Week " + week);
+          const dailyFeed = heads * intakeKg;
+          breedingFeedKg += dailyFeed;
+          if (priced.cost === null) {
+            breedingComplete = false;
+            continue;
+          }
+          const dailyCost = dailyFeed * priced.cost;
+          breedingFeedCost += dailyCost;
+          addMonthlySpend(date, "feedCostUGX", dailyCost);
+          addIngredientUsage(priced.formula, dailyFeed, date);
+        }
       }
     }
 
