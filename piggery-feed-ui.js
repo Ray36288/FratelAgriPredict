@@ -273,54 +273,24 @@ function refreshVariableSummary(){
  target.innerHTML=variablesSummary(profile,live,growoutStats(profile,live),breed);
 }
 function updateVariableRow(type,key){
- const profile=formulaProfile();
- if(type==="grow"){
-  const week=Number(key),row=$('[data-growout-row="'+week+'"]');if(!row)return;
-  const intake=profile.growOut.dailyIntakeKgPerHead[week-1],heads=currentGrowoutCounts().counts[week]||0;
-  const daily=intake==null||intake===""?null:Number(intake)*heads,stage=stageForWeek(profile,week);
-  const cost=stage?costForFormula(stage.formulaId):null;
-  const weekly=daily===null?null:daily*7;
-  row.querySelector('[data-growout-grams]')?.replaceChildren(document.createTextNode(intake==null||intake===""?"—":fmt(Number(intake)*1000)+" g"));
-  row.querySelector('[data-growout-daily]')?.replaceChildren(document.createTextNode(daily===null?"—":fmt(daily)+" kg"));
-  row.querySelector('[data-growout-weekly-head]')?.replaceChildren(document.createTextNode(intake==null||intake===""?"—":fmt(Number(intake)*7)+" kg"));
-  row.querySelector('[data-growout-weekly]')?.replaceChildren(document.createTextNode(weekly===null?"—":fmt(weekly)+" kg"));
-  row.querySelector('[data-growout-cost]')?.replaceChildren(document.createTextNode(daily===null?(heads?"Not available":"—"):cost===null?"Not available":money(daily*cost)));
- }else if(type==="group"){
-  const row=$('[data-sow-group-row="'+key+'"]');if(!row)return;
-  const item=profile.breeding.groups[key],heads=breedingCounts().groups[key]||0,intake=item.dailyIntakeKgPerHead;
-  const feed=intake==null||intake===""?null:Number(intake)*heads,cost=costForFormula(item.formulaId);
-  row.querySelector('[data-sow-group-grams]')?.replaceChildren(document.createTextNode(intake==null||intake===""?"—":fmt(Number(intake)*1000)+" g"));
-  row.querySelector('[data-sow-group-feed]')?.replaceChildren(document.createTextNode(feed===null?"—":fmt(feed)+" kg"));
-  row.querySelector('[data-sow-group-cost]')?.replaceChildren(document.createTextNode(feed===null?(heads?"Not available":"—"):cost===null?"Not available":money(feed*cost)));
- }else if(type==="curve"){
-  const [phase,dayText]=String(key).split(":"),day=Number(dayText),row=$('[data-sow-curve-row="'+phase+'"][data-sow-day="'+day+'"]');if(!row)return;
-  const intake=profile.breeding[phase].dailyIntakeKgPerHead[day-1],breed=breedingCounts();
-  const heads=(phase==="gestation"?breed.gestationDays:breed.lactationDays)[day-1]||0;
-  const feed=intake==null||intake===""?null:Number(intake)*heads,cost=costForFormula(profile.breeding[phase].formulaId);
-  row.querySelector('[data-sow-day-grams]')?.replaceChildren(document.createTextNode(intake==null||intake===""?"—":fmt(Number(intake)*1000)+" g"));
-  row.querySelector('[data-sow-day-feed]')?.replaceChildren(document.createTextNode(feed===null?"—":fmt(feed)+" kg"));
-  row.querySelector('[data-sow-day-cost]')?.replaceChildren(document.createTextNode(feed===null?(heads?"Not available":"—"):cost===null?"Not available":money(feed*cost)));
- }
- refreshVariableSummary();
- scheduleVariablesAutosave();
+ if(type!=="grow")return;
+ const profile=formulaProfile(),week=Number(key),row=$('[data-growout-row="'+week+'"]');if(!row)return;
+ const intake=profile.growOut.dailyIntakeKgPerHead[week-1],heads=currentGrowoutCounts().counts[week]||0;
+ const daily=intake==null||intake===""?null:Number(intake)*heads,stage=stageForWeek(profile,week);
+ const cost=stage?costForFormula(stage.formulaId):null,weekly=daily===null?null:daily*7;
+ row.querySelector('[data-growout-grams="'+week+'"]')?.replaceChildren(document.createTextNode(intake==null||intake===""?"—":fmt(Number(intake)*1000)+" g"));
+ row.querySelector('[data-growout-daily="'+week+'"]')?.replaceChildren(document.createTextNode(daily===null?"—":fmt(daily)+" kg"));
+ row.querySelector('[data-growout-weekly-head="'+week+'"]')?.replaceChildren(document.createTextNode(intake==null||intake===""?"—":fmt(Number(intake)*7)+" kg"));
+ row.querySelector('[data-growout-weekly="'+week+'"]')?.replaceChildren(document.createTextNode(weekly===null?"—":fmt(weekly)+" kg"));
+ row.querySelector('[data-growout-cost="'+week+'"]')?.replaceChildren(document.createTextNode(daily===null?(heads?"Not available":"—"):cost===null?"Not available":money(daily*cost)));
+ refreshVariableSummary();scheduleVariablesAutosave();
 }
 function onVariableInput(e){
  const target=e.target,profile=formulaProfile();
- if(target.matches("[data-growout-week]")){
-  const week=Number(target.dataset.growoutWeek),raw=String(target.value||"").trim();
-  if(week>=1&&week<=GROWOUT_WEEKS)profile.growOut.dailyIntakeKgPerHead[week-1]=raw===""?null:Number(raw);
-  updateVariableRow("grow",week);return;
- }
- if(target.matches("[data-sow-group-intake]")){
-  const key=target.dataset.sowGroupIntake,raw=String(target.value||"").trim();
-  if(profile.breeding.groups[key])profile.breeding.groups[key].dailyIntakeKgPerHead=raw===""?null:Number(raw);
-  updateVariableRow("group",key);return;
- }
- if(target.matches("[data-sow-day-intake]")){
-  const [phase,dayText]=target.dataset.sowDayIntake.split(":"),day=Number(dayText),raw=String(target.value||"").trim();
-  if(profile.breeding[phase]&&day>=1&&day<=profile.breeding[phase].dailyIntakeKgPerHead.length)profile.breeding[phase].dailyIntakeKgPerHead[day-1]=raw===""?null:Number(raw);
-  updateVariableRow("curve",target.dataset.sowDayIntake);
- }
+ if(!target.matches("[data-growout-week]"))return;
+ const week=Number(target.dataset.growoutWeek),raw=String(target.value||"").trim();
+ if(week>=1&&week<=GROWOUT_WEEKS)profile.growOut.dailyIntakeKgPerHead[week-1]=raw===""?null:Number(raw);
+ updateVariableRow("grow",week);
 }
 function renderFormulas(){
  const rows=formulas().map(f=>'<tr><td><b>'+esc(f.name)+'</b><small>'+esc(groupLabel(f.stage))+'</small></td><td>v'+n(f.version)+'</td><td>'+fmt(f.totalWeight)+' kg</td><td>'+money(f.costPerKg)+'/kg</td><td>'+f.items.length+'</td><td><button type="button" data-edit-formula="'+esc(f.id)+'">Edit</button> <button type="button" class="pig-danger-link" data-delete-formula="'+esc(f.id)+'">Delete</button></td></tr>').join("");
@@ -458,9 +428,6 @@ function change(e){
   else if(key==="lactatingSows")p.breeding.lactation.formulaId=e.target.value;
   else if(p.breeding.groups[key])p.breeding.groups[key].formulaId=e.target.value;
   scheduleVariablesAutosave();draw();return;
- }
- if(e.target.matches("[data-sow-curve-formula]")){
-  formulaProfile().breeding[e.target.dataset.sowCurveFormula].formulaId=e.target.value;scheduleVariablesAutosave();draw();return;
  }
  if(e.target.name==="batchId"&&e.target.closest("#pigFeedAllocationForm"))updateGroupSelect(e.target.form);
  if(e.target.name==="batchId"&&e.target.closest("#pigFeedConsumptionForm"))updateAllocationSelect(e.target.form);
