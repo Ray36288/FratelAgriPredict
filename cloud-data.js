@@ -453,8 +453,11 @@
     }
     if (!cloudId) return [];
 
-    // These foreign keys use ON DELETE RESTRICT. Remove linked feed usage
-    // and the finished-stock allocation movements before deleting the batch.
+    // Remove normalized activity and batch-linked feed usage before deleting
+    // the batch. This keeps the separate activity table and feed foreign keys clean.
+    await remove("livestock_records", query =>
+      query.eq("batch_id", cloudId)
+    );
     const linkedAllocations = await select("feed_allocations", "id", query =>
       query.eq("livestock_batch_id", cloudId).eq("enterprise_id", enterprise.id)
     );
