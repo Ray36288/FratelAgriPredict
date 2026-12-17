@@ -161,3 +161,6 @@
  .pig-variable-curve-heading{align-items:flex-start;flex-direction:column}
  .pig-variable-curve-heading select{min-width:0}
 }
+
+/* Batch management controls */
+.pig-batch-manage-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px;padding-top:10px;border-top:1px solid #edf1ed}.pig-batch-manage-actions .pig-btn{min-height:32px;padding:6px 11px;font-size:11px}.pig-btn-danger{background:#fff;border:1px solid #edcfcc;color:var(--pig-danger)}.pig-btn-danger:hover{background:#fff4f2;border-color:#d99a94}
