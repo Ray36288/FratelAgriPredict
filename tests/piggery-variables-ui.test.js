@@ -91,7 +91,7 @@ test("Project Calculator edits a private copy of Variables without writing to th
   assert.match(calculator, /localStorage\.setItem\(scenarioKey\(\), JSON\.stringify/);
   assert.match(calculator, /growOutIntake:Array\.isArray\(saved\.scenario\.growOutIntake\)/);
   assert.match(calculator, /data-project-reload-intake/);
-  assert.match(calculator, /scenario\\.breedingDailyIntake=\\{\\.\\.\\.fresh\\.breedingDailyIntake\\}/);
+  assert.match(calculator, /scenario\.breedingDailyIntake=\{\.\.\.fresh\.breedingDailyIntake\}/);
   assert.doesNotMatch(calculator, /saveFeedingProfile|saveVariablesNow|data-save-variables/);
   assert.doesNotMatch(calculator, /scenario\.growOutIntake = fresh\.growOutIntake/);
 });
@@ -102,9 +102,17 @@ test("Project Calculator has separate reproductive intake, cycle estimates and d
   assert.match(calculator, /breedingDailyIntake:\{ \.\.\.scenario\.breedingDailyIntake \}/);
   assert.match(calculator, /pcLittersPerSowYear/);
   assert.match(calculator, /littersPerSowPerYear/);
-  assert.match(calculator, /Expected litters per sow per year/);
+  assert.match(calculator, /Litters per sow per year/);
+  assert.match(calculator, /value=\"2.2\"/);
+  assert.match(calculator, /value=\"2.3\"/);
+  assert.match(calculator, /value=\"2.5\"/);
+  assert.match(calculator, /pigletsPerLitter:\"13\"/);
+  assert.match(calculator, /Expected piglets born/);
+  assert.match(calculator, /Piglets per sow in period/);
   assert.match(calculator, /Reproductive animals and feed budget/);
   assert.match(calculator, /Feed cost \/ harvested pig/);
+  assert.match(calculator, /Batch cost \/ pig/);
+  assert.match(calculator, /Total mothers on farm/);
   assert.match(calculator, /Grow-out feed expenditure by batch and stage/);
   assert.ok(calculator.indexOf("Daily feed intake sheet · calculator copy") > calculator.indexOf("Monthly cash requirement"));
   assert.doesNotMatch(calculator, /Calculation warnings and missing information/);
