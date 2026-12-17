@@ -195,7 +195,12 @@
       }
       scenario = { ...fresh, ...saved.scenario,
         settings:{ ...fresh.settings, ...(saved.scenario.settings || {}) },
-        growOutIntake:fresh.growOutIntake,
+        growOutIntake:Array.isArray(saved.scenario.growOutIntake)
+          ? Array.from({ length:30 }, (_, index) => {
+              const value = saved.scenario.growOutIntake[index];
+              return value == null || value === "" ? "" : Number(value);
+            })
+          : fresh.growOutIntake,
         stages:fresh.stages,
         breedingGroups:fresh.breedingGroups,
         priceOverrides:{ ...(saved.scenario.priceOverrides || {}) },
@@ -296,7 +301,8 @@
       const week = index + 1;
       const stage = scenario.stages.find(row => week >= Number(row.startWeek) && week <= Number(row.endWeek));
       return '<tr><td>Week ' + week + '</td><td>' + esc(stage?.name || "Stage not assigned") + '</td><td>' +
-        (n(value) == null ? "—" : fmt(Number(value)) + " kg") + '</td><td data-intake-grams="' + week + '">' +
+        '<input type="number" min="0.001" step="0.001" inputmode="decimal" data-growout-intake="' + week + '" value="' +
+        (n(value) == null ? "" : esc(value)) + '" aria-label="Week ' + week + ' daily intake per pig in kg"></td><td data-intake-grams="' + week + '">' +
         (n(value) == null ? "—" : fmt(Number(value) * 1000) + " g") + '</td></tr>';
     }).join("");
   }
@@ -475,7 +481,7 @@
       '<div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Existing batch</th><th>Type</th><th>Live pigs</th><th>Age (weeks)</th><th>Remaining feed to target</th></tr></thead><tbody>' +
       (batchesNow.length ? batchesNow.map(batch=>'<tr><td>'+esc(batch.name)+'</td><td>'+esc(batch.kind)+'</td><td>'+fmt(batch.liveCount)+'</td><td>'+(batch.ageWeeks==null?"Not recorded":fmt(batch.ageWeeks))+'</td><td>'+(batch.ageWeeks==null?"Age missing":Math.max(0,Math.ceil((Number(scenario.settings.targetWeeks)-batch.ageWeeks)*7))+" days")+'</td></tr>').join("") : '<tr><td colspan="5">No active grow-out batches recorded. You can add future batches below.</td></tr>') +
       '</tbody></table></div></section>' +
-      '<section class="pig-panel"><h2>3. Daily feed intake · linked to Piggery Variables</h2><p>This is the shared weekly intake table from Feed Management. Edit intake values in Variables; the calculator reads them here automatically. Blank weeks remain blank.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Age</th><th>Feed stage</th><th>Daily intake (kg/pig)</th><th>Equivalent (g/pig/day)</th></tr></thead><tbody>' + intakeRows() + '</tbody></table></div><p class="pig-project-note">The calculator does not keep a second intake table or replace missing values with assumptions.</p></section>' +
+      '<section class="pig-panel"><div class="pig-project-heading-row"><div><h2>3. Daily feed intake · calculator copy</h2><p>These values start as a copy of Feed Management → Variables. You can edit them here for this project only. Your original Variables intake list will not be changed.</p></div><button type="button" class="pig-btn pig-btn-outline" data-project-reload-intake>Reload intake from Variables</button></div><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Age</th><th>Feed stage</th><th>Daily intake (kg/pig)</th><th>Equivalent (g/pig/day)</th></tr></thead><tbody>' + intakeRows() + '</tbody></table></div><p class="pig-project-note">Calculator edits are saved with this scenario on this device. Blank weeks stay blank. Reload intake from Variables to discard the calculator edits and copy the original values again.</p></section>' +
       '<section class="pig-panel"><h2>4. Feed formulas by stage</h2><p>These stage ranges and formula assignments come directly from Piggery Variables. To change a stage or its formula, use Feed Management → Variables.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Grow-out stage</th><th>Age range</th><th>Saved formula from Variables</th></tr></thead><tbody>' + stageRows() + '</tbody></table></div></section>' +
       '<section class="pig-panel"><h2>5. Breeding stock · shared intake, applicable formula</h2><p>Each group uses the same age-week intake values above. Animal ages come from farm records; a group formula can override the formula assigned to its age stage. Missing ages or weeks outside the Variables table are flagged, not estimated.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Animal group</th><th>Live animals</th><th>Recorded age distribution</th><th>Shared daily feed</th><th>Formula override (optional)</th><th>Coverage</th></tr></thead><tbody>' + breedingRows() + '</tbody></table></div></section>' +
       '<section class="pig-panel"><h2>6. Ingredient price testing</h2><p>Choose formulas above, then change any ingredient’s calculator price below. All results will recalculate without updating the saved ingredient price or formula.</p><div id="pigProjectFormulaPrices">' + formulaPriceRows() + '</div><p id="pigProjectPriceStatus" class="pig-project-note" aria-live="polite">Only formulas selected above are shown here.</p></section>' +
@@ -643,6 +649,14 @@
     if (target) target.innerHTML = expenseRows(kind === "capital" ? scenario.capitalCosts : scenario.otherCosts,kind);
     recalculate(false);
   }
+  function resetIntakeFromVariables() {
+    if (!window.confirm("Replace the calculator's edited intake values with the original Feed Management Variables? This will not change the original list.")) return;
+    scenario.growOutIntake = defaultScenario().growOutIntake.slice(0,30);
+    render();
+    saveScenario();
+    recalculate(false);
+    statusMessage("The calculator's private intake copy has been reloaded from Variables. The original list was not changed.", "success");
+  }
   function resetFromVariables() {
     const fresh = defaultScenario();
     if (scenario) {
@@ -659,7 +673,15 @@
   }
   function handleInput(event) {
     const target = event.target;
-    if (target.matches("[data-price-formula]")) {
+    if (target.matches("[data-growout-intake]")) {
+      const week = Number(target.dataset.growoutIntake);
+      if (week >= 1 && week <= 30) {
+        const raw = String(target.value || "").trim();
+        scenario.growOutIntake[week - 1] = raw === "" ? "" : Number(raw);
+        const grams = $('[data-intake-grams="' + week + '"]', host);
+        if (grams) grams.textContent = raw === "" ? "—" : fmt(Number(raw) * 1000) + " g";
+      }
+    } else if (target.matches("[data-price-formula]")) {
       const key = String(target.dataset.priceFormula) + "::" + String(target.dataset.priceIngredient);
       scenario.priceOverrides[key] = target.value === "" ? "" : Number(target.value);
       updateFormulaPriceLines();
@@ -695,6 +717,7 @@
     else if (button.hasAttribute("data-refresh-saved-plans")) await loadSavedPlans(true);
     else if (button.hasAttribute("data-load-saved-plan")) openSavedPlan(button.dataset.loadSavedPlan);
     else if (button.hasAttribute("data-project-reset")) resetFromVariables();
+    else if (button.hasAttribute("data-project-reload-intake")) resetIntakeFromVariables();
     else if (button.hasAttribute("data-project-print")) {
       recalculate(true);
       document.body.classList.add("pig-project-printing");
@@ -718,7 +741,6 @@
       const fresh = defaultScenario();
       const fingerprint = JSON.stringify({ growOut:profile().growOut, groups:profile().breeding?.groups, gestationFormula:profile().breeding?.gestation?.formulaId, lactationFormula:profile().breeding?.lactation?.formulaId, formulas:formulaList().map(item => item.id) });
       if (fingerprint !== sourceFingerprint) {
-        scenario.growOutIntake = fresh.growOutIntake;
         scenario.stages = fresh.stages;
         scenario.formulaSelections = fresh.formulaSelections;
         scenario.breedingGroups = fresh.breedingGroups;
