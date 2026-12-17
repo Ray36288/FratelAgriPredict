@@ -91,14 +91,14 @@ test("Project Calculator edits a private copy of Variables without writing to th
   assert.match(calculator, /localStorage\.setItem\(scenarioKey\(\), JSON\.stringify/);
   assert.match(calculator, /growOutIntake:Array\.isArray\(saved\.scenario\.growOutIntake\)/);
   assert.match(calculator, /data-project-reload-intake/);
-  assert.match(calculator, /scenario\.breedingDailyIntake = \{ \.\.\.fresh\.breedingDailyIntake \}/);
+  assert.match(calculator, /scenario\\.breedingDailyIntake=\\{\\.\\.\\.fresh\\.breedingDailyIntake\\}/);
   assert.doesNotMatch(calculator, /saveFeedingProfile|saveVariablesNow|data-save-variables/);
   assert.doesNotMatch(calculator, /scenario\.growOutIntake = fresh\.growOutIntake/);
 });
 
 test("Project Calculator has separate reproductive intake, cycle estimates and detailed report sections", () => {
   assert.match(calculator, /data-breeding-intake=/);
-  assert.match(calculator, /scenario\.breedingDailyIntake\[key\] = raw === "" \? "" : Number\(raw\)/);
+  assert.match(calculator, /scenario\\.breedingDailyIntake\\[key\\]=raw===""\\?"":Number\\(raw\\)/);
   assert.match(calculator, /breedingDailyIntake:\{ \.\.\.scenario\.breedingDailyIntake \}/);
   assert.match(calculator, /pcLittersPerSowYear/);
   assert.match(calculator, /littersPerSowPerYear/);
