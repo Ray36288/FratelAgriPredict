@@ -99,6 +99,7 @@
     const stages = Array.isArray(p.stages) ? p.stages : [];
     const intake = Array.isArray(p.growOutIntake) ? p.growOutIntake : [];
     const groups = Array.isArray(p.breedingGroups) ? p.breedingGroups : [];
+    const breedingIntake = p.breedingDailyIntake || {};
     const monthMap = new Map();
     const monthCount = Math.ceil(horizonDays / 30.4375);
     const monthCursor = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1));
@@ -157,6 +158,34 @@
         row.totalSpendUGX += amount;
       }
     }
+    function recordStageBreakdown(target, stage, priced, week, feedKg, dailyCost) {
+      const stageName = String(stage?.name || "Stage not assigned");
+      const formulaName = String(priced.formula?.name || "Formula not assigned");
+      const key = String(stage?.id || stageName) + "::" + String(priced.formula?.id || "");
+      let row = target.get(key);
+      if (!row) {
+        row = {
+          stage: stageName, formulaName, costPerKg: priced.cost,
+          feedKg: 0, feedCostUGX: 0, feedComplete: true, costComplete: true, weeks: new Set()
+        };
+        target.set(key, row);
+      }
+      row.weeks.add(week);
+      if (feedKg === null) row.feedComplete = false;
+      else row.feedKg += feedKg;
+      if (dailyCost === null || priced.cost === null) row.costComplete = false;
+      else row.feedCostUGX += dailyCost;
+    }
+    function serialiseStageBreakdown(target) {
+      return Array.from(target.values()).map(row => ({
+        stage: row.stage, formulaName: row.formulaName, costPerKg: row.costPerKg,
+        weeks: Array.from(row.weeks).join(", "),
+        feedKg: row.feedComplete ? round(row.feedKg, 3) : null,
+        knownFeedKg: round(row.feedKg, 3),
+        feedCostUGX: row.costComplete ? round(row.feedCostUGX) : null,
+        knownFeedCostUGX: round(row.feedCostUGX)
+      }));
+    }
     function processCohort(cohort) {
       const live = positiveInt(cohort.liveCount);
       if (!live) return;
@@ -172,6 +201,7 @@
       const finalPigs = Math.max(0, Math.round(live * (1 - mortalityPct / 100)));
       let feedKgTotal = 0, costTotal = 0, complete = true;
       const dailyRows = [];
+      const stageTotals = new Map();
       for (let day = 0; day < daysToHarvest; day++) {
         const week = Math.min(targetWeeks, Math.floor(ageWeeks + day / 7) + 1);
         const intakeRaw = intake[week - 1];
@@ -196,6 +226,7 @@
           addIngredientUsage(priced.formula, feedKg, date);
           addMonthlySpend(date, "feedCostUGX", dailyCost);
         }
+        recordStageBreakdown(stageTotals, stage, priced, week, feedKg, dailyCost);
         dailyRows.push({ date, week, livePigs, feedKg, dailyCost });
       }
       if (!mortalityProvided) {
@@ -224,6 +255,11 @@
         harvestPigs: saleCount, requiredFeedKg: complete ? round(feedKgTotal, 3) : null,
         knownFeedKg: round(feedKgTotal, 3), feedCostUGX: complete ? round(costTotal, 2) : null,
         knownFeedCostUGX: round(costTotal, 2), harvestDate, projectedRevenueUGX: revenue,
+        purchaseCostUGX: null,
+        batchCostUGX: complete ? round(costTotal, 2) : null,
+        unitFeedCostPerPigUGX: complete && saleCount > 0 ? round(costTotal / saleCount) : null,
+        unitTotalCostPerPigUGX: complete && saleCount > 0 ? round(costTotal / saleCount) : null,
+        feedBreakdown: serialiseStageBreakdown(stageTotals),
         status: complete ? "Feed cost calculated" : "Missing feed inputs",
         dailyRows
       });
@@ -246,8 +282,9 @@
         const date = addDays(startDate, offset);
         numberOfNewBatches++;
         const acquisitionPrice = settings.purchasePricePerPig;
+        let purchaseCost = null;
         if (finite(acquisitionPrice) && Number(acquisitionPrice) >= 0) {
-          const purchaseCost = newBatchSize * Number(acquisitionPrice);
+          purchaseCost = newBatchSize * Number(acquisitionPrice);
           plannedPurchaseCost += purchaseCost;
           addMonthlySpend(date, "animalPurchaseUGX", purchaseCost);
         } else {
@@ -269,6 +306,7 @@
         const finalPigs = Math.max(0, Math.round(newBatchSize * (1 - mortalityPct / 100)));
         let feedKgTotal = 0, costTotal = 0, complete = true;
         const dailyRows = [];
+        const stageTotals = new Map();
         for (let day = 0; day < targetDays; day++) {
           const week = Math.min(targetWeeks, Math.floor(day / 7) + 1);
           const intakeRaw = intake[week - 1];
@@ -293,6 +331,7 @@
             addIngredientUsage(priced.formula, feedKg, feedDate);
             addMonthlySpend(feedDate, "feedCostUGX", dailyCost);
           }
+          recordStageBreakdown(stageTotals, stage, priced, week, feedKg, dailyCost);
           dailyRows.push({ date: feedDate, week, livePigs, feedKg, dailyCost });
         }
         if (!mortalityProvided) {
@@ -320,62 +359,73 @@
           harvestPigs: finalPigs, requiredFeedKg: complete ? round(feedKgTotal, 3) : null,
           knownFeedKg: round(feedKgTotal, 3), feedCostUGX: complete ? round(costTotal, 2) : null,
           knownFeedCostUGX: round(costTotal, 2), harvestDate, projectedRevenueUGX: revenue,
+          purchaseCostUGX: purchaseCost === null ? null : round(purchaseCost),
+          batchCostUGX: complete && purchaseCost !== null ? round(costTotal + purchaseCost) : null,
+          unitFeedCostPerPigUGX: complete && finalPigs > 0 ? round(costTotal / finalPigs) : null,
+          unitTotalCostPerPigUGX: complete && purchaseCost !== null && finalPigs > 0 ? round((costTotal + purchaseCost) / finalPigs) : null,
+          feedBreakdown: serialiseStageBreakdown(stageTotals),
           status: complete ? "Feed cost calculated" : "Missing feed inputs", dailyRows
         });
         void before; void originalStart; void placementOffset;
       }
     }
 
-    // Breeding stock uses the same age-week intake Variables as grow-out pigs.
-    // A group may select its own formula; otherwise the formula assigned to its age stage applies.
-    // Animals without recorded ages, or beyond the entered Variables weeks, remain unforecasted.
+    // Breeding stock has its own calculator-only daily intake per animal and group-specific formula.
+    // This prevents reproductive rations from being forced through the grow-out age/week curve.
     let breedingFeedKg = 0, breedingFeedCost = 0, breedingComplete = true;
+    const breedingGroupSummaries = [];
+    const forecastDays = Math.ceil(horizonDays);
     for (const group of groups) {
       const count = positiveInt(group.count);
-      if (!count) continue;
-      const distribution = Array.isArray(group.ageDistribution) ? group.ageDistribution : [];
-      const assigned = distribution.reduce((sum, item) => sum + positiveInt(item.count), 0);
-      if (!distribution.length || assigned < count) {
+      const intakeRaw = breedingIntake[group.key];
+      const intakeKg = finite(intakeRaw) && Number(intakeRaw) > 0 ? Number(intakeRaw) : null;
+      const formulaId = group.formulaId || selections["group:" + group.key] || "";
+      const priced = selectedFormulaCost(formulaId, count > 0 && intakeKg !== null ? group.label : "");
+      const dailyFeedKg = intakeKg === null ? null : count * intakeKg;
+      const dailyFeedCostUGX = dailyFeedKg === null || priced.cost === null ? null : dailyFeedKg * priced.cost;
+      const complete = count === 0 || (intakeKg !== null && priced.cost !== null);
+      if (count > 0 && intakeKg === null) {
         breedingComplete = false;
-        missing.push(group.label + ": age is not recorded for " + Math.max(1, count - assigned) + " animal(s), so shared Variables intake cannot be selected.");
+        missing.push(group.label + ": enter its daily feed intake per animal in the Project Calculator.");
       }
-      for (const item of distribution) {
-        const heads = positiveInt(item.count);
-        if (!heads) continue;
-        const startWeek = finite(item.week) && Number.isInteger(Number(item.week)) ? Number(item.week) : null;
-        if (startWeek === null || startWeek < 1) {
-          breedingComplete = false;
-          missing.push(group.label + ": age is missing for " + heads + " animal(s); record their age to use shared Variables.");
-          continue;
-        }
-        for (let day = 0; day < Math.ceil(horizonDays); day++) {
+      if (count > 0 && intakeKg !== null && priced.cost === null) breedingComplete = false;
+      let projectedFeedKg = dailyFeedKg === null ? null : dailyFeedKg * horizonDays;
+      let projectedFeedCostUGX = dailyFeedCostUGX === null ? null : dailyFeedCostUGX * horizonDays;
+      if (count > 0 && dailyFeedKg !== null) breedingFeedKg += projectedFeedKg;
+      if (count > 0 && dailyFeedCostUGX !== null) {
+        breedingFeedCost += projectedFeedCostUGX;
+        for (let day = 0; day < forecastDays; day++) {
+          const portion = Math.min(1, Math.max(0, horizonDays - day));
+          if (!portion) continue;
           const date = addDays(startDate, day);
-          if (date > horizonEndDate) break;
-          const week = startWeek + Math.floor(day / 7);
-          const intakeRaw = intake[week - 1];
-          const intakeKg = finite(intakeRaw) && Number(intakeRaw) > 0 ? Number(intakeRaw) : null;
-          if (intakeKg === null) {
-            breedingComplete = false;
-            missing.push(group.label + ": Week " + week + " has no shared daily intake value in Variables.");
-            continue;
-          }
-          const stage = stageForWeek(week);
-          const stageFormulaId = stage ? (selections["stage:" + stage.id] ?? stage.formulaId) : "";
-          const formulaId = group.formulaId || selections["group:" + group.key] || stageFormulaId || "";
-          const priced = selectedFormulaCost(formulaId, group.label + " · Week " + week);
-          const dailyFeed = heads * intakeKg;
-          breedingFeedKg += dailyFeed;
-          if (priced.cost === null) {
-            breedingComplete = false;
-            continue;
-          }
-          const dailyCost = dailyFeed * priced.cost;
-          breedingFeedCost += dailyCost;
-          addMonthlySpend(date, "feedCostUGX", dailyCost);
-          addIngredientUsage(priced.formula, dailyFeed, date);
+          const feedForDay = dailyFeedKg * portion;
+          const costForDay = dailyFeedCostUGX * portion;
+          addMonthlySpend(date, "feedCostUGX", costForDay);
+          addIngredientUsage(priced.formula, feedForDay, date);
         }
       }
+      breedingGroupSummaries.push({
+        key: group.key, label: group.label, count,
+        intakeKgPerAnimalPerDay: intakeKg,
+        dailyFeedKg: dailyFeedKg === null ? null : round(dailyFeedKg, 3),
+        dailyFeedCostUGX: dailyFeedCostUGX === null ? null : round(dailyFeedCostUGX),
+        formulaId: formulaId || "", formulaName: priced.formula?.name || "Formula not assigned",
+        formulaCostPerKg: priced.cost,
+        projectedFeedKg: projectedFeedKg === null ? null : round(projectedFeedKg, 3),
+        projectedFeedCostUGX: projectedFeedCostUGX === null ? null : round(projectedFeedCostUGX),
+        feedCostPerAnimalUGX: count > 0 && projectedFeedCostUGX !== null ? round(projectedFeedCostUGX / count) : null,
+        complete
+      });
     }
+
+    const reproductiveKeys = new Set(["openSows", "pregnantSows", "lactatingSows", "drySows"]);
+    const productiveSowCount = groups.reduce((sum, group) =>
+      sum + (reproductiveKeys.has(group.key) ? positiveInt(group.count) : 0), 0);
+    const littersPerSowPerYear = finite(settings.littersPerSowPerYear) && Number(settings.littersPerSowPerYear) >= 0
+      ? Number(settings.littersPerSowPerYear) : null;
+    const expectedLitters = littersPerSowPerYear === null
+      ? null
+      : round(productiveSowCount * littersPerSowPerYear * horizonDays / 365.25, 1);
 
     const otherCosts = Array.isArray(p.otherCosts) ? p.otherCosts : [];
     let operatingCost = 0, operatingComplete = true;
@@ -446,8 +496,14 @@
       projectEndDate: latestHarvestDate > horizonEndDate ? latestHarvestDate : horizonEndDate,
       currentBatchCount: (p.currentBatches || []).length,
       plannedBatchCount: numberOfNewBatches,
+      projectedGrowOutBatchCount: (p.currentBatches || []).length + numberOfNewBatches,
       cohorts,
+      productiveSowCount,
+      littersPerSowPerYear,
+      expectedLitters,
+      breedingGroups: breedingGroupSummaries,
       breedingFeedKg: round(breedingFeedKg, 3),
+      breedingFeedCostUGX: round(breedingFeedCost),
       growOutFeedKg: round(knownGrowOutFeedKg, 3),
       totalKnownFeedKg: round(knownGrowOutFeedKg + breedingFeedKg, 3),
       feedCostUGX: feedCost === null ? null : round(feedCost),
