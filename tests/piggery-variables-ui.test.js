@@ -133,7 +133,7 @@ test("Variables are cloud-backed and the refreshed calculator scripts are loaded
   assert.ok(cloud.includes('ensureEnterprise("piggery", "Piggery Farming")'));
   assert.doesNotMatch(cloud, /Complete the current farm assessment before saving feed settings/);
   assert.ok(cloud.includes("former assessment-linked location"));
-  assert.ok(html.includes("cloud-data.js?v=20261216-2"));
+  assert.ok(html.includes("cloud-data.js?v=20261217-1"));
   assert.match(html, /piggery-feed-ui\.js\?v=20261217-1/);
   assert.match(html, /piggery-project-calculator-engine\.js\?v=20261217-3/);
   assert.match(html, /piggery-project-calculator\.js\?v=20261217-4/);
