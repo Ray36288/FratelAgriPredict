@@ -146,6 +146,11 @@ test("reproductive forecast calculates piglets per mother and total farm output 
     {key:"openSows",label:"Open / served sows",count:2,formulaId:""},
     {key:"unclassifiedSows",label:"Unclassified mothers",count:1,formulaId:""}
   ];
+  input.motherRecords=[
+    {id:"s1",tag:"SOW-001",batchName:"Mother batch A",status:"pregnant"},
+    {id:"s2",tag:"SOW-002",batchName:"Mother batch A",status:"open"},
+    {id:"s3",tag:"SOW-003",batchName:"Mother batch A",status:"unclassified"}
+  ];
   const result=Engine.calculateProject(input);
   assert.equal(result.totalMotherCount,6);
   assert.equal(result.productiveSowCount,5);
@@ -155,6 +160,12 @@ test("reproductive forecast calculates piglets per mother and total farm output 
   assert.equal(result.expectedPigletsPerMotherPerYear,29.9);
   assert.equal(result.expectedPigletsPerMotherInPeriod,59.8);
   assert.equal(result.expectedPiglets,299);
+  assert.equal(result.motherOutputs.length,3);
+  assert.equal(result.motherOutputs[0].tag,"SOW-001");
+  assert.equal(result.motherOutputs[0].expectedPigletsPerYear,29.9);
+  assert.equal(result.motherOutputs[0].expectedPigletsInPeriod,59.8);
+  assert.equal(result.motherOutputs[2].includedInForecast,false);
+  assert.equal(result.motherOutputs[2].expectedPigletsInPeriod,null);
 });
 
 test("reproductive output stays uncalculated until the farmer selects a supported cycle rate", () => {
