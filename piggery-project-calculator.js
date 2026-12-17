@@ -148,38 +148,47 @@
     return counts;
   }
   function defaultScenario() {
-    const saved = profile();
-    const grow = saved.growOut || {};
-    const stages = Array.isArray(grow.stages) && grow.stages.length
-      ? grow.stages.map(item => ({ id:String(item.id), name:String(item.name), startWeek:Number(item.startWeek), endWeek:Number(item.endWeek), formulaId:String(item.formulaId || "") }))
-      : STAGE_DEFAULTS.map(item => ({ ...item, formulaId:"" }));
-    const groups = saved.breeding?.groups || {};
-    const gestation = saved.breeding?.gestation || {};
-    const lactation = saved.breeding?.lactation || {};
-    const breedingGroups = {};
-    for (const [key] of BREEDING_GROUPS) {
-      const profileKey = GROUP_PROFILE_KEYS[key];
-      const source = profileKey ? groups[profileKey] : null;
-      const curve = key === "pregnantSows" ? gestation : key === "lactatingSows" ? lactation : null;
-      const formulaId = source?.formulaId || curve?.formulaId || "";
-      breedingGroups[key] = { formulaId: String(formulaId || "") };
+    const saved=profile(),grow=saved.growOut||{};
+    const stages=Array.isArray(grow.stages)&&grow.stages.length
+      ?grow.stages.map(item=>({id:String(item.id),name:String(item.name),startWeek:Number(item.startWeek),endWeek:Number(item.endWeek),formulaId:String(item.formulaId||"")}))
+      :STAGE_DEFAULTS.map(item=>({...item,formulaId:""}));
+    const groups=saved.breeding?.groups||{},gestation=saved.breeding?.gestation||{},lactation=saved.breeding?.lactation||{};
+    const breedingGroups={};
+    for(const [key] of BREEDING_GROUPS){
+      const source=GROUP_PROFILE_KEYS[key]?groups[GROUP_PROFILE_KEYS[key]]:null;
+      const curve=key==="pregnantSows"?gestation:key==="lactatingSows"?lactation:null;
+      breedingGroups[key]={formulaId:String(source?.formulaId||curve?.formulaId||"")};
     }
+    const averageCurve=curve=>{
+      const values=(Array.isArray(curve?.dailyIntakeKgPerHead)?curve.dailyIntakeKgPerHead:[])
+        .map(value=>n(value)).filter(value=>value!==null&&value>0);
+      return values.length?values.reduce((sum,value)=>sum+value,0)/values.length:"";
+    };
+    const scalarIntake=key=>{
+      const value=groups[key]?.dailyIntakeKgPerHead;
+      return value==null||value===""?"":Number(value);
+    };
+    const breedingDailyIntake={
+      boars:scalarIntake("boars"),gilts:scalarIntake("gilts"),openSows:scalarIntake("openSows"),
+      pregnantSows:averageCurve(gestation),lactatingSows:averageCurve(lactation),
+      drySows:scalarIntake("drySows"),unclassifiedSows:scalarIntake("unclassifiedSows")
+    };
     return {
-      name: "Piggery investment plan",
-      settings: {
-        startDate: today(), periodValue:"24", periodUnit:"months", targetWeeks:"30",
-        mortalityPercent:"", newPigsPerBatch:"", firstBatchDate:today(), batchIntervalWeeks:"",
-        purchasePricePerPig:"", sellingBasis:"per_pig", sellingPrice:"", saleWeightKg:"",
-        cashAvailableUGX:""
+      name:"Piggery investment plan",
+      settings:{
+        startDate:today(),periodValue:"24",periodUnit:"months",targetWeeks:"30",
+        mortalityPercent:"",newPigsPerBatch:"",firstBatchDate:today(),batchIntervalWeeks:"",
+        purchasePricePerPig:"",sellingBasis:"per_pig",sellingPrice:"",saleWeightKg:"",
+        littersPerSowPerYear:"",cashAvailableUGX:""
       },
-      growOutIntake: Array.from({ length:30 }, (_, index) => {
-        const value = grow.dailyIntakeKgPerHead?.[index];
-        return value == null || value === "" ? "" : Number(value);
+      growOutIntake:Array.from({length:30},(_,index)=>{
+        const value=grow.dailyIntakeKgPerHead?.[index];return value==null||value===""?"":Number(value);
       }),
-      stages, breedingGroups, priceOverrides:{}, otherCosts:[], capitalCosts:[], savedFormulaSnapshots:[],
-      formulaSelections:Object.fromEntries(stages.map(stage => ["stage:" + stage.id, stage.formulaId]))
+      stages,breedingGroups,breedingDailyIntake,priceOverrides:{},otherCosts:[],capitalCosts:[],savedFormulaSnapshots:[],
+      formulaSelections:Object.fromEntries(stages.map(stage=>["stage:"+stage.id,stage.formulaId]))
     };
   }
+
   function loadScenario() {
     ownerId = String(feed()?.state?.ownerId || "");
     loadedOwnerId = ownerId;
@@ -203,6 +212,7 @@
           : fresh.growOutIntake,
         stages:fresh.stages,
         breedingGroups:fresh.breedingGroups,
+        breedingDailyIntake:{ ...fresh.breedingDailyIntake, ...(saved.scenario.breedingDailyIntake || {}) },
         priceOverrides:{ ...(saved.scenario.priceOverrides || {}) },
         savedFormulaSnapshots:Array.isArray(saved.scenario.savedFormulaSnapshots) ? saved.scenario.savedFormulaSnapshots : [],
         formulaSelections:fresh.formulaSelections,
@@ -249,6 +259,7 @@
       ["pcFirstBatchDate", "firstBatchDate", settings], ["pcBatchInterval", "batchIntervalWeeks", settings],
       ["pcPurchasePrice", "purchasePricePerPig", settings], ["pcSellingBasis", "sellingBasis", settings],
       ["pcSellingPrice", "sellingPrice", settings], ["pcSaleWeight", "saleWeightKg", settings],
+      ["pcLittersPerSowYear", "littersPerSowPerYear", settings],
       ["pcCashAvailable", "cashAvailableUGX", settings]
     ];
     pairs.forEach(([id, key, object]) => {
@@ -307,39 +318,23 @@
     }).join("");
   }
   function breedingRows() {
-    const counts = calculateBreedingCounts(activeBatches());
-    const distributions = calculateBreedingAgeDistribution(activeBatches());
-    return BREEDING_GROUPS.map(([key, label]) => {
-      const row = scenario.breedingGroups[key] || (scenario.breedingGroups[key] = { formulaId:"" });
-      let dailyFeed = 0, covered = 0, missingIntake = 0, missingFormula = 0;
-      const ageText = (distributions[key] || []).map(item =>
-        (item.week == null ? "Age unknown" : "Week " + item.week) + " × " + fmt(item.count)
-      ).join(", ") || "No animals";
-      for (const item of distributions[key] || []) {
-        if (item.week == null || item.week < 1 || item.week > scenario.growOutIntake.length) {
-          missingIntake += item.count;
-          continue;
-        }
-        const intake = n(scenario.growOutIntake[item.week - 1]);
-        if (intake === null || intake <= 0) { missingIntake += item.count; continue; }
-        const feedKg = intake * item.count;
-        dailyFeed += feedKg;
-        covered += item.count;
-        const stage = scenario.stages.find(candidate => item.week >= Number(candidate.startWeek) && item.week <= Number(candidate.endWeek));
-        const stageFormulaId = stage ? (scenario.formulaSelections["stage:" + stage.id] ?? stage.formulaId) : "";
-        const formulaId = row.formulaId || stageFormulaId;
-        const formula = formulaById(formulaId);
-        const cost = formula ? Engine.formulaCost(formulaSnapshot(formula), scenario.priceOverrides).costPerKg : null;
-        if (cost == null) missingFormula += item.count;
-      }
-      const formulaLabel = row.formulaId ? "Group formula override" : "Use formula assigned to age stage";
-      return '<tr><td><b>' + esc(label) + '</b></td><td data-group-count="' + key + '">' + fmt(counts[key]) + '</td>' +
-        '<td>' + esc(ageText) + '</td><td>' + (covered ? fmt(dailyFeed) + ' kg/day' : (counts[key] ? "Not available" : "—")) +
-        (missingIntake ? '<small>' + fmt(missingIntake) + ' age/intake not covered</small>' : '') + '</td>' +
-        '<td><select data-group-formula="' + key + '" aria-label="' + esc(label) + ' formula override">' + formulaOptions(row.formulaId) + '</select><small>' + formulaLabel + '</small></td>' +
-        '<td>' + (missingFormula ? fmt(missingFormula) + ' animal(s) need a priced formula' : (covered && !missingIntake ? "Formula cost available where assigned" : "—")) + '</td></tr>';
+    const counts=calculateBreedingCounts(activeBatches());
+    return BREEDING_GROUPS.map(([key,label])=>{
+      const row=scenario.breedingGroups[key]||(scenario.breedingGroups[key]={formulaId:""});
+      const intake=n(scenario.breedingDailyIntake?.[key]);
+      const dailyFeed=intake===null?null:intake*counts[key];
+      const formula=formulaById(row.formulaId);
+      const detail=formula?Engine.formulaCost(formulaSnapshot(formula),scenario.priceOverrides):null;
+      const dailyCost=dailyFeed===null||detail?.costPerKg==null?null:dailyFeed*detail.costPerKg;
+      return '<tr><td><b>'+esc(label)+'</b></td><td data-group-count="'+key+'">'+fmt(counts[key])+'</td>'+
+        '<td><input type="number" min="0.001" step="0.001" inputmode="decimal" data-breeding-intake="'+key+'" value="'+(intake===null?"":esc(intake))+'" aria-label="'+esc(label)+' daily feed intake per animal in kg"></td>'+
+        '<td data-breeding-daily="'+key+'">'+(dailyFeed===null?"Not entered":fmt(dailyFeed)+' kg/day')+'</td>'+
+        '<td><select data-group-formula="'+key+'" aria-label="'+esc(label)+' feed formula">'+formulaOptions(row.formulaId)+'</select></td>'+
+        '<td>'+(detail?.costPerKg==null?"Not priced":money(detail.costPerKg)+'/kg')+'</td>'+
+        '<td data-breeding-cost="'+key+'">'+money(dailyCost)+'</td></tr>';
     }).join("");
   }
+
   function expenseRows(list, kind) {
     const isCapex = kind === "capital";
     if (!list.length) return '<p class="pig-project-empty">No ' + (isCapex ? "capital items" : "other costs") + ' added yet.</p>';
@@ -404,7 +399,7 @@
         enterpriseType:"piggery",
         horizonDays:lastResult.horizonDays,
         method:"piggery-project-calculator-v1",
-        modelVersion:"piggery-project-1.0",
+        modelVersion:"piggery-project-1.1",
         dataThroughDate:lastResult.startDate,
         baselineDailyCost:lastResult.feedCostUGX == null ? null : lastResult.feedCostUGX / Math.max(1,lastResult.horizonDays),
         projectedCost:lastResult.totalInvestmentUGX,
@@ -451,6 +446,7 @@
       formulaSelections:{ ...(payload.formulaSelections || {}) },
       priceOverrides:{ ...(payload.priceOverrides || {}) },
       breedingGroups:groups,
+      breedingDailyIntake:{ ...scenario.breedingDailyIntake, ...(payload.breedingDailyIntake || {}) },
       otherCosts:Array.isArray(payload.otherCosts) ? payload.otherCosts : [],
       capitalCosts:Array.isArray(payload.capitalCosts) ? payload.capitalCosts : [],
       savedFormulaSnapshots:Array.isArray(payload.formulas) ? payload.formulas : []
@@ -474,8 +470,9 @@
       '<label class="pig-form-field"><span>Planning period</span><div class="pig-project-inline-input"><input id="pcPeriodValue" type="number" min="1" step="1" value="' + esc(scenario.settings.periodValue) + '"><select id="pcPeriodUnit"><option value="days" ' + (scenario.settings.periodUnit === "days" ? "selected" : "") + '>Days</option><option value="months" ' + (scenario.settings.periodUnit === "months" ? "selected" : "") + '>Months</option><option value="years" ' + (scenario.settings.periodUnit === "years" ? "selected" : "") + '>Years</option></select></div></label>' +
       '<label class="pig-form-field"><span>Target grow-out age</span><select id="pcTargetWeeks">' + Array.from({length:30},(_,i)=>'<option value="' +(i+1)+ '" '+(Number(scenario.settings.targetWeeks)===(i+1)?"selected":"")+'>'+(i+1)+' weeks</option>').join("") + '</select></label>' +
       '<label class="pig-form-field"><span>Expected mortality (%)</span><input id="pcMortality" type="number" min="0" max="100" step="0.1" value="' + esc(scenario.settings.mortalityPercent) + '" placeholder="Enter project assumption"></label>' +
+      '<label class="pig-form-field"><span>Expected litters per sow per year</span><input id="pcLittersPerSowYear" type="number" min="0" step="0.1" value="' + esc(scenario.settings.littersPerSowPerYear) + '" placeholder="Enter your farm rate, e.g. 2.3 or 2.5"></label>' +
       '<label class="pig-form-field"><span>Cash available for this project (UGX)</span><input id="pcCashAvailable" type="number" min="0" step="any" value="' + esc(scenario.settings.cashAvailableUGX) + '" placeholder="Leave blank if not known"></label>' +
-      '</div><p class="pig-project-note">The planning period controls the future batch schedule and cash-flow table. The calculator also shows the full cost of batches that start during the period, even when their final feed spending falls after the selected period.</p></section>' +
+      '</div><p class="pig-project-note">The planning period controls the future grow-out schedule and cash-flow table. The reproductive rate is multiplied by recorded productive sow count and the selected period. Expected farrowing/litter batches are shown separately from grow-out batches.</p></section>' +
       '<section class="pig-panel"><h2>2. Current farm position</h2><p>Current live animal counts and ages are read from your saved Piggery records. They are not edited by this calculator.</p>' +
       '<div class="pig-project-stock-grid">' + metric("Current grow-out batches", fmt(batchesNow.length), "Piglet, weaner, grower and finisher batches") + metric("Current grow-out pigs", fmt(batchesNow.reduce((sum,b)=>sum+b.liveCount,0)), "Live count after recorded movements") + metric("Breeding stock", fmt(countTotal), "Counts from boars, gilts and sow profiles") + metric("Recorded batch costs", money(recordedCosts()), "Existing records; not added to new cash requirement") + '</div>' +
       '<div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Existing batch</th><th>Type</th><th>Live pigs</th><th>Age (weeks)</th><th>Remaining feed to target</th></tr></thead><tbody>' +
@@ -483,7 +480,7 @@
       '</tbody></table></div></section>' +
       '<section class="pig-panel"><div class="pig-project-heading-row"><div><h2>3. Daily feed intake · calculator copy</h2><p>These values start as a copy of Feed Management → Variables. You can edit them here for this project only. Your original Variables intake list will not be changed.</p></div><button type="button" class="pig-btn pig-btn-outline" data-project-reload-intake>Reload intake from Variables</button></div><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Age</th><th>Feed stage</th><th>Daily intake (kg/pig)</th><th>Equivalent (g/pig/day)</th></tr></thead><tbody>' + intakeRows() + '</tbody></table></div><p class="pig-project-note">Calculator edits are saved with this scenario on this device. Blank weeks stay blank. Reload intake from Variables to discard the calculator edits and copy the original values again.</p></section>' +
       '<section class="pig-panel"><h2>4. Feed formulas by stage</h2><p>These stage ranges and formula assignments come directly from Piggery Variables. To change a stage or its formula, use Feed Management → Variables.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Grow-out stage</th><th>Age range</th><th>Saved formula from Variables</th></tr></thead><tbody>' + stageRows() + '</tbody></table></div></section>' +
-      '<section class="pig-panel"><h2>5. Breeding stock · shared intake, applicable formula</h2><p>Each group uses the same age-week intake values above. Animal ages come from farm records; a group formula can override the formula assigned to its age stage. Missing ages or weeks outside the Variables table are flagged, not estimated.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Animal group</th><th>Live animals</th><th>Recorded age distribution</th><th>Shared daily feed</th><th>Formula override (optional)</th><th>Coverage</th></tr></thead><tbody>' + breedingRows() + '</tbody></table></div></section>' +
+      '<section class="pig-panel"><h2>5. Reproductive stock · daily intake and diet by group</h2><p>Each reproductive group has its own daily intake per animal and saved feed formula. Values start from existing saved farm settings where available; edits here are private to this project and do not change Feed Management. Pregnant sows, lactating sows, dry sows, open sows, gilts and boars are costed separately.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Animal group</th><th>Live animals</th><th>Daily intake (kg/animal)</th><th>Total feed/day</th><th>Feed formula / diet</th><th>Formula cost/kg</th><th>Feed cost/day</th></tr></thead><tbody>' + breedingRows() + '</tbody></table></div><p class="pig-project-note">The reproductive feed budget holds the current recorded headcount in each group throughout the planning period. The expected farrowing forecast is separate and does not silently add unrecorded piglets into grow-out batches.</p></section>' +
       '<section class="pig-panel"><h2>6. Ingredient price testing</h2><p>Choose formulas above, then change any ingredient’s calculator price below. All results will recalculate without updating the saved ingredient price or formula.</p><div id="pigProjectFormulaPrices">' + formulaPriceRows() + '</div><p id="pigProjectPriceStatus" class="pig-project-note" aria-live="polite">Only formulas selected above are shown here.</p></section>' +
       '<section class="pig-panel"><h2>7. Future grow-out batches</h2><p>Enter a new batch size to model purchases and recurring production. Leave the size blank when no new batches are planned.</p><div class="pig-project-grid">' +
       '<label class="pig-form-field"><span>Pigs per new batch</span><input id="pcNewPigs" type="number" min="1" step="1" value="' + esc(scenario.settings.newPigsPerBatch) + '" placeholder="Optional"></label>' +
@@ -537,6 +534,7 @@
       stages:scenario.stages.map(stage => ({ ...stage })),
       growOutIntake:scenario.growOutIntake.slice(0,30),
       currentBatches, breedingGroups:groups,
+      breedingDailyIntake:{ ...scenario.breedingDailyIntake },
       otherCosts:scenario.otherCosts.map(item => ({ ...item })),
       capitalCosts:scenario.capitalCosts.map(item => ({ ...item }))
     };
@@ -563,9 +561,9 @@
           metric("Expected profit / loss", money(result.projectedProfitUGX), "Revenue less projected cost") +
           metric("Feed required", fmt(result.totalKnownFeedKg) + " kg", "Known grow-out and breeding feed") +
           '</div><div class="pig-project-inline-summary"><span>Feed costs: <b>' + money(result.feedCostUGX) + '</b></span><span>Animal purchases: <b>' + money(result.plannedAnimalPurchaseCostUGX) + '</b></span><span>Operating costs: <b>' + money(result.operatingCostUGX) + '</b></span><span>Capital costs: <b>' + money(result.capitalCostUGX) + '</b></span></div>' +
-          (result.missingInputs.length ? '<div class="pig-project-warning"><b>Inputs still needed</b><ul>' + result.missingInputs.map(item=>'<li>'+esc(item)+'</li>').join("") + '</ul></div>' : '<p class="pig-project-success">The selected forecast has complete cost inputs. Review the report before using it for a loan application.</p>');
+          (result.missingInputs.length ? '<p class="pig-project-note">Some line items remain unpriced because an intake, formula price or cost has not been entered. Blank values are not assumed.</p>' : '<p class="pig-project-success">The selected forecast has complete cost inputs. Review the report before using it for a loan application.</p>');
       }
-      statusMessage(complete ? "The project estimate has been recalculated." : "The estimate is partial. Missing figures have not been assumed.", complete ? "success" : "warning");
+      statusMessage(complete ? "The project estimate has been recalculated." : "Known figures recalculated; blank inputs remain unpriced.", complete ? "success" : "");
       if (showReport) renderReport(result, payload);
       updateFormulaPriceLines();
       scheduleSave();
@@ -595,28 +593,43 @@
     }
   }
   function renderReport(result, payload) {
-    const report = $("#pigProjectReport", host);
-    if (!report) return;
-    const cohorts = result.cohorts.map(row => '<tr><td>' + esc(row.name) + '</td><td>' + esc(row.kind) + '</td><td>' + fmt(row.startingPigs) + '</td><td>' + (row.harvestPigs == null ? "—" : fmt(row.harvestPigs)) + '</td><td>' + (row.requiredFeedKg == null ? "Incomplete" : fmt(row.requiredFeedKg) + " kg") + '</td><td>' + money(row.feedCostUGX) + '</td><td>' + esc(row.harvestDate || "—") + '</td><td>' + esc(row.status) + '</td></tr>').join("");
-    const ingredients = result.ingredientRequirements.map(row => '<tr><td>' + esc(row.name) + '</td><td>' + fmt(row.requiredKg) + ' kg</td><td>' + money(row.weightedPrice) + '/kg</td><td>' + money(row.estimatedCostUGX) + '</td></tr>').join("");
-    const cash = result.cashflow.map(row => '<tr><td>' + esc(row.month) + '</td><td>' + money(row.feedCostUGX) + '</td><td>' + money(row.animalPurchaseUGX) + '</td><td>' + money(row.operatingCostUGX) + '</td><td>' + money(row.capitalCostUGX) + '</td><td><b>' + money(row.totalSpendUGX) + '</b></td></tr>').join("");
-    const formulaRows = result.formulaSummaries.map(row => '<tr><td>' + esc(row.name) + '</td><td>' + (row.costPerKg == null ? "Incomplete" : money(row.costPerKg) + '/kg') + '</td><td>' + (row.recipeWeightKg ? fmt(row.recipeWeightKg) + ' kg' : "—") + '</td><td>' + (row.missing?.length ? esc(row.missing.join("; ")) : "Complete") + '</td></tr>').join("");
-    report.hidden = false;
-    report.innerHTML = '<section class="pig-panel pig-project-report-heading"><div><span class="pig-eyebrow">FRATELAGRIPREDICT · PIGGERY</span><h2>' + esc(scenario.name) + '</h2><p>' + esc(result.startDate) + ' to planning-period end ' + esc(result.horizonEndDate) + ' · full batch completion through ' + esc(result.projectEndDate) + '</p></div><button type="button" class="pig-btn pig-btn-outline" data-project-print>Print / PDF</button></section>' +
-      '<section class="pig-panel"><h2>Investment summary</h2><div class="pig-project-metric-grid">' +
-      metric("Total projected cost to completion", money(result.totalInvestmentUGX), result.costComplete ? "Calculated from entered values" : "Incomplete; see missing inputs") +
-      metric("Cash needed within selected period", money(result.spendByPeriodEndUGX), "Spend scheduled up to period end") +
-      metric("Additional funding required", money(result.additionalFundingRequiredUGX), "After available project cash") +
-      metric("Expected revenue", money(result.projectedRevenueUGX), result.revenueComplete ? fmt(result.projectedHarvestPigs) + " projected sales pigs" : "Selling inputs incomplete") +
-      metric("Projected profit / loss", money(result.projectedProfitUGX), "After projected costs") +
-      metric("Known feed requirement", fmt(result.totalKnownFeedKg) + " kg", "No missing intake values are filled") +
-      '</div><p class="pig-project-note">These are modelled future project costs from the selected start date. The recorded costs on existing farm batches are shown separately as historical records and are not counted twice.</p></section>' +
-      '<section class="pig-panel"><h2>Batch-by-batch production forecast</h2><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Batch</th><th>Type</th><th>Starting pigs</th><th>Expected harvest</th><th>Feed required</th><th>Feed cost</th><th>Target date</th><th>Calculation status</th></tr></thead><tbody>' + (cohorts || '<tr><td colspan="8">No current or future grow-out batches were included.</td></tr>') + '</tbody></table></div></section>' +
-      '<section class="pig-panel"><h2>Ingredient procurement requirement</h2><p>Calculated using each formula’s recipe inclusion rates and the prices entered in this scenario.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Ingredient</th><th>Estimated quantity</th><th>Scenario price</th><th>Estimated cost</th></tr></thead><tbody>' + (ingredients || '<tr><td colspan="4">Ingredient requirements are not complete yet.</td></tr>') + '</tbody></table></div></section>' +
-      '<section class="pig-panel"><h2>Formula cost comparison</h2><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Saved formula</th><th>Scenario cost/kg</th><th>Recipe weight</th><th>Price status</th></tr></thead><tbody>' + formulaRows + '</tbody></table></div></section>' +
-      '<section class="pig-panel"><h2>Monthly cash requirement</h2><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Month</th><th>Feed cost</th><th>Animal purchases</th><th>Operating costs</th><th>Capital costs</th><th>Total spend</th></tr></thead><tbody>' + cash + '</tbody></table></div></section>' +
-      '<section class="pig-panel"><h2>Calculation warnings and missing information</h2>' + (result.missingInputs.length ? '<ul class="pig-project-warning-list">' + result.missingInputs.map(item=>'<li>'+esc(item)+'</li>').join("") + '</ul>' : '<p class="pig-project-success">No missing cost inputs were detected for this plan.</p>') + '<p class="pig-project-note">A partially calculated amount is not a completed investment budget. Do not submit a report with unresolved inputs as a confirmed funding request.</p></section>';
+    const report=$("#pigProjectReport",host); if(!report)return;
+    const cohorts=result.cohorts.map(row=>'<tr><td>'+esc(row.name)+'</td><td>'+esc(row.kind)+'</td><td>'+fmt(row.startingPigs)+'</td><td>'+(row.harvestPigs==null?"—":fmt(row.harvestPigs))+'</td><td>'+(row.requiredFeedKg==null?"Not complete":fmt(row.requiredFeedKg)+" kg")+'</td><td>'+money(row.feedCostUGX)+'</td><td>'+money(row.unitFeedCostPerPigUGX)+'</td><td>'+money(row.purchaseCostUGX)+'</td><td>'+money(row.batchCostUGX)+'</td><td>'+esc(row.harvestDate||"—")+'</td></tr>').join("");
+    const stageRows=result.cohorts.flatMap(cohort=>(cohort.feedBreakdown||[]).map(item=>'<tr><td>'+esc(cohort.name)+'</td><td>'+esc(item.stage)+'<small>Week(s) '+esc(item.weeks)+'</small></td><td>'+esc(item.formulaName)+'</td><td>'+(item.feedKg==null?"Not complete":fmt(item.feedKg)+" kg")+'</td><td>'+(item.costPerKg==null?"Not priced":money(item.costPerKg)+"/kg")+'</td><td>'+money(item.feedCostUGX)+'</td><td>'+(item.feedCostUGX==null||!(cohort.harvestPigs>0)?"—":money(item.feedCostUGX/cohort.harvestPigs))+'</td></tr>')).join("");
+    const breeding=(result.breedingGroups||[]).filter(row=>row.count>0);
+    const breedingRowsHtml=breeding.map(row=>'<tr><td>'+esc(row.label)+'</td><td>'+fmt(row.count)+'</td><td>'+(row.intakeKgPerAnimalPerDay==null?"Not entered":fmt(row.intakeKgPerAnimalPerDay)+" kg")+'</td><td>'+(row.dailyFeedKg==null?"Not available":fmt(row.dailyFeedKg)+" kg")+'</td><td>'+esc(row.formulaName)+'</td><td>'+(row.formulaCostPerKg==null?"Not priced":money(row.formulaCostPerKg)+"/kg")+'</td><td>'+(row.projectedFeedKg==null?"Not available":fmt(row.projectedFeedKg)+" kg")+'</td><td>'+money(row.projectedFeedCostUGX)+'</td><td>'+money(row.feedCostPerAnimalUGX)+'</td></tr>').join("");
+    const ingredients=result.ingredientRequirements.map(row=>'<tr><td>'+esc(row.name)+'</td><td>'+fmt(row.requiredKg)+' kg</td><td>'+money(row.weightedPrice)+'/kg</td><td>'+money(row.estimatedCostUGX)+'</td></tr>').join("");
+    const cash=result.cashflow.map(row=>'<tr><td>'+esc(row.month)+'</td><td>'+money(row.feedCostUGX)+'</td><td>'+money(row.animalPurchaseUGX)+'</td><td>'+money(row.operatingCostUGX)+'</td><td>'+money(row.capitalCostUGX)+'</td><td><b>'+money(row.totalSpendUGX)+'</b></td></tr>').join("");
+    const formulaRows=result.formulaSummaries.map(row=>'<tr><td>'+esc(row.name)+'</td><td>'+(row.costPerKg==null?"Incomplete":money(row.costPerKg)+"/kg")+'</td><td>'+(row.recipeWeightKg?fmt(row.recipeWeightKg)+" kg":"—")+'</td><td>'+(row.missing?.length?esc(row.missing.join("; ")):"Complete")+'</td></tr>').join("");
+    const growthIntakeRows=payload.growOutIntake.map((value,index)=>{
+      const week=index+1,stage=payload.stages.find(item=>week>=Number(item.startWeek)&&week<=Number(item.endWeek));
+      const formulaId=stage?(payload.formulaSelections["stage:"+stage.id]||stage.formulaId):"";
+      const formula=formulaById(formulaId),detail=formula?Engine.formulaCost(formulaSnapshot(formula),scenario.priceOverrides):null;
+      return '<tr><td>Grow-out · Week '+week+'</td><td>'+esc(stage?.name||"Stage not assigned")+'</td><td>'+(n(value)==null?"Not entered":fmt(value)+" kg")+'</td><td>'+(n(value)==null?"—":fmt(Number(value)*1000)+" g")+'</td><td>'+esc(formula?.name||"Formula not assigned")+'</td><td>'+(detail?.costPerKg==null?"Not priced":money(detail.costPerKg)+"/kg")+'</td></tr>';
+    }).join("");
+    const breederIntakeRows=(result.breedingGroups||[]).map(row=>'<tr><td>'+esc(row.label)+'</td><td>'+fmt(row.count)+'</td><td>'+(row.intakeKgPerAnimalPerDay==null?"Not entered":fmt(row.intakeKgPerAnimalPerDay)+" kg")+'</td><td>'+(row.dailyFeedKg==null?"—":fmt(row.dailyFeedKg)+" kg")+'</td><td>'+esc(row.formulaName)+'</td><td>'+(row.formulaCostPerKg==null?"Not priced":money(row.formulaCostPerKg)+"/kg")+'</td></tr>').join("");
+    report.hidden=false;
+    report.innerHTML=
+      '<section class="pig-panel pig-project-report-heading"><div><span class="pig-eyebrow">FRATELAGRIPREDICT · PIGGERY</span><h2>'+esc(scenario.name)+'</h2><p>'+esc(result.startDate)+' to planning-period end '+esc(result.horizonEndDate)+' · full batch completion through '+esc(result.projectEndDate)+'</p></div><button type="button" class="pig-btn pig-btn-outline" data-project-print>Print / PDF</button></section>'+
+      '<section class="pig-panel"><h2>Investment summary</h2><div class="pig-project-metric-grid">'+
+      metric("Total projected cost to completion",money(result.totalInvestmentUGX),result.costComplete?"Calculated from entered values":"Known costs only; blank inputs are not assumed")+
+      metric("Cash needed within selected period",money(result.spendByPeriodEndUGX),"Spend scheduled up to period end")+
+      metric("Additional funding required",money(result.additionalFundingRequiredUGX),"After available project cash")+
+      metric("Expected revenue",money(result.projectedRevenueUGX),result.revenueComplete?fmt(result.projectedHarvestPigs)+" projected sales pigs":"Selling inputs incomplete")+
+      metric("Projected profit / loss",money(result.projectedProfitUGX),"Revenue less projected costs")+
+      metric("Grow-out batches",fmt(result.projectedGrowOutBatchCount),fmt(result.currentBatchCount)+" current + "+fmt(result.plannedBatchCount)+" planned")+
+      metric("Expected farrowing / litter batches",result.expectedLitters==null?"Not entered":fmt(result.expectedLitters),fmt(result.productiveSowCount)+" productive mothers × "+(result.littersPerSowPerYear==null?"no cycle rate":fmt(result.littersPerSowPerYear)+" litters/year"))+
+      metric("Feed required",fmt(result.totalKnownFeedKg)+" kg","Grow-out and reproductive feed combined")+
+      '</div><p class="pig-project-note">Current-batch costs represent remaining feed to target age. Planned-batch costs include projected feed and, when entered, animal purchase cost. Recorded historical expenses are not counted twice.</p></section>'+
+      '<section class="pig-panel"><h2>Batch-by-batch production forecast</h2><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Batch</th><th>Type</th><th>Starting pigs</th><th>Expected harvest</th><th>Feed required</th><th>Feed cost</th><th>Feed cost / harvested pig</th><th>Animal purchase</th><th>Projected batch cost</th><th>Target date</th></tr></thead><tbody>'+(cohorts||'<tr><td colspan="10">No current or future grow-out batches were included.</td></tr>')+'</tbody></table></div></section>'+
+      '<section class="pig-panel"><h2>Grow-out feed expenditure by batch and stage</h2><p>Shows feed quantity by age stage, selected formula, formula cost per kg and resulting stage expenditure for each batch.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Batch</th><th>Stage / weeks</th><th>Formula / diet</th><th>Feed quantity</th><th>Formula cost/kg</th><th>Stage feed cost</th><th>Stage cost / harvested pig</th></tr></thead><tbody>'+(stageRows||'<tr><td colspan="7">No grow-out stage feed was forecast.</td></tr>')+'</tbody></table></div></section>'+
+      '<section class="pig-panel"><h2>Reproductive animals and feed budget</h2><div class="pig-project-inline-summary"><span>Productive mothers: <b>'+fmt(result.productiveSowCount)+'</b></span><span>Litters per sow/year: <b>'+(result.littersPerSowPerYear==null?"Not entered":fmt(result.littersPerSowPerYear))+'</b></span><span>Expected farrowings: <b>'+(result.expectedLitters==null?"Not entered":fmt(result.expectedLitters))+'</b></span><span>Reproductive feed cost: <b>'+money(result.breedingFeedCostUGX)+'</b></span></div><p class="pig-project-note">Expected litters use the farmer-entered annual rate and recorded open, pregnant, lactating and dry mothers. Gilts and unclassified mothers are excluded until their status is recorded. Farrowing counts are separate from grow-out batches because litter size, piglet survival and rearing transfers are not assumed.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Reproductive group</th><th>Animals</th><th>Daily intake / animal</th><th>Total feed/day</th><th>Diet formula</th><th>Formula cost/kg</th><th>Feed for period</th><th>Feed cost for period</th><th>Feed cost / animal</th></tr></thead><tbody>'+(breedingRowsHtml||'<tr><td colspan="9">No reproductive animals are currently recorded.</td></tr>')+'</tbody></table></div></section>'+
+      '<section class="pig-panel"><h2>Ingredient procurement requirement</h2><p>Calculated using the grow-out and reproductive diets selected for this project.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Ingredient</th><th>Estimated quantity</th><th>Scenario price</th><th>Estimated cost</th></tr></thead><tbody>'+(ingredients||'<tr><td colspan="4">Ingredient requirements are not complete yet.</td></tr>')+'</tbody></table></div></section>'+
+      '<section class="pig-panel"><h2>Formula cost comparison</h2><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Saved formula</th><th>Scenario cost/kg</th><th>Recipe weight</th><th>Price status</th></tr></thead><tbody>'+formulaRows+'</tbody></table></div></section>'+
+      '<section class="pig-panel"><h2>Monthly cash requirement</h2><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Month</th><th>Feed cost</th><th>Animal purchases</th><th>Operating costs</th><th>Capital costs</th><th>Total spend</th></tr></thead><tbody>'+cash+'</tbody></table></div></section>'+
+      '<section class="pig-panel"><h2>Daily feed intake sheet · calculator copy</h2><p>This final schedule is the intake used by this report. Grow-out values are by age week; reproductive values are by animal group. Calculator changes do not update Feed Management Variables.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Animal group / age</th><th>Stage / group</th><th>Animals</th><th>Daily intake per animal</th><th>Total feed per day</th><th>Formula / diet</th><th>Formula cost/kg</th></tr></thead><tbody>'+growthIntakeRows+breederIntakeRows+'</tbody></table></div></section>';
   }
+
   function addExpense(kind) {
     const isCapital = kind === "capital";
     const list = isCapital ? scenario.capitalCosts : scenario.otherCosts;
@@ -651,7 +664,9 @@
   }
   function resetIntakeFromVariables() {
     if (!window.confirm("Replace the calculator's edited intake values with the original Feed Management Variables? This will not change the original list.")) return;
-    scenario.growOutIntake = defaultScenario().growOutIntake.slice(0,30);
+    const fresh=defaultScenario();
+    scenario.growOutIntake=fresh.growOutIntake.slice(0,30);
+    scenario.breedingDailyIntake={...fresh.breedingDailyIntake};
     render();
     saveScenario();
     recalculate(false);
@@ -680,6 +695,19 @@
         scenario.growOutIntake[week - 1] = raw === "" ? "" : Number(raw);
         const grams = $('[data-intake-grams="' + week + '"]', host);
         if (grams) grams.textContent = raw === "" ? "—" : fmt(Number(raw) * 1000) + " g";
+      }
+    } else if (target.matches("[data-breeding-intake]")) {
+      const key=target.dataset.breedingIntake;
+      if(BREEDING_GROUPS.some(([groupKey])=>groupKey===key)){
+        const raw=String(target.value||"").trim();
+        scenario.breedingDailyIntake[key]=raw===""?"":Number(raw);
+        const count=number($('[data-group-count="'+key+'"]',host)?.textContent);
+        const daily=n(raw)===null?null:Number(raw)*count;
+        const formula=formulaById(scenario.breedingGroups[key]?.formulaId);
+        const cost=formula?Engine.formulaCost(formulaSnapshot(formula),scenario.priceOverrides).costPerKg:null;
+        const dailyCell=$('[data-breeding-daily="'+key+'"]',host),costCell=$('[data-breeding-cost="'+key+'"]',host);
+        if(dailyCell)dailyCell.textContent=daily===null?"Not entered":fmt(daily)+" kg/day";
+        if(costCell)costCell.textContent=daily===null||cost==null?"Not priced":money(daily*cost);
       }
     } else if (target.matches("[data-price-formula]")) {
       const key = String(target.dataset.priceFormula) + "::" + String(target.dataset.priceIngredient);
