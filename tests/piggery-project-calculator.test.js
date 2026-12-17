@@ -91,63 +91,67 @@ test("scenario ingredient price changes flow through to whole-project feed costs
   assert.equal(result.formulaSummaries[0].costPerKg, 1600);
 });
 
-test("breeding animals use the same age-week intake curve and the formula assigned to each age stage", () => {
-  const input = baseInput({ periodValue:"14" });
-  input.formulas = [formula, secondFormula];
-  input.growOutIntake = [0.5, 1];
-  input.stages = [
-    { id:"starter", name:"Starter", startWeek:1, endWeek:1, formulaId:"f1" },
-    { id:"finisher", name:"Finisher", startWeek:2, endWeek:30, formulaId:"f2" }
-  ];
-  input.formulaSelections = { "stage:starter":"f1", "stage:finisher":"f2" };
-  input.breedingGroups = [{
-    key:"lactatingSows", label:"Lactating sows", count:1,
-    ageDistribution:[{week:1,count:1}], formulaId:""
-  }];
-  const result = Engine.calculateProject(input);
-  assert.equal(result.breedingFeedKg, 10.5);
-  assert.equal(result.feedCostUGX, 7700);
-  assert.equal(result.costComplete, true);
+test("reproductive feed uses a private daily intake and its own group formula", () => {
+  const input=baseInput({periodValue:"14"});
+  input.formulas=[formula,secondFormula];
+  input.breedingGroups=[{key:"pregnantSows",label:"Pregnant sows",count:2,formulaId:"f2"}];
+  input.breedingDailyIntake={pregnantSows:0.75};
+  const result=Engine.calculateProject(input);
+  assert.equal(result.breedingFeedKg,21);
+  assert.equal(result.breedingFeedCostUGX,10500);
+  assert.equal(result.breedingGroups[0].dailyFeedKg,1.5);
+  assert.equal(result.breedingGroups[0].projectedFeedKg,21);
+  assert.equal(result.breedingGroups[0].feedCostPerAnimalUGX,5250);
+  assert.equal(result.feedCostUGX,10500);
+  assert.equal(result.costComplete,true);
 });
 
-test("a breeding group can use a different saved formula without entering a second intake value", () => {
-  const input = baseInput({ periodValue:"7" });
-  input.formulas = [formula, secondFormula];
-  input.growOutIntake = [0.5];
-  input.breedingGroups = [{
-    key:"boars", label:"Boars", count:2,
-    ageDistribution:[{week:1,count:2}], formulaId:"f2"
-  }];
-  const result = Engine.calculateProject(input);
-  assert.equal(result.breedingFeedKg, 7);
-  assert.equal(result.feedCostUGX, 3500);
-  assert.equal(result.costComplete, true);
+test("different reproductive groups can use distinct intakes and formulas", () => {
+  const input=baseInput({periodValue:"7"});
+  input.formulas=[formula,secondFormula];
+  input.breedingGroups=[{key:"boars",label:"Breeding boars",count:2,formulaId:"f2"}];
+  input.breedingDailyIntake={boars:0.25};
+  const result=Engine.calculateProject(input);
+  assert.equal(result.breedingFeedKg,3.5);
+  assert.equal(result.breedingFeedCostUGX,1750);
+  assert.equal(result.costComplete,true);
 });
 
-test("breeding animals with unknown ages are not assigned an assumed daily intake", () => {
-  const input = baseInput({ periodValue:"7" });
-  input.breedingGroups = [{
-    key:"lactatingSows", label:"Lactating sows", count:2,
-    ageDistribution:[{week:null,count:2}], formulaId:"f1"
-  }];
-  const result = Engine.calculateProject(input);
-  assert.equal(result.breedingFeedKg, 0);
-  assert.equal(result.costComplete, false);
-  assert.equal(result.totalInvestmentUGX, null);
-  assert.ok(result.missingInputs.some(value => value.includes("age is missing")));
+test("blank reproductive intake remains unpriced without an assumed ration", () => {
+  const input=baseInput({periodValue:"7"});
+  input.breedingGroups=[{key:"lactatingSows",label:"Lactating sows",count:2,formulaId:"f1"}];
+  const result=Engine.calculateProject(input);
+  assert.equal(result.breedingFeedKg,0);
+  assert.equal(result.costComplete,false);
+  assert.equal(result.totalInvestmentUGX,null);
+  assert.ok(result.missingInputs.some(value=>value.includes("daily feed intake")));
 });
 
-test("planned batches add animal purchases and full-cycle feed requirements", () => {
-  const input = baseInput({
-    periodValue:"14", newPigsPerBatch:"10", firstBatchDate:"2026-12-16",
-    batchIntervalWeeks:"1", purchasePricePerPig:"100"
+test("entered reproductive cycle rate estimates farrowing batches over the selected period", () => {
+  const input=baseInput({periodValue:"1",periodUnit:"years",littersPerSowPerYear:"2.3"});
+  input.breedingGroups=[{key:"pregnantSows",label:"Pregnant sows",count:5,formulaId:""}];
+  const result=Engine.calculateProject(input);
+  assert.equal(result.productiveSowCount,5);
+  assert.equal(result.littersPerSowPerYear,2.3);
+  assert.equal(result.expectedLitters,11.5);
+});
+
+test("planned batches add purchases, full-cycle feed and unit cost per pig", () => {
+  const input=baseInput({
+    periodValue:"14",newPigsPerBatch:"10",firstBatchDate:"2026-12-16",
+    batchIntervalWeeks:"1",purchasePricePerPig:"100"
   });
-  const result = Engine.calculateProject(input);
-  assert.equal(result.plannedBatchCount, 2);
-  assert.equal(result.projectedHarvestPigs, 20);
-  assert.equal(result.plannedAnimalPurchaseCostUGX, 2000);
-  assert.equal(result.growOutFeedKg, 70);
-  assert.equal(result.totalInvestmentUGX, 86000);
+  const result=Engine.calculateProject(input);
+  assert.equal(result.plannedBatchCount,2);
+  assert.equal(result.projectedGrowOutBatchCount,2);
+  assert.equal(result.projectedHarvestPigs,20);
+  assert.equal(result.plannedAnimalPurchaseCostUGX,2000);
+  assert.equal(result.growOutFeedKg,70);
+  assert.equal(result.totalInvestmentUGX,86000);
+  assert.equal(result.cohorts[0].unitFeedCostPerPigUGX,4200);
+  assert.equal(result.cohorts[0].unitTotalCostPerPigUGX,4300);
+  assert.equal(result.cohorts[0].feedBreakdown[0].feedKg,35);
+  assert.equal(result.cohorts[0].feedBreakdown[0].feedCostUGX,42000);
 });
 
 test("missing intake or formula values remain missing and prevent a complete budget", () => {
