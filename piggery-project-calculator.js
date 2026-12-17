@@ -71,9 +71,58 @@
     });
     return '<option value="">Choose saved formula</option>' + rows.join("");
   }
-  function meanEntered(values) {
-    const found = (values || []).filter(value => n(value) !== null && Number(value) > 0).map(Number);
-    return found.length ? found.reduce((sum, value) => sum + value, 0) / found.length : "";
+  function ageWeeksFromDate(value) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ""))) return null;
+    const birth = Date.parse(String(value) + "T00:00:00Z");
+    const todayMs = Date.parse(today() + "T00:00:00Z");
+    if (!Number.isFinite(birth) || birth > todayMs) return null;
+    return (todayMs - birth) / 86400000 / 7;
+  }
+  function ageWeeksForAnimal(animal, batch) {
+    const fromBirth = ageWeeksFromDate(animal?.birthDate);
+    if (fromBirth !== null) return fromBirth;
+    if (animal && n(animal.initialAgeWeeks) !== null) {
+      const recordedOn = animal.ageRecordedOn || animal.placementDate || batch?.placementDate;
+      const elapsed = ageWeeksFromDate(recordedOn);
+      if (elapsed !== null) return Math.max(0, Number(animal.initialAgeWeeks) + elapsed);
+      return Math.max(0, Number(animal.initialAgeWeeks));
+    }
+    return currentAgeWeeks(batch);
+  }
+  function calculateBreedingAgeDistribution(list) {
+    const groups = Object.fromEntries(BREEDING_GROUPS.map(([key]) => [key, new Map()]));
+    const add = (key, ageWeeks, count = 1) => {
+      if (!count || !groups[key]) return;
+      const parsed = n(ageWeeks);
+      const week = parsed === null || parsed < 0 ? null : Math.floor(parsed) + 1;
+      const mapKey = week === null ? "unknown" : String(week);
+      const row = groups[key].get(mapKey) || { week, count:0 };
+      row.count += count;
+      groups[key].set(mapKey, row);
+    };
+    for (const batch of list || []) {
+      const heads = getLive(batch);
+      if (heads <= 0) continue;
+      if (batch.kind === "boars") {
+        const animals = Array.isArray(batch.boars) ? batch.boars.slice(0, heads) : [];
+        animals.forEach(animal => add("boars", ageWeeksForAnimal(animal, batch)));
+        if (heads > animals.length) add("boars", currentAgeWeeks(batch), heads - animals.length);
+      } else if (batch.kind === "gilts") {
+        add("gilts", currentAgeWeeks(batch), heads);
+      } else if (batch.kind === "mothers") {
+        const sows = Array.isArray(batch.sows) ? batch.sows.slice(0, heads) : [];
+        sows.forEach(sow => {
+          const status = String(sow.status || "").toLowerCase();
+          const key = status === "pregnant" ? "pregnantSows" :
+            status === "lactating" ? "lactatingSows" :
+            status === "dry" ? "drySows" :
+            ["open", "served", "uncertain"].includes(status) ? "openSows" : "unclassifiedSows";
+          add(key, ageWeeksForAnimal(sow, batch));
+        });
+        if (heads > sows.length) add("unclassifiedSows", currentAgeWeeks(batch), heads - sows.length);
+      }
+    }
+    return Object.fromEntries(Object.entries(groups).map(([key, values]) => [key, [...values.values()].sort((a,b) => (a.week ?? 999) - (b.week ?? 999))]));
   }
   function calculateBreedingCounts(list) {
     const counts = { boars:0, gilts:0, openSows:0, pregnantSows:0, lactatingSows:0, drySows:0, unclassifiedSows:0 };
@@ -109,10 +158,8 @@
       const profileKey = GROUP_PROFILE_KEYS[key];
       const source = profileKey ? groups[profileKey] : null;
       const curve = key === "pregnantSows" ? gestation : key === "lactatingSows" ? lactation : null;
-      const sourceIntake = source?.dailyIntakeKgPerHead;
-      const intake = sourceIntake != null && sourceIntake !== "" ? Number(sourceIntake) : curve ? meanEntered(curve.dailyIntakeKgPerHead) : "";
       const formulaId = source?.formulaId || curve?.formulaId || "";
-      breedingGroups[key] = { dailyIntakeKgPerHead: intake, formulaId: String(formulaId || "") };
+      breedingGroups[key] = { formulaId: String(formulaId || "") };
     }
     return {
       name: "Piggery investment plan",
@@ -229,25 +276,59 @@
         }).join("") + '</tbody></table></div><p class="pig-project-note">Price changes here affect this scenario only. The saved Feed Management formula and ingredient catalogue are not edited.</p></section>';
     }).join("");
   }
+  function stageFormulaName(stage) {
+    const formulaId = scenario.formulaSelections["stage:" + stage.id] ?? stage.formulaId ?? "";
+    const formula = formulaById(formulaId);
+    if (!formula) return "Formula not assigned";
+    const detail = Engine.formulaCost(formulaSnapshot(formula), scenario.priceOverrides);
+    return esc(formula.name) + (detail.costPerKg == null ? " · price incomplete" : " · " + money(detail.costPerKg) + "/kg");
+  }
   function stageRows() {
-    return scenario.stages.map(stage => {
-      const formulaId = scenario.formulaSelections["stage:" + stage.id] ?? stage.formulaId ?? "";
-      return '<tr><td><b>' + esc(stage.name) + '</b></td><td>Week ' + fmt(stage.startWeek) + '–' + fmt(stage.endWeek) + '</td><td><select data-stage-formula="' + esc(stage.id) + '">' + formulaOptions(formulaId) + '</select></td></tr>';
-    }).join("");
+    return scenario.stages.map(stage =>
+      '<tr><td><b>' + esc(stage.name) + '</b></td><td>Week ' + fmt(stage.startWeek) + '–' + fmt(stage.endWeek) + '</td><td>' + stageFormulaName(stage) + '</td></tr>'
+    ).join("");
   }
   function intakeRows() {
     return scenario.growOutIntake.map((value, index) => {
       const week = index + 1;
       const stage = scenario.stages.find(row => week >= Number(row.startWeek) && week <= Number(row.endWeek));
-      return '<tr><td>Week ' + week + '</td><td>' + esc(stage?.name || "Stage not assigned") + '</td><td><input type="number" min="0.001" step="0.001" inputmode="decimal" data-growout-intake="' + week + '" value="' + (value === "" || value == null ? "" : esc(value)) + '" aria-label="Week ' + week + ' daily intake in kg per pig"></td><td data-intake-grams="' + week + '">' + (n(value) == null ? "—" : fmt(Number(value) * 1000) + " g") + '</td></tr>';
+      return '<tr><td>Week ' + week + '</td><td>' + esc(stage?.name || "Stage not assigned") + '</td><td>' +
+        (n(value) == null ? "—" : fmt(Number(value)) + " kg") + '</td><td data-intake-grams="' + week + '">' +
+        (n(value) == null ? "—" : fmt(Number(value) * 1000) + " g") + '</td></tr>';
     }).join("");
   }
   function breedingRows() {
     const counts = calculateBreedingCounts(activeBatches());
+    const distributions = calculateBreedingAgeDistribution(activeBatches());
     return BREEDING_GROUPS.map(([key, label]) => {
-      const row = scenario.breedingGroups[key] || (scenario.breedingGroups[key] = { dailyIntakeKgPerHead:"", formulaId:"" });
-      const intake = row.dailyIntakeKgPerHead;
-      return '<tr><td><b>' + esc(label) + '</b></td><td data-group-count="' + key + '">' + fmt(counts[key]) + '</td><td><input type="number" min="0.001" step="0.001" inputmode="decimal" data-group-intake="' + key + '" value="' + (intake === "" || intake == null ? "" : esc(intake)) + '" aria-label="' + esc(label) + ' daily feed intake per animal in kg"></td><td data-group-grams="' + key + '">' + (n(intake) == null ? "—" : fmt(Number(intake) * 1000) + " g") + '</td><td><select data-group-formula="' + key + '">' + formulaOptions(row.formulaId) + '</select></td><td data-group-feed="' + key + '">' + (counts[key] && n(intake) !== null ? fmt(counts[key] * Number(intake)) + " kg" : "—") + '</td></tr>';
+      const row = scenario.breedingGroups[key] || (scenario.breedingGroups[key] = { formulaId:"" });
+      let dailyFeed = 0, covered = 0, missingIntake = 0, missingFormula = 0;
+      const ageText = (distributions[key] || []).map(item =>
+        (item.week == null ? "Age unknown" : "Week " + item.week) + " × " + fmt(item.count)
+      ).join(", ") || "No animals";
+      for (const item of distributions[key] || []) {
+        if (item.week == null || item.week < 1 || item.week > scenario.growOutIntake.length) {
+          missingIntake += item.count;
+          continue;
+        }
+        const intake = n(scenario.growOutIntake[item.week - 1]);
+        if (intake === null || intake <= 0) { missingIntake += item.count; continue; }
+        const feedKg = intake * item.count;
+        dailyFeed += feedKg;
+        covered += item.count;
+        const stage = scenario.stages.find(candidate => item.week >= Number(candidate.startWeek) && item.week <= Number(candidate.endWeek));
+        const stageFormulaId = stage ? (scenario.formulaSelections["stage:" + stage.id] ?? stage.formulaId) : "";
+        const formulaId = row.formulaId || stageFormulaId;
+        const formula = formulaById(formulaId);
+        const cost = formula ? Engine.formulaCost(formulaSnapshot(formula), scenario.priceOverrides).costPerKg : null;
+        if (cost == null) missingFormula += item.count;
+      }
+      const formulaLabel = row.formulaId ? "Group formula override" : "Use formula assigned to age stage";
+      return '<tr><td><b>' + esc(label) + '</b></td><td data-group-count="' + key + '">' + fmt(counts[key]) + '</td>' +
+        '<td>' + esc(ageText) + '</td><td>' + (covered ? fmt(dailyFeed) + ' kg/day' : (counts[key] ? "Not available" : "—")) +
+        (missingIntake ? '<small>' + fmt(missingIntake) + ' age/intake not covered</small>' : '') + '</td>' +
+        '<td><select data-group-formula="' + key + '" aria-label="' + esc(label) + ' formula override">' + formulaOptions(row.formulaId) + '</select><small>' + formulaLabel + '</small></td>' +
+        '<td>' + (missingFormula ? fmt(missingFormula) + ' animal(s) need a priced formula' : (covered && !missingIntake ? "Formula cost available where assigned" : "—")) + '</td></tr>';
     }).join("");
   }
   function expenseRows(list, kind) {
@@ -350,8 +431,7 @@
     const groups = {};
     BREEDING_GROUPS.forEach(([key]) => {
       const item = (payload.breedingGroups || []).find(group => group.key === key);
-      groups[key] = item ? { dailyIntakeKgPerHead:item.dailyIntakeKgPerHead ?? "", formulaId:item.formulaId || "" } :
-        { dailyIntakeKgPerHead:"", formulaId:"" };
+      groups[key] = { formulaId:item?.formulaId || "" };
     });
     scenario = {
       ...scenario,
@@ -392,9 +472,9 @@
       '<div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Existing batch</th><th>Type</th><th>Live pigs</th><th>Age (weeks)</th><th>Remaining feed to target</th></tr></thead><tbody>' +
       (batchesNow.length ? batchesNow.map(batch=>'<tr><td>'+esc(batch.name)+'</td><td>'+esc(batch.kind)+'</td><td>'+fmt(batch.liveCount)+'</td><td>'+(batch.ageWeeks==null?"Not recorded":fmt(batch.ageWeeks))+'</td><td>'+(batch.ageWeeks==null?"Age missing":Math.max(0,Math.ceil((Number(scenario.settings.targetWeeks)-batch.ageWeeks)*7))+" days")+'</td></tr>').join("") : '<tr><td colspan="5">No active grow-out batches recorded. You can add future batches below.</td></tr>') +
       '</tbody></table></div></section>' +
-      '<section class="pig-panel"><h2>3. Grow-out daily intake · private copy of Variables</h2><p>The saved weekly intake values are copied from Feed Management. You can change them here for this project scenario without changing the original Variables.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Age</th><th>Feed stage</th><th>Daily intake (kg/pig)</th><th>Equivalent (g/pig/day)</th></tr></thead><tbody>' + intakeRows() + '</tbody></table></div><p class="pig-project-note">Blank weeks remain blank. The calculator will not fill in assumed feed-intake figures.</p></section>' +
-      '<section class="pig-panel"><h2>4. Feed formulas by stage</h2><p>Formula choices are fetched from active saved Piggery Feed Management formulas. A stage without a formula cannot receive a confirmed feed-cost forecast.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Grow-out stage</th><th>Age range</th><th>Saved formula for this scenario</th></tr></thead><tbody>' + stageRows() + '</tbody></table></div></section>' +
-      '<section class="pig-panel"><h2>5. Breeding stock · daily feed per animal</h2><p>Counts are read from current breeding records. Enter each group’s daily feed per animal and select its saved formula. Lactating sows are included here as a normal daily feeding group.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Animal group</th><th>Live animals</th><th>Daily intake (kg/head)</th><th>Equivalent (g/head/day)</th><th>Saved formula for this scenario</th><th>Total daily feed</th></tr></thead><tbody>' + breedingRows() + '</tbody></table></div><p class="pig-project-note">For pregnant and lactating sows, any starting intake shown is the average of the non-blank daily values already entered in Variables. It is a planning baseline only; the farmer can change it here. The original day-by-day curves remain unchanged.</p></section>' +
+      '<section class="pig-panel"><h2>3. Daily feed intake · linked to Piggery Variables</h2><p>This is the shared weekly intake table from Feed Management. Edit intake values in Variables; the calculator reads them here automatically. Blank weeks remain blank.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Age</th><th>Feed stage</th><th>Daily intake (kg/pig)</th><th>Equivalent (g/pig/day)</th></tr></thead><tbody>' + intakeRows() + '</tbody></table></div><p class="pig-project-note">The calculator does not keep a second intake table or replace missing values with assumptions.</p></section>' +
+      '<section class="pig-panel"><h2>4. Feed formulas by stage</h2><p>These stage ranges and formula assignments come directly from Piggery Variables. To change a stage or its formula, use Feed Management → Variables.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Grow-out stage</th><th>Age range</th><th>Saved formula from Variables</th></tr></thead><tbody>' + stageRows() + '</tbody></table></div></section>' +
+      '<section class="pig-panel"><h2>5. Breeding stock · shared intake, applicable formula</h2><p>Each group uses the same age-week intake values above. Animal ages come from farm records; a group formula can override the formula assigned to its age stage. Missing ages or weeks outside the Variables table are flagged, not estimated.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Animal group</th><th>Live animals</th><th>Recorded age distribution</th><th>Shared daily feed</th><th>Formula override (optional)</th><th>Coverage</th></tr></thead><tbody>' + breedingRows() + '</tbody></table></div></section>' +
       '<section class="pig-panel"><h2>6. Ingredient price testing</h2><p>Choose formulas above, then change any ingredient’s calculator price below. All results will recalculate without updating the saved ingredient price or formula.</p><div id="pigProjectFormulaPrices">' + formulaPriceRows() + '</div><p id="pigProjectPriceStatus" class="pig-project-note" aria-live="polite">Only formulas selected above are shown here.</p></section>' +
       '<section class="pig-panel"><h2>7. Future grow-out batches</h2><p>Enter a new batch size to model purchases and recurring production. Leave the size blank when no new batches are planned.</p><div class="pig-project-grid">' +
       '<label class="pig-form-field"><span>Pigs per new batch</span><input id="pcNewPigs" type="number" min="1" step="1" value="' + esc(scenario.settings.newPigsPerBatch) + '" placeholder="Optional"></label>' +
@@ -427,15 +507,15 @@
       scenario.formulaSelections["stage:" + stage.id] = select ? select.value : (scenario.formulaSelections["stage:" + stage.id] || stage.formulaId || "");
     });
     BREEDING_GROUPS.forEach(([key]) => {
-      const intake = $('[data-group-intake="' + key + '"]', host);
       const formula = $('[data-group-formula="' + key + '"]', host);
-      if (intake) scenario.breedingGroups[key].dailyIntakeKgPerHead = intake.value;
       if (formula) scenario.breedingGroups[key].formulaId = formula.value;
     });
     const currentBatches = currentGrowOutBatches();
+    const breedingCounts = calculateBreedingCounts(activeBatches());
+    const ageDistribution = calculateBreedingAgeDistribution(activeBatches());
     const groups = BREEDING_GROUPS.map(([key, label]) => ({
-      key, label, count:calculateBreedingCounts(activeBatches())[key],
-      dailyIntakeKgPerHead:scenario.breedingGroups[key]?.dailyIntakeKgPerHead ?? "",
+      key, label, count:breedingCounts[key],
+      ageDistribution:ageDistribution[key] || [],
       formulaId:scenario.breedingGroups[key]?.formulaId || ""
     }));
     const currentFormulas = formulaList().map(formulaSnapshot);
@@ -576,20 +656,7 @@
   }
   function handleInput(event) {
     const target = event.target;
-    if (target.matches("[data-growout-intake]")) {
-      const week = Number(target.dataset.growoutIntake);
-      if (week >= 1 && week <= 30) scenario.growOutIntake[week - 1] = target.value;
-      const grams = $('[data-intake-grams="' + week + '"]', host);
-      if (grams) grams.textContent = n(target.value) == null ? "—" : fmt(Number(target.value)*1000) + " g";
-    } else if (target.matches("[data-group-intake]")) {
-      const key = target.dataset.groupIntake;
-      scenario.breedingGroups[key].dailyIntakeKgPerHead = target.value;
-      const grams = $('[data-group-grams="' + key + '"]', host);
-      if (grams) grams.textContent = n(target.value) == null ? "—" : fmt(Number(target.value)*1000) + " g";
-      const count = calculateBreedingCounts(activeBatches())[key] || 0;
-      const total = $('[data-group-feed="' + key + '"]', host);
-      if (total) total.textContent = n(target.value) == null ? "—" : fmt(count * Number(target.value)) + " kg";
-    } else if (target.matches("[data-price-formula]")) {
+    if (target.matches("[data-price-formula]")) {
       const key = String(target.dataset.priceFormula) + "::" + String(target.dataset.priceIngredient);
       scenario.priceOverrides[key] = target.value === "" ? "" : Number(target.value);
       updateFormulaPriceLines();
@@ -606,10 +673,7 @@
   }
   function handleChange(event) {
     const target = event.target;
-    if (target.matches("[data-stage-formula]")) {
-      scenario.formulaSelections["stage:" + target.dataset.stageFormula] = target.value;
-      updateFormulaPriceSection();
-    } else if (target.matches("[data-group-formula]")) {
+    if (target.matches("[data-group-formula]")) {
       scenario.breedingGroups[target.dataset.groupFormula].formulaId = target.value;
       updateFormulaPriceSection();
     } else if (target.matches("[data-expense-row] input, [data-expense-row] select")) {
@@ -647,6 +711,17 @@
     if (!scenario || loadedOwnerId !== ownerId) {
       if (loadedOwnerId !== ownerId) { savedPlans = []; savedPlansLoaded = false; }
       loadScenario();
+    } else {
+      const fresh = defaultScenario();
+      const fingerprint = JSON.stringify({ growOut:profile().growOut, groups:profile().breeding?.groups, gestationFormula:profile().breeding?.gestation?.formulaId, lactationFormula:profile().breeding?.lactation?.formulaId, formulas:formulaList().map(item => item.id) });
+      if (fingerprint !== sourceFingerprint) {
+        scenario.growOutIntake = fresh.growOutIntake;
+        scenario.stages = fresh.stages;
+        scenario.formulaSelections = fresh.formulaSelections;
+        scenario.breedingGroups = fresh.breedingGroups;
+        sourceFingerprint = fingerprint;
+        scheduleSave();
+      }
     }
     if (!bound) {
       host.addEventListener("input", handleInput);
