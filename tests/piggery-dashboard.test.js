@@ -312,7 +312,7 @@ test("piggery action buttons have click handlers and safe button types", async (
   for (const action of new Set(actionNames)) {
     assert.ok(clickHandler.includes('act==="' + action + '"'), "Missing click handler for " + action);
   }
-  for (const action of ["create-batch", "add-sow", "edit-sow", "add-boar", "edit-boar", "litter", "mating", "pregnancy", "activity", "transfer"]) {
+  for (const action of ["create-batch", "edit-batch", "add-sow", "edit-sow", "add-boar", "edit-boar", "litter", "mating", "pregnancy", "activity", "transfer"]) {
     assert.ok(submitHandler.includes('case"' + action + '"'), "Missing submit handler for " + action);
   }
   assert.ok(source.includes('querySelectorAll("button:not([type])")'), "Buttons without a type should be made non-submit buttons.");
@@ -407,4 +407,40 @@ test("all Piggery forms use Enter to advance fields without submitting", async (
   assert.ok(source.includes('document.addEventListener("keydown",enterNextField)'));
   assert.ok(handler.includes(":not([type=\"radio\"])"));
   assert.ok(!handler.includes("textarea"));
+});
+
+
+test("batch management provides edit and delete controls while retaining existing batch history", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../piggery-dashboard.js", import.meta.url), "utf8");
+  const html = await readFile(new URL("../piggery-dashboard.html", import.meta.url), "utf8");
+  assert.ok(html.includes('data-view="batches"><span>🐖</span>Batch management'));
+  assert.ok(source.includes('function batchForm(batchId)'));
+  assert.ok(source.includes('async function editBatch(d)'));
+  assert.ok(source.includes('async function deleteBatch(batchId)'));
+  assert.ok(source.includes('filtered.map(batch=>card(batch,true))'));
+  assert.ok(source.includes('case"edit-batch":await editBatch(d);break;'));
+  assert.ok(source.includes('else if(act==="edit-batch")batchForm(b);'));
+  assert.ok(source.includes('else if(act==="delete-batch")deleteBatch(b);'));
+  assert.ok(source.includes('Object.assign(batch,{'));
+  assert.ok(source.includes('await saveBatch(batch);selected=batch.id;view="batches";render();'));
+  assert.ok(source.includes('Existing activity, animal profiles and feed settings will be retained'));
+  assert.ok(source.includes('const children=linkedChildren(batch);'));
+  assert.ok(source.includes('if(children.length){'));
+  assert.ok(source.includes('window.FratelCloud.deleteLivestockBatch(batch,"piggery")'));
+});
+
+test("deleting a batch removes its normalized activity rows and linked feed use first", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const cloud = await readFile(new URL("../cloud-data.js", import.meta.url), "utf8");
+  const start = cloud.indexOf("async function deleteLivestockBatch(");
+  const end = cloud.indexOf("\n  }", start);
+  assert.ok(start >= 0 && end > start);
+  const deletion = cloud.slice(start, end);
+  const activityRemoval = deletion.indexOf('remove("livestock_records"');
+  const batchRemoval = deletion.indexOf('remove("livestock_batches"');
+  assert.ok(activityRemoval >= 0, "Normalized batch activity must be deleted.");
+  assert.ok(batchRemoval > activityRemoval, "The batch row must be deleted after its activity rows.");
+  assert.ok(deletion.includes('remove("feed_consumption"'));
+  assert.ok(deletion.includes('remove("feed_allocations"'));
 });
