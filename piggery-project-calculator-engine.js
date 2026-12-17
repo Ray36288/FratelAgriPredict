@@ -439,6 +439,26 @@
       ? null : round(expectedPigletsPerMotherPerYear * horizonDays / 365.25, 1);
     const expectedPiglets = expectedLitters === null || pigletsPerLitter === null
       ? null : round(expectedLitters * pigletsPerLitter, 1);
+    const eligibleMotherStatuses = new Set(["open", "served", "uncertain", "pregnant", "lactating", "dry"]);
+    const expectedLittersPerMotherInPeriod = littersPerSowPerYear === null
+      ? null : round(littersPerSowPerYear * horizonDays / 365.25, 2);
+    const motherOutputs = (Array.isArray(p.motherRecords) ? p.motherRecords : []).map(mother => {
+      const status = String(mother.status || "unclassified").toLowerCase();
+      const included = eligibleMotherStatuses.has(status);
+      const pigletsPerYear = included ? expectedPigletsPerMotherPerYear : null;
+      const pigletsInPeriod = included ? expectedPigletsPerMotherInPeriod : null;
+      return {
+        id: String(mother.id || ""),
+        tag: String(mother.tag || "Sow ID not recorded"),
+        batchName: String(mother.batchName || "Mother batch"),
+        status,
+        includedInForecast: included,
+        expectedLittersInPeriod: included ? expectedLittersPerMotherInPeriod : null,
+        expectedPigletsPerYear: pigletsPerYear,
+        expectedPigletsInPeriod: pigletsPerYear === null || pigletsPerLitter === null
+          ? null : round(pigletsPerYear * horizonDays / 365.25, 1)
+      };
+    });
 
     const otherCosts = Array.isArray(p.otherCosts) ? p.otherCosts : [];
     let operatingCost = 0, operatingComplete = true;
@@ -520,6 +540,7 @@
       expectedPigletsPerMotherPerYear,
       expectedPigletsPerMotherInPeriod,
       expectedPiglets,
+      motherOutputs,
       breedingGroups: breedingGroupSummaries,
       breedingFeedKg: round(breedingFeedKg, 3),
       breedingFeedCostUGX: round(breedingFeedCost),
