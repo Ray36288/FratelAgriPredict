@@ -110,7 +110,7 @@ test("Variables are cloud-backed and the refreshed calculator scripts are loaded
 });
 
 test("Feed Management Variables render helpers are defined and notifications use the correct helper", () => {
-  assert.match(ui, /function selectHtml\(name,options,value=""\)/);
+  assert.match(ui, /function selectHtml\(name,options,value="",attrs=""\)/);
   assert.match(ui, /function notify\(msg,error=false\)/);
   assert.doesNotMatch(ui, /\bnotice\(/);
 });
