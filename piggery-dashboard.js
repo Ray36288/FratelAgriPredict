@@ -24,10 +24,22 @@ function recordRows(rows){
  const labels={mortality:"Mortality",sale:"Pig sale",addition:"Pig addition",feed:"Feed issue",expense:"Farm expense",weight:"Weight check",vaccination:"Vaccination",treatment:"Treatment",health:"Health note",farrowing:"Farrowing",breeding:"Mating",pregnancy_check:"Pregnancy check",transfer:"Batch transfer",transfer_in:"Transfer received",transfer_out:"Transfer out"};
  return '<div class="pig-record-list">'+rows.map(r=>'<div class="pig-record-row"><span class="pig-record-symbol">'+(r.type==="mortality"?"!":r.type==="farrowing"?"🐷":r.type==="weight"?"⚖":"•")+'</span><div><strong>'+esc(labels[r.type]||r.type)+'</strong><small>'+esc(r.batchName||"")+' · '+date(r.date)+' '+esc(r.description||"")+'</small></div><b>'+(r.type==="mortality"||r.type==="sale"||r.type==="addition"?fmt(r.quantity)+" pigs":r.averageWeight?fmt(r.averageWeight)+" kg":r.amount!=null?money(r.amount):"")+'</b></div>').join("")+'</div>';
 }
-function card(b){
+function linkedChildren(batch){
+ return batches.filter(other=>String(other.id)!==String(batch.id)&&(
+  String(other.motherBatchId||"")===String(batch.id)||
+  String(other.sourceBatchId||"")===String(batch.id)||
+  (Array.isArray(other.sourceBatchIds)&&other.sourceBatchIds.some(sourceId=>String(sourceId)===String(batch.id)))||
+  (batch.sows||[]).some(sow=>String(sow.id)===String(other.motherSowId||""))
+ ));
+}
+function batchKindEditable(batch){
+ return !(batch.sows||[]).length&&!(batch.boars||[]).length&&!batch.motherBatchId&&!batch.sourceBatchId&&linkedChildren(batch).length===0;
+}
+function card(b,manage=false){
  const w=E.latestWeight(b),age=E.batchAgeWeeks(b,today());
  const ageText=age==null?"Age not recorded":"Age "+fmt(age)+" weeks";
- return '<article class="pig-batch-card"><div class="pig-card-top"><span class="pig-kind-pill kind-'+esc(b.kind)+'">'+esc(kind(b))+'</span><small>'+esc(b.status||"active")+'</small></div><h3>'+esc(b.name)+'</h3><p>'+esc(b.breed||"Breed not recorded")+' · '+date(b.placementDate)+' · '+ageText+'</p><div class="pig-card-numbers"><div><strong>'+fmt(live(b))+'</strong><small>Live pigs</small></div><div><strong>'+(w?fmt(w.averageWeight)+" kg":"—")+'</strong><small>Avg. weight</small></div><div><strong>'+money(costs(b))+'</strong><small>Costs entered</small></div></div><button class="pig-link-button" data-select-batch="'+esc(b.id)+'">Open batch →</button></article>';
+ const management=manage?'<div class="pig-batch-manage-actions"><button class="pig-btn pig-btn-outline" data-action="edit-batch" data-batch="'+esc(b.id)+'">Edit</button><button class="pig-btn pig-btn-danger" data-action="delete-batch" data-batch="'+esc(b.id)+'">Delete</button></div>':"";
+ return '<article class="pig-batch-card"><div class="pig-card-top"><span class="pig-kind-pill kind-'+esc(b.kind)+'">'+esc(kind(b))+'</span><small>'+esc(b.status||"active")+'</small></div><h3>'+esc(b.name)+'</h3><p>'+esc(b.breed||"Breed not recorded")+' · '+date(b.placementDate)+' · '+ageText+'</p><div class="pig-card-numbers"><div><strong>'+fmt(live(b))+'</strong><small>Live pigs</small></div><div><strong>'+(w?fmt(w.averageWeight)+" kg":"—")+'</strong><small>Avg. weight</small></div><div><strong>'+money(costs(b))+'</strong><small>Costs entered</small></div></div><button class="pig-link-button" data-select-batch="'+esc(b.id)+'">Open batch →</button>'+management+'</article>';
 }
 function metricGrid(items){return '<div class="pig-metric-grid">'+items.join("")+'</div>';}
 function renderPregnant(){
@@ -54,6 +66,7 @@ function renderOverview(){
 function detail(b){
  const sows=b.sows||[],children=batches.filter(x=>x.motherBatchId===b.id||x.sourceBatchId===b.id||x.motherSowId&&sows.some(s=>s.id===x.motherSowId));
  let actions='<button class="pig-btn pig-btn-outline" data-action="record" data-batch="'+esc(b.id)+'">＋ Record activity</button>';
+ actions+='<button class="pig-btn pig-btn-outline" data-action="edit-batch" data-batch="'+esc(b.id)+'">Edit batch</button><button class="pig-btn pig-btn-danger" data-action="delete-batch" data-batch="'+esc(b.id)+'">Delete batch</button>';
  if(["piglets","weaners","growers"].includes(b.kind))actions+='<button class="pig-btn pig-btn-outline" data-action="move" data-batch="'+esc(b.id)+'">⇄ Move pigs</button>';
  if(b.kind==="mothers")actions+='<button class="pig-btn pig-btn-outline" data-action="add-sow" data-batch="'+esc(b.id)+'">Register sow</button><button class="pig-btn pig-btn-outline" data-action="mating" data-batch="'+esc(b.id)+'">Record mating</button><button class="pig-btn pig-btn-outline" data-action="pregnancy" data-batch="'+esc(b.id)+'">Pregnancy check</button><button class="pig-btn pig-btn-primary" data-action="litter" data-batch="'+esc(b.id)+'">＋ New litter / farrowing</button>';
  let sowTable=sows.length?'<div class="pig-table-wrap"><table class="pig-table"><thead><tr><th>Sow ID</th><th>Breed</th><th>Parity</th><th>Status</th><th>Expected farrowing</th><th>Daily feed</th><th></th></tr></thead><tbody>'+sows.map(s=>'<tr><td>'+esc(s.tag||s.name)+(s.identityStatus==="provisional"?' <small>Temporary ID</small>':'')+'</td><td>'+esc(s.breed||b.breed||"—")+'</td><td>'+fmt(s.parity)+'</td><td>'+esc(s.status||"open")+'</td><td>'+date(s.expectedFarrowingDate)+'</td><td>'+(s.dailyFeedKgPerDay==null?"Uses group setting":fmt(s.dailyFeedKgPerDay)+" kg/day")+'</td><td><button data-action="edit-sow" data-batch="'+esc(b.id)+'" data-sow="'+esc(s.id)+'">Update</button></td></tr>').join("")+'</tbody></table></div>':'<p class="pig-empty-inline">No sow profiles yet. Register each mother to maintain litter genealogy.</p>';
@@ -67,9 +80,9 @@ function renderBatches(){
  const filtered=batches.filter(b=>(filter==="all"||b.kind===filter)&&(b.name+" "+b.breed+" "+(b.motherSowTag||"")).toLowerCase().includes(search));
  const options=Object.keys(kinds).map(k=>'<option value="'+k+'" '+(filter===k?"selected":"")+'>'+kinds[k]+'</option>').join("");
  const b=batches.find(x=>x.id===selected);
- return header("Production batches","Create independent mother, litter, weaner, grower and finisher records.",'<button class="pig-btn pig-btn-primary" data-action="new-batch">＋ New batch</button>')+
+ return header("Batch management","Edit or delete batch records, or open a batch to manage its production history.",'<button class="pig-btn pig-btn-primary" data-action="new-batch">＋ New batch</button>')+
  '<div class="pig-filter-bar"><input id="pigSearch" type="search" placeholder="Search batches, breed or mother" value="'+esc(search)+'"><select id="pigFilter"><option value="all">All batch types</option>'+options+'</select></div>'+
- '<div class="pig-batch-grid">'+(filtered.map(card).join("")||'<div class="pig-empty-inline">No matching batches.</div>')+'</div>'+(b?detail(b):"");
+ '<div class="pig-batch-grid">'+(filtered.map(batch=>card(batch,true)).join("")||'<div class="pig-empty-inline">No matching batches.</div>')+'</div>'+(b?detail(b):"");
 }
 function renderBreeding(){
  const mothers=batches.filter(b=>b.kind==="mothers"),sows=mothers.flatMap(b=>(b.sows||[]).map(s=>({b,s}))),due=E.upcomingFarrowings(batches,today(),E.addDays(today(),45));
@@ -96,7 +109,7 @@ function renderPerformance(){
 }
 function renderRecords(){return header("Farm records","A searchable history of activities across your pig batches.",'<button class="pig-btn pig-btn-primary" data-action="record">＋ Add record</button>')+'<section class="pig-panel"><h2>Recent activity</h2>'+recordRows(allRecords())+'</section>';}
 function render(){
- const titles={overview:"Farm overview",feed:"Feed Management",calculator:"Project Calculator",batches:"Production batches",breeding:"Breeding & reproduction",pregnant:"Pregnant mothers",genealogy:"Batch genealogy",performance:"Growth & performance",records:"Farm records"};
+ const titles={overview:"Farm overview",feed:"Feed Management",calculator:"Project Calculator",batches:"Batch management",breeding:"Breeding & reproduction",pregnant:"Pregnant mothers",genealogy:"Batch genealogy",performance:"Growth & performance",records:"Farm records"};
  $("#pigPageHeading").textContent=titles[view]||titles.overview;
  $$(".pig-nav-link").forEach(x=>{const on=x.dataset.view===view;x.classList.toggle("active",on);if(on)x.setAttribute("aria-current","page");else x.removeAttribute("aria-current");});
  const content=$("#pigContent");
@@ -108,7 +121,7 @@ function render(){
 }
 function input(name,label,type,value,attrs){return '<label class="pig-form-field"><span>'+esc(label)+'</span><input name="'+name+'" type="'+type+'" value="'+esc(value??"")+'" '+(attrs||"")+'></label>';}
 function select(name,label,opts,value){return '<label class="pig-form-field"><span>'+label+'</span><select name="'+name+'" required>'+opts.map(x=>'<option value="'+esc(x[0])+'" '+(x[0]===value?"selected":"")+'>'+esc(x[1])+'</option>').join("")+'</select></label>';}
-function area(name,label){return '<label class="pig-form-field pig-form-full"><span>'+label+'</span><textarea name="'+name+'" rows="3"></textarea></label>';}
+function area(name,label,value){return '<label class="pig-form-field pig-form-full"><span>'+label+'</span><textarea name="'+name+'" rows="3">'+esc(value??"")+'</textarea></label>';}
 function modal(title,desc,action,fields,submit){
  const root=$("#pigModal");
  root.innerHTML='<div class="pig-modal-backdrop" data-close-modal></div><section class="pig-modal-card" role="dialog" aria-modal="true" aria-labelledby="pigModalTitle"><header><div><span class="pig-eyebrow">PIGGERY RECORD</span><h2 id="pigModalTitle">'+title+'</h2><p>'+desc+'</p></div><button type="button" data-close-modal class="pig-icon-button" aria-label="Close form">×</button></header><form id="pigActionForm" data-action="'+action+'"><div class="pig-modal-fields">'+fields+'</div><p id="pigFormError" role="alert" aria-live="polite"></p><footer><button type="button" class="pig-btn pig-btn-outline" data-close-modal>Cancel</button><button type="submit" class="pig-btn pig-btn-primary">'+submit+'</button></footer></form></section>';
@@ -140,6 +153,25 @@ function createBatchForm(k){
  input("breed","Breed or cross","text","","placeholder='e.g. Large White × Landrace'")+input("placementDate","Start / entry date","date",today(),"required")+
  input("initialBirds","Opening number of pigs","number","","min='1' step='1' required")+input("ageWeeks","Current age (weeks)","number","","min='0' step='0.1'")+input("averageWeightKg","Average starting weight (kg)","number","","min='0' step='0.01'")+
  input("purchaseCost","Acquisition cost (UGX)","number","","min='0' step='any'")+area("notes","Notes"),"Create batch");
+}
+function batchForm(batchId){
+ const batch=batches.find(item=>String(item.id)===String(batchId));
+ if(!batch){notify("Batch not found. Refresh the records and try again.",true);return;}
+ const kindField=batchKindEditable(batch)
+  ?select("kind","Production category",Object.entries(kinds).map(item=>[item[0],item[1]]),batch.kind)
+  :'<label class="pig-form-field"><span>Production category · locked by linked records</span><input type="text" value="'+esc(kind(batch))+'" disabled></label><input type="hidden" name="kind" value="'+esc(batch.kind)+'">';
+ const avgWeight=batch.averageWeightKg??(num(batch.initialWeight)>0?num(batch.initialWeight)/1000:"");
+ const statuses=[["active","Active"],["planned","Planned"],["completed","Completed"],["closed","Closed"]];
+ if(batch.status&&!statuses.some(item=>item[0]===batch.status))statuses.push([batch.status,batch.status]);
+ modal("Edit batch details","Update the batch information. Existing activity, animal profiles and feed settings will be retained.","edit-batch",
+ input("batchId","Batch record","hidden",batch.id)+input("name","Batch name","text",batch.name,"required")+
+ kindField+input("breed","Breed or cross","text",batch.breed||"")+
+ input("placementDate","Start / entry date","date",batch.placementDate||today(),"required")+
+ input("initialBirds","Opening number of pigs","number",String(batch.initialBirds??""),"min='1' step='1' required")+
+ input("ageWeeks","Age at start (weeks)","number",batch.initialAgeWeeks??"","min='0' step='0.1'")+
+ input("averageWeightKg","Opening average weight (kg)","number",avgWeight,"min='0' step='0.01'")+
+ select("status","Batch status",statuses,batch.status||"active")+
+ area("notes","Batch notes",batch.notes||""),"Save batch changes");
 }
 function boarForm(batchId,boarId){
  const b=batches.find(x=>x.id===batchId)||batches.find(x=>x.kind==="boars");
@@ -250,6 +282,48 @@ async function createBatch(d){
  if(num(d.purchaseCost)>0)b.records.push({id:id("pigrec"),type:"purchase",date:b.placementDate,quantity:count,amount:num(d.purchaseCost),description:"Opening stock / breeding stock purchase"});
  await saveBatch(b);selected=b.id;view="batches";render();notify(b.name+" created and saved.");
 }
+async function editBatch(d){
+ const batch=batches.find(item=>String(item.id)===String(d.batchId));
+ if(!batch)throw Error("Batch record not found. Refresh the records and try again.");
+ const name=String(d.name||"").trim(),count=Number(d.initialBirds);
+ if(!name)throw Error("Enter a batch name.");
+ if(!Number.isInteger(count)||count<1)throw Error("Opening pig count must be a positive whole number.");
+ E.addDays(d.placementDate,0);
+ const nextKind=d.kind||batch.kind;
+ if(nextKind!==batch.kind&&!batchKindEditable(batch))throw Error("The production category is locked because this batch has linked genealogy or animal profiles.");
+ const age=d.ageWeeks===""?null:Number(d.ageWeeks);
+ if(age!==null&&(!Number.isFinite(age)||age<0))throw Error("Enter a valid non-negative starting age in weeks.");
+ const avgWeight=d.averageWeightKg===""?null:Number(d.averageWeightKg);
+ if(avgWeight!==null&&(!Number.isFinite(avgWeight)||avgWeight<0))throw Error("Enter a valid non-negative average weight.");
+ Object.assign(batch,{
+  name,kind:nextKind,breed:String(d.breed||"").trim(),placementDate:d.placementDate,
+  initialBirds:count,initialAgeWeeks:age,ageRecordedOn:d.placementDate,
+  initialWeight:avgWeight===null?0:avgWeight*1000,averageWeightKg:avgWeight,
+  status:d.status||"active",notes:String(d.notes||"")
+ });
+ await saveBatch(batch);selected=batch.id;view="batches";render();notify(batch.name+" updated and saved.");
+}
+async function deleteBatch(batchId){
+ const batch=batches.find(item=>String(item.id)===String(batchId));
+ if(!batch){notify("Batch not found. Refresh the records and try again.",true);return;}
+ const children=linkedChildren(batch);
+ if(children.length){
+  notify("Cannot delete "+batch.name+" while linked batches depend on it: "+children.map(item=>item.name).join(", ")+". Delete or reassign those batches first to preserve genealogy.",true);
+  return;
+ }
+ if(busy)return;
+ const accepted=window.confirm('Delete "'+batch.name+'" permanently? Its activity, animal profiles and batch-specific feed records will be deleted. This cannot be undone.');
+ if(!accepted)return;
+ busy=true;
+ try{
+  await window.FratelCloud.deleteLivestockBatch(batch,"piggery");
+  batches=batches.filter(item=>String(item.id)!==String(batch.id));
+  if(window.PiggeryFeed)window.PiggeryFeed.setBatches(batches);
+  if(String(selected)===String(batch.id))selected="";
+  render();notify(batch.name+" deleted.");
+ }catch(error){notify(error.message||"Could not delete the batch.",true);}
+ finally{busy=false;}
+}
 async function addSow(d){
  const b=batches.find(x=>x.id===d.batchId),tag=d.tag.trim();if(!b||b.kind!=="mothers")throw Error("Choose a mother batch.");
  if(batches.some(group=>(group.sows||[]).some(item=>String(item.tag).toLowerCase()===tag.toLowerCase())))throw Error("That sow ID already exists on this farm.");
@@ -326,6 +400,8 @@ function click(e){
  const a=t.closest("button[data-action],a[data-action],[role='button'][data-action]");
  if(a){const act=a.dataset.action,b=a.dataset.batch||selected;
   if(act==="new-batch")createBatchForm(a.dataset.kind||"mothers");
+  else if(act==="edit-batch")batchForm(b);
+  else if(act==="delete-batch")deleteBatch(b);
   else if(act==="add-sow")sowForm(b);
   else if(act==="edit-sow")sowForm(b,a.dataset.sow);
   else if(act==="add-boar")boarForm(b);
@@ -343,7 +419,7 @@ function click(e){
 async function submit(e){
  const f=e.target.closest("#pigActionForm");if(!f)return;e.preventDefault();if(busy)return;
  busy=true;const btn=f.querySelector('[type="submit"]'),err=$("#pigFormError");btn.disabled=true;btn.textContent="Saving…";
- try{const d=Object.fromEntries(new FormData(f).entries());switch(f.dataset.action){case"create-batch":await createBatch(d);break;case"add-sow":await addSow(d);break;case"edit-sow":await editSow(d);break;case"add-boar":await addBoar(d);break;case"edit-boar":await editBoar(d);break;case"litter":await addLitter(d);break;case"mating":await mating(d);break;case"pregnancy":await pregnancy(d);break;case"activity":await activity(d);break;case"transfer":await transfer(d);break;default:throw new Error("This form action is not supported.");}closeModal();}
+ try{const d=Object.fromEntries(new FormData(f).entries());switch(f.dataset.action){case"create-batch":await createBatch(d);break;case"edit-batch":await editBatch(d);break;case"add-sow":await addSow(d);break;case"edit-sow":await editSow(d);break;case"add-boar":await addBoar(d);break;case"edit-boar":await editBoar(d);break;case"litter":await addLitter(d);break;case"mating":await mating(d);break;case"pregnancy":await pregnancy(d);break;case"activity":await activity(d);break;case"transfer":await transfer(d);break;default:throw new Error("This form action is not supported.");}closeModal();}
  catch(error){err.textContent=error.message||"Could not save record.";btn.disabled=false;btn.textContent="Try again";}
  finally{busy=false;}
 }
