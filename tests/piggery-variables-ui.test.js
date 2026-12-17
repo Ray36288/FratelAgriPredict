@@ -98,7 +98,7 @@ test("Project Calculator edits a private copy of Variables without writing to th
 
 test("Project Calculator has separate reproductive intake, cycle estimates and detailed report sections", () => {
   assert.match(calculator, /data-breeding-intake=/);
-  assert.match(calculator, /scenario\\.breedingDailyIntake\\[key\\]=raw===""\\?"":Number\\(raw\\)/);
+  assert.match(calculator, /scenario\.breedingDailyIntake\[key\]=raw===""\?"":Number\(raw\)/);
   assert.match(calculator, /breedingDailyIntake:\{ \.\.\.scenario\.breedingDailyIntake \}/);
   assert.match(calculator, /pcLittersPerSowYear/);
   assert.match(calculator, /littersPerSowPerYear/);
@@ -109,7 +109,11 @@ test("Project Calculator has separate reproductive intake, cycle estimates and d
   assert.match(calculator, /pigletsPerLitter:\"13\"/);
   assert.match(calculator, /Expected piglets born/);
   assert.match(calculator, /Piglets per sow in period/);
-  assert.match(calculator, /Reproductive animals and feed budget/);
+  assert.match(calculator, /Expected piglet production from each registered mother/);
+  assert.match(calculator, /motherOutputs/);
+  assert.match(calculator, /motherRecords/);
+  assert.match(calculator, /expectedPigletsPerMotherInPeriod/);
+  assert.match(calculator, /Reproductive output and feed budget/);
   assert.match(calculator, /Feed cost \/ harvested pig/);
   assert.match(calculator, /Batch cost \/ pig/);
   assert.match(calculator, /Total mothers on farm/);
