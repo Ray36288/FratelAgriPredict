@@ -418,11 +418,10 @@ async function click(e){
   finally{if(button)button.disabled=false;}return;
  }
  if(t.closest("[data-clear-variables]")){
-  if(!confirm("Clear all entered intake values and formula assignments? Changes are saved only after you press Save Variables."))return;
+  if(!confirm("Clear the shared daily intake values and all formula assignments?"))return;
   const p=formulaProfile();p.growOut.dailyIntakeKgPerHead=Array(30).fill(null);p.growOut.stages.forEach(x=>x.formulaId="");
-  Object.values(p.breeding.groups).forEach(x=>{x.dailyIntakeKgPerHead=null;x.formulaId="";});
-  p.breeding.gestation.dailyIntakeKgPerHead=Array(115).fill(null);p.breeding.gestation.formulaId="";
-  p.breeding.lactation.dailyIntakeKgPerHead=Array(35).fill(null);p.breeding.lactation.formulaId="";
+  Object.values(p.breeding.groups).forEach(x=>{x.formulaId="";});
+  p.breeding.gestation.formulaId="";p.breeding.lactation.formulaId="";
   draw();scheduleVariablesAutosave(100);return;
  }
  const add=t.closest("[data-add-draft]");if(add){const id=add.dataset.addDraft,q=$('[data-library-qty="'+CSS.escape(id)+'"]'),qty=n(q?.value);if(!(qty>0))return notify("Enter an ingredient quantity greater than zero.",true);const old=draft.items.find(x=>x.ingredientId===id);if(old)old.quantity=n(old.quantity)+qty;else draft.items.push({ingredientId:id,quantity:qty});draw();return;}
@@ -454,7 +453,11 @@ function change(e){
   if(stage)stage.formulaId=e.target.value;scheduleVariablesAutosave();draw();return;
  }
  if(e.target.matches("[data-sow-group-formula]")){
-  formulaProfile().breeding.groups[e.target.dataset.sowGroupFormula].formulaId=e.target.value;scheduleVariablesAutosave();draw();return;
+  const key=e.target.dataset.sowGroupFormula,p=formulaProfile();
+  if(key==="pregnantSows")p.breeding.gestation.formulaId=e.target.value;
+  else if(key==="lactatingSows")p.breeding.lactation.formulaId=e.target.value;
+  else if(p.breeding.groups[key])p.breeding.groups[key].formulaId=e.target.value;
+  scheduleVariablesAutosave();draw();return;
  }
  if(e.target.matches("[data-sow-curve-formula]")){
   formulaProfile().breeding[e.target.dataset.sowCurveFormula].formulaId=e.target.value;scheduleVariablesAutosave();draw();return;
