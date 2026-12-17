@@ -91,16 +91,24 @@ test("Project Calculator edits a private copy of Variables without writing to th
   assert.match(calculator, /localStorage\.setItem\(scenarioKey\(\), JSON\.stringify/);
   assert.match(calculator, /growOutIntake:Array\.isArray\(saved\.scenario\.growOutIntake\)/);
   assert.match(calculator, /data-project-reload-intake/);
-  assert.match(calculator, /scenario\.growOutIntake = defaultScenario\(\)\.growOutIntake\.slice\(0,30\)/);
+  assert.match(calculator, /scenario\.breedingDailyIntake = \{ \.\.\.fresh\.breedingDailyIntake \}/);
   assert.doesNotMatch(calculator, /saveFeedingProfile|saveVariablesNow|data-save-variables/);
   assert.doesNotMatch(calculator, /scenario\.growOutIntake = fresh\.growOutIntake/);
 });
 
-test("Project Calculator matches breeding animals to the editable private intake copy by age", () => {
-  assert.match(calculator, /calculateBreedingAgeDistribution/);
-  assert.match(calculator, /ageDistribution:ageDistribution\[key\]/);
-  assert.match(calculator, /Use formula assigned to age stage/);
-  assert.match(calculator, /growOutIntake:scenario\.growOutIntake\.slice\(0,30\)/);
+test("Project Calculator has separate reproductive intake, cycle estimates and detailed report sections", () => {
+  assert.match(calculator, /data-breeding-intake=/);
+  assert.match(calculator, /scenario\.breedingDailyIntake\[key\] = raw === "" \? "" : Number\(raw\)/);
+  assert.match(calculator, /breedingDailyIntake:\{ \.\.\.scenario\.breedingDailyIntake \}/);
+  assert.match(calculator, /pcLittersPerSowYear/);
+  assert.match(calculator, /littersPerSowPerYear/);
+  assert.match(calculator, /Expected litters per sow per year/);
+  assert.match(calculator, /Reproductive animals and feed budget/);
+  assert.match(calculator, /Feed cost \/ harvested pig/);
+  assert.match(calculator, /Grow-out feed expenditure by batch and stage/);
+  assert.ok(calculator.indexOf("Daily feed intake sheet · calculator copy") > calculator.indexOf("Monthly cash requirement"));
+  assert.doesNotMatch(calculator, /Calculation warnings and missing information/);
+  assert.doesNotMatch(calculator, /Inputs still needed/);
 });
 
 test("Variables are cloud-backed and the refreshed calculator scripts are loaded", () => {
@@ -115,8 +123,8 @@ test("Variables are cloud-backed and the refreshed calculator scripts are loaded
   assert.ok(cloud.includes("former assessment-linked location"));
   assert.ok(html.includes("cloud-data.js?v=20261216-2"));
   assert.match(html, /piggery-feed-ui\.js\?v=20261217-1/);
-  assert.match(html, /piggery-project-calculator-engine\.js\?v=20261217-1/);
-  assert.match(html, /piggery-project-calculator\.js\?v=20261217-2/);
+  assert.match(html, /piggery-project-calculator-engine\.js\?v=20261217-2/);
+  assert.match(html, /piggery-project-calculator\.js\?v=20261217-3/);
 });
 
 test("Feed Management Variables render helpers are defined and notifications use the correct helper", () => {
