@@ -154,7 +154,7 @@ function daysFromDate(value){
 }
 function breedingCounts(){
  const E=window.FratelPiggeryEngine;
- const groups={boars:0,gilts:0,openSows:0,lactatingSows:0,drySows:0,unclassifiedSows:0};
+ const groups={boars:0,gilts:0,openSows:0,pregnantSows:0,lactatingSows:0,drySows:0,unclassifiedSows:0};
  const gestationDays=Array(115).fill(0),lactationDays=Array(35).fill(0);
  let total=0,gestationUnknown=0,lactationUnknown=0,gestationLate=0,lactationLate=0,estimatedGestation=0,excessSows=0;
  activeVariablesBatches().forEach(batch=>{
@@ -169,6 +169,7 @@ function breedingCounts(){
   sows.slice(0,registered).forEach(sow=>{
    const status=String(sow.status||"open");
    if(status==="pregnant"){
+    groups.pregnantSows++;
     let day=daysFromDate(sow.lastMatingDate);
     if(day===null&&Number(sow.gestationWeek)>0){day=Math.floor((Number(sow.gestationWeek)-1)*7)+1;estimatedGestation++;}
     if(day===null){gestationUnknown++;return;}
@@ -231,92 +232,40 @@ function growoutStats(profile,live){
  return {dailyFeed,dailyCost,missingIntake,missingFormula};
 }
 function breedingGroupRow(profile,count,key,label){
- if(key==="lactatingSows"){
-  const heads=count.groups.lactatingSows||0;
-  return '<tr data-sow-group-row="lactatingSows"><td><b>'+label+'</b></td><td data-sow-heads="lactatingSows">'+fmt(heads)+'</td><td colspan="5"><span class="pig-footnote">Daily intake and formula are managed in the Lactation section below, by day after farrowing.</span></td></tr>';
- }
- const row=profile.breeding.groups[key]||(profile.breeding.groups[key]={dailyIntakeKgPerHead:null,formulaId:""});
- const heads=count.groups[key]||0,intake=row.dailyIntakeKgPerHead===""?null:row.dailyIntakeKgPerHead;
- const feed=intake==null?null:Number(intake)*heads,cost=costForFormula(row.formulaId);
- const dayCost=feed===null||cost===null?null:feed*cost;
+ const row = key==="pregnantSows" ? profile.breeding.gestation :
+  key==="lactatingSows" ? profile.breeding.lactation :
+  (profile.breeding.groups[key]||(profile.breeding.groups[key]={dailyIntakeKgPerHead:null,formulaId:""}));
+ const heads=count.groups[key]||0;
  return '<tr data-sow-group-row="'+key+'"><td><b>'+label+'</b></td><td data-sow-heads="'+key+'">'+fmt(heads)+'</td>'+
-  '<td><input type="number" min="0.001" step="0.001" inputmode="decimal" data-sow-group-intake="'+key+'" value="'+(intake==null?"":esc(intake))+'" aria-label="'+label+' daily intake per head in kg"></td>'+
-  '<td data-sow-group-grams="'+key+'">'+(intake==null?"—":fmt(Number(intake)*1000)+" g")+'</td>'+
-  '<td data-sow-group-feed="'+key+'">'+(feed===null?"—":fmt(feed)+" kg")+'</td>'+
-  '<td>'+variableFormulaSelect(row.formulaId,'data-sow-group-formula="'+key+'"')+'</td>'+
-  '<td data-sow-group-cost="'+key+'">'+(dayCost===null?(heads?"Not available":"—"):money(dayCost))+'</td></tr>';
-}
-function sowCurveRows(profile,count,type){
- const size=type==="gestation"?115:35,values=profile.breeding[type].dailyIntakeKgPerHead;
- const counts=type==="gestation"?count.gestationDays:count.lactationDays,rows=[];
- for(let day=1;day<=size;day++){
-  const raw=values[day-1],intake=raw==null||raw===""?null:Number(raw),heads=counts[day-1]||0;
-  const feed=intake===null?null:intake*heads,cost=costForFormula(profile.breeding[type].formulaId);
-  const dayCost=feed===null||cost===null?null:feed*cost;
-  rows.push('<tr data-sow-curve-row="'+type+'" data-sow-day="'+day+'"><td>Day '+day+'</td>'+
-   '<td><input type="number" min="0.001" step="0.001" inputmode="decimal" data-sow-day-intake="'+type+':'+day+'" value="'+(intake===null?"":esc(intake))+'" aria-label="'+type+' day '+day+' daily ration per sow in kg"></td>'+
-   '<td data-sow-day-grams="'+type+':'+day+'">'+(intake===null?"—":fmt(intake*1000)+" g")+'</td>'+
-   '<td data-sow-day-heads="'+type+':'+day+'">'+fmt(heads)+'</td>'+
-   '<td data-sow-day-feed="'+type+':'+day+'">'+(feed===null?"—":fmt(feed)+" kg")+'</td>'+
-   '<td data-sow-day-cost="'+type+':'+day+'">'+(dayCost===null?(heads?"Not available":"—"):money(dayCost))+'</td></tr>');
- }
- return rows.join("");
+  '<td><span class="pig-footnote">Shared age-week Variables</span></td>'+
+  '<td>'+variableFormulaSelect(row.formulaId,'data-sow-group-formula="'+key+'"')+'</td></tr>';
 }
 function variablesSummary(profile,live,grow,breed){
- let breedingFeed=0,breedingCost=0,missingIntake=0,missingFormula=0;
- ["boars","gilts","openSows","drySows","unclassifiedSows"].forEach(key=>{
-  const heads=breed.groups[key]||0;if(!heads)return;
-  const row=profile.breeding.groups[key]||{},intake=row.dailyIntakeKgPerHead,cost=costForFormula(row.formulaId);
-  if(intake==null||intake===""){missingIntake+=heads;return;}
-  const feed=Number(intake)*heads;breedingFeed+=feed;
-  if(cost===null){missingFormula+=heads;return;}breedingCost+=feed*cost;
- });
- ["gestation","lactation"].forEach(type=>{
-  const values=profile.breeding[type].dailyIntakeKgPerHead;
-  const counts=type==="gestation"?breed.gestationDays:breed.lactationDays;
-  const unknown=type==="gestation"?breed.gestationUnknown:breed.lactationUnknown;
-  missingIntake+=unknown;
-  values.forEach((value,index)=>{
-   const heads=counts[index]||0;if(!heads)return;
-   if(value==null||value===""){missingIntake+=heads;return;}
-   const feed=Number(value)*heads;breedingFeed+=feed;
-   const cost=costForFormula(profile.breeding[type].formulaId);
-   if(cost===null){missingFormula+=heads;return;}breedingCost+=feed*cost;
-  });
- });
- const feed=grow.dailyFeed+breedingFeed,cost=grow.dailyCost+breedingCost;
- return '<div class="pig-variable-kpis"><div><small>Live grow-out pigs</small><b>'+fmt(live.total)+'</b></div><div><small>Breeding stock / mothers</small><b>'+fmt(breed.total)+'</b></div><div><small>Known daily feed need</small><b>'+fmt(feed)+' kg</b></div><div><small>Known daily feed cost</small><b>'+money(cost)+'</b></div></div>'+
-  '<p class="pig-variable-status" role="status">'+(missingIntake||missingFormula||live.unknownAge||live.outsideRange||breed.gestationUnknown||breed.lactationUnknown||breed.gestationLate||breed.lactationLate?"Some current animal groups are missing intake, age or formula information. Only known quantities and costs are totalled.":"Current live animal groups have intake and formula data recorded.")+
-  (missingIntake?" Intake / stage-age data missing: "+fmt(missingIntake)+" animal(s).":"")+
-  (missingFormula?" Active formula cost missing: "+fmt(missingFormula)+" animal(s).":"")+
-  (live.unknownAge?" Grow-out age not recorded for "+fmt(live.unknownAge)+" pig(s).":"")+
-  (live.outsideRange?" Grow-out animals outside Week 1–30: "+fmt(live.outsideRange)+".":"")+
-  (breed.gestationUnknown?" Pregnant sows without service date or pregnancy week: "+fmt(breed.gestationUnknown)+".":"")+
-  (breed.lactationUnknown?" Lactating sows without farrowing date: "+fmt(breed.lactationUnknown)+".":"")+
-  (breed.gestationLate?" Gestating sows beyond Day 115: "+fmt(breed.gestationLate)+".":"")+
-  (breed.lactationLate?" Lactating sows beyond Day 35: "+fmt(breed.lactationLate)+".":"")+
-  (breed.estimatedGestation?" Gestation age estimated from pregnancy week for "+fmt(breed.estimatedGestation)+" sow(s).":"")+
-  (breed.excessSows?" Registered sow profiles exceed the live mother count by "+fmt(breed.excessSows)+".":"")+'</p>';
+ return '<div class="pig-variable-kpis"><div><small>Live grow-out pigs</small><b>'+fmt(live.total)+'</b></div><div><small>Breeding stock / mothers</small><b>'+fmt(breed.total)+'</b></div><div><small>Grow-out daily feed need</small><b>'+fmt(grow.dailyFeed)+' kg</b></div><div><small>Grow-out feed cost/day</small><b>'+money(grow.dailyCost)+'</b></div></div>'+
+  '<p class="pig-variable-status" role="status">One age-week intake table is shared across animal groups. Formula selection is separate by grow-out stage or breeding group. The calculator uses recorded ages to match animals to the same Variables weeks; age or intake gaps remain visibly incomplete. '+
+  (live.unknownAge?"Grow-out age not recorded for "+fmt(live.unknownAge)+" pig(s). ":"")+
+  (live.outsideRange?"Grow-out animals outside Week 1–30: "+fmt(live.outsideRange)+". ":"")+
+  (grow.missingIntake?"Grow-out intake missing for "+fmt(grow.missingIntake)+" pig(s). ":"")+
+  (grow.missingFormula?"Grow-out formula cost unavailable for "+fmt(grow.missingFormula)+" pig(s). ":"")+
+  (breed.gestationUnknown?"Pregnant sows without service date or pregnancy week: "+fmt(breed.gestationUnknown)+". ":"")+
+  (breed.lactationUnknown?"Lactating sows without farrowing date: "+fmt(breed.lactationUnknown)+". ":"")+
+  (breed.excessSows?"Registered sow profiles exceed the live mother count by "+fmt(breed.excessSows)+".":"")+'</p>';
 }
 function renderVariables(){
  const profile=formulaProfile(),live=currentGrowoutCounts(),breed=breedingCounts(),grow=growoutStats(profile,live);
  const weeks=Array.from({length:30},(_,i)=>growoutRow(profile,live,i+1)).join("");
  const groups=[
-  ["boars","Breeding boars"],["gilts","Replacement gilts"],["openSows","Open / served sows"],["lactatingSows","Lactating sows"],["drySows","Dry / resting sows"],["unclassifiedSows","Unclassified mothers"]
+  ["boars","Breeding boars"],["gilts","Replacement gilts"],["openSows","Open / served sows"],["pregnantSows","Pregnant sows"],["lactatingSows","Lactating sows"],["drySows","Dry / resting sows"],["unclassifiedSows","Unclassified mothers"]
  ].map(([k,label])=>breedingGroupRow(profile,breed,k,label)).join("");
  const stages=stageConfigurationRows(profile);
- return '<section class="pig-variable-intro"><div><span class="pig-eyebrow">PIGGERY · VARIABLES</span><h2>Daily feed intake and formula stages</h2><p>Enter what one pig consumes each day at its age. Animal counts come from farm records. FratelAgriPredict calculates total daily feed and cost using the selected formula.</p></div><div class="pig-variable-actions">'+btn("Clear intake values",'data-clear-variables')+'<button type="button" class="pig-btn pig-btn-primary" data-save-variables>Save Variables</button></div></section>'+
+ return '<section class="pig-variable-intro"><div><span class="pig-eyebrow">PIGGERY · VARIABLES</span><h2>Daily feed intake and formula stages</h2><p>Enter one daily intake value per pig for each age week. All animal groups use this shared intake table; the applicable stage or breeding group determines the feed formula.</p></div><div class="pig-variable-actions">'+btn("Clear intake values",'data-clear-variables')+'<button type="button" class="pig-btn pig-btn-primary" data-save-variables>Save Variables</button></div></section>'+
   '<div id="pigVariablesSummary">'+variablesSummary(profile,live,grow,breed)+'</div>'+
-  panel("Grow-out pigs · daily intake by age week","Enter kg per pig per day. The weekly intake per pig and total weekly feed are calculated from 7 days. No example intake figures are prefilled.",
-   '<div class="pig-table-wrap"><table class="pig-table"><thead><tr><th>Feed stage</th><th>From week</th><th>To week</th><th>Saved formula</th><th>Formula cost/kg</th></tr></thead><tbody>'+stages+'</tbody></table></div><p class="pig-footnote">Stage names and week ranges follow the uploaded workbook as a starting structure. You can adjust the week bands and choose a farm formula for each stage.</p>'+
+  panel("Shared daily intake · by age week","Enter kg per pig per day. The weekly intake per pig and total weekly feed are calculated from 7 days. No example intake figures are prefilled.",
+   '<div class="pig-table-wrap"><table class="pig-table"><thead><tr><th>Feed stage</th><th>From week</th><th>To week</th><th>Saved formula</th><th>Formula cost/kg</th></tr></thead><tbody>'+stages+'</tbody></table></div><p class="pig-footnote">Stage names and week ranges determine which formula is used. The same daily intake table is shared by all animal groups; group formula selections below can be used for breeding stock.</p>'+
    '<div class="pig-table-wrap"><table class="pig-table pig-variable-intake-table"><thead><tr><th>Age</th><th>Stage</th><th>Daily intake (kg/pig)</th><th>Equivalent (g/pig/day)</th><th>Live pigs (automatic)</th><th>Daily feed for live pigs (kg)</th><th>Weekly intake per pig (kg)</th><th>Total weekly feed (kg)</th><th>Cost per day (UGX)</th></tr></thead><tbody>'+weeks+'</tbody></table></div>')+
-  panel("Breeding stock · daily feed per animal","Boars, replacement gilts, open / served sows, lactating sows, dry sows and unclassified mothers are kept separate from the grow-out intake curve. Lactating sows use the separate day-after-farrowing intake curve below.",
-   '<div class="pig-table-wrap"><table class="pig-table"><thead><tr><th>Animal group</th><th>Live animals (automatic)</th><th>Daily intake (kg/head)</th><th>Equivalent (g/head/day)</th><th>Daily feed (kg)</th><th>Saved formula</th><th>Cost per day (UGX)</th></tr></thead><tbody>'+groups+'</tbody></table></div><p class="pig-footnote">Unclassified mothers are shown separately. Register and identify them under Breeding & reproduction before assigning a more specific feeding group.</p>')+
-  panel("Pregnant mothers · gestation intake by day","Enter the daily ration for each day of pregnancy. The sow's service date counts her gestation day; a recorded pregnancy week is used only as an estimate when a date is missing.",
-   '<div class="pig-variable-curve-heading"><b>Gestation formula</b>'+variableFormulaSelect(profile.breeding.gestation.formulaId,'data-sow-curve-formula="gestation"')+'</div><div class="pig-table-wrap"><table class="pig-table pig-variable-intake-table"><thead><tr><th>Gestation age</th><th>Daily intake (kg/sow)</th><th>Equivalent (g/sow/day)</th><th>Live sows (automatic)</th><th>Daily feed (kg)</th><th>Cost per day (UGX)</th></tr></thead><tbody>'+sowCurveRows(profile,breed,"gestation")+'</tbody></table></div>')+
-  panel("Lactating sows · intake by day after farrowing","Enter the daily ration for each day after farrowing. Litter records supply the farrowing date used to calculate each sow's lactation day.",
-   '<div class="pig-variable-curve-heading"><b>Lactation formula</b>'+variableFormulaSelect(profile.breeding.lactation.formulaId,'data-sow-curve-formula="lactation"')+'</div><div class="pig-table-wrap"><table class="pig-table pig-variable-intake-table"><thead><tr><th>Lactation age</th><th>Daily intake (kg/sow)</th><th>Equivalent (g/sow/day)</th><th>Live sows (automatic)</th><th>Daily feed (kg)</th><th>Cost per day (UGX)</th></tr></thead><tbody>'+sowCurveRows(profile,breed,"lactation")+'</tbody></table></div>')+
-  '<p class="pig-variable-footnote">Technical feeding guidance is not inserted as a default ration. Enter the farm&#39;s actual feeding programme and select the matching saved feed formula. Changes are saved automatically after editing; wait for the saved confirmation before refreshing.</p><p id="pigVariablesSaveStatus" class="pig-variable-save-status" role="status" aria-live="polite">Your saved farm Variables are loaded. New edits will save automatically.</p>';
+  panel("Breeding stock · shared daily intake, different formulas","Boars, gilts and mothers use the same age-week intake values above. Select the appropriate saved formula for each breeding group; the Project Calculator matches recorded animal ages to the shared intake table.",
+   '<div class="pig-table-wrap"><table class="pig-table"><thead><tr><th>Animal group</th><th>Live animals (automatic)</th><th>Daily intake source</th><th>Saved formula</th></tr></thead><tbody>'+groups+'</tbody></table></div><p class="pig-footnote">Pregnant and lactating sows remain separate for formula selection. Their old day-specific intake entries are retained in saved records but are no longer used as a second intake table. Animals without a usable recorded age are flagged by the Project Calculator.</p>')+
+  '<p class="pig-variable-footnote">All shared intake and formula data is farmer-entered. Blank weeks remain blank; no missing rations are estimated.</p><p id="pigVariablesSaveStatus" class="pig-variable-save-status" role="status" aria-live="polite">Your saved farm Variables are loaded. New edits will save automatically after changes.</p>';
 }
 function refreshVariableSummary(){
  const target=$("#pigVariablesSummary");if(!target)return;
