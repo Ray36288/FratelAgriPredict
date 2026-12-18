@@ -114,7 +114,7 @@ function render(){
  $$(".pig-nav-link").forEach(x=>{const on=x.dataset.view===view;x.classList.toggle("active",on);if(on)x.setAttribute("aria-current","page");else x.removeAttribute("aria-current");});
  const content=$("#pigContent");
  if(view==="feed"&&window.PiggeryFeedUI){window.PiggeryFeedUI.render(content,batches);}
- else if(view==="calculator"&&window.FratelPiggeryProjectCalculator){window.FratelPiggeryProjectCalculator.render(content,batches);}
+ else if(view==="calculator"&&window.FratelPiggeryProjectCalculator){window.FratelPiggeryProjectCalculator.render(content);}
  else if(view==="calculator"){content.innerHTML='<section class="pig-panel"><h2>Project Calculator is loading</h2><p>Refresh this page if the calculator does not appear.</p></section>';}
  else{content.innerHTML=({overview:renderOverview,batches:renderBatches,breeding:renderBreeding,pregnant:renderPregnant,genealogy:renderGenealogy,performance:renderPerformance,records:renderRecords}[view]||renderOverview)();}
  content.querySelectorAll("button:not([type])").forEach(button=>{button.type="button";});
