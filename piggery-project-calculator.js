@@ -287,12 +287,13 @@
     return batches.reduce((sum,batch)=>sum+(engine?.batchRevenue(batch)||0),0);
   }
   function farmPositionRows() {
-    return activeBatches().map(batch=>{
+    return batches.map(batch=>{
       const live=getLive(batch),age=currentAgeWeeks(batch),history=batchHistory(batch);
+      const status=String(batch.status||"active");
       return '<tr><td><b>'+esc(batch.name||"Unnamed batch")+'</b><small>'+esc(batch.sourceBatchName?"From "+batch.sourceBatchName:batch.motherSowTag?"Mother "+batch.motherSowTag:"")+'</small></td>'+
         '<td>'+esc(batch.kind)+'</td><td>'+fmt(batch.initialBirds)+'</td><td>'+fmt(live)+'</td>'+
         '<td>'+(age==null?"Not recorded":fmt(age)+" weeks")+'</td><td>'+esc(batch.placementDate||"Not recorded")+'</td>'+
-        '<td>'+money(history.historicalCostUGX)+'</td><td>'+money(history.historicalRevenueUGX)+'</td></tr>';
+        '<td>'+esc(status)+'</td><td>'+money(history.historicalCostUGX)+'</td><td>'+money(history.historicalRevenueUGX)+'</td></tr>';
     }).join("");
   }
   function motherScheduleRows() {
@@ -599,9 +600,9 @@
       metric("Breeding stock",fmt(breedingTotal),"Sows, boars, gilts and unclassified mothers")+
       metric("Recorded farm spending",money(recordedCosts()),"Actual costs saved in batch records")+
       metric("Recorded farm sales",money(recordedRevenue()),"Actual sales saved in batch records")+'</div>'+
-      '<div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Batch / group</th><th>Type</th><th>Opening animals</th><th>Live now</th><th>Age now</th><th>Started</th><th>Recorded costs</th><th>Recorded sales</th></tr></thead><tbody>'+
-      (farmPositionRows()||'<tr><td colspan="8">No active farm batches found. For an operating farm, first enter its existing breeding and grow-out groups in Piggery.</td></tr>')+
-      '</tbody></table></div><p class="pig-project-note">If a batch has no recorded age, date or cost, the calculator will identify it as incomplete rather than fill it with a guessed value.</p></section>'+
+      '<div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Batch / group</th><th>Type</th><th>Opening animals</th><th>Live now</th><th>Age now</th><th>Started</th><th>Status</th><th>Recorded costs</th><th>Recorded sales</th></tr></thead><tbody>'+
+      (farmPositionRows()||'<tr><td colspan="9">No farm batches found. For an operating farm, first enter its existing breeding and grow-out groups in Piggery.</td></tr>')+
+      '</tbody></table></div><p class="pig-project-note">Completed and closed batches remain in this history table. Only live batches are carried forward into future feed forecasts. If a batch has no recorded age, date or cost, the calculator identifies the gap rather than guessing.</p></section>'+
       '<section class="pig-panel"><div class="pig-project-heading-row"><div><h2>3. Daily feed intake · calculator copy</h2><p>Copied from Feed Management → Variables. Edits here apply only to this project and do not change the original intake list.</p></div><button type="button" class="pig-btn pig-btn-outline" data-project-reload-intake>Reload intake from Variables</button></div><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Age</th><th>Feed stage</th><th>Daily intake (kg/pig)</th><th>Equivalent (g/pig/day)</th></tr></thead><tbody>'+intakeRows()+'</tbody></table></div><p class="pig-project-note">Blank weeks stay blank. Missing intake is shown in the results; it is never filled with an assumed value.</p></section>'+
       '<section class="pig-panel"><h2>4. Feed formulas by stage</h2><p>Stage ranges and saved formulas come from Piggery Variables. The calculator uses a private price copy for project testing.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Grow-out stage</th><th>Age range</th><th>Saved formula</th></tr></thead><tbody>'+stageRows()+'</tbody></table></div></section>'+
       '<section class="pig-panel"><h2>5. Breeding herd and expected litters</h2><p>Breeding mothers are the source of farm-produced batches. Each sow keeps her own next-farrowing date and litter size. A sow without a recorded or entered date is not assigned a guessed litter date.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Mother group</th><th>Live animals</th><th>Daily intake (kg/animal)</th><th>Feed/day</th><th>Formula</th><th>Cost/kg</th><th>Feed cost/day</th></tr></thead><tbody>'+breedingRows()+'</tbody></table></div>'+
