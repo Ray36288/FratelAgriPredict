@@ -494,7 +494,11 @@
     let operatingCost = 0, operatingComplete = true;
     const completionDateForCosts=parseDate(latestHarvestDate);
     const fullProjectDays=projectDurationDays;
-    const months = Math.ceil(fullProjectDays / 30.4375);
+    const fullProjectEndDate=addDays(startDate,Math.max(0,Math.ceil(fullProjectDays)-1));
+    const fullProjectEnd=parseDate(fullProjectEndDate);
+    const months=fullProjectEnd
+      ?((fullProjectEnd.getUTCFullYear()-start.getUTCFullYear())*12+(fullProjectEnd.getUTCMonth()-start.getUTCMonth())+1)
+      :Math.ceil(fullProjectDays/30.4375);
     for (const item of otherCosts) {
       const amount = item && finite(item.amount) ? Number(item.amount) : null;
       const label = String(item?.name || "Other operating cost");
@@ -506,7 +510,7 @@
       if (item.frequency === "monthly") {
         operatingCost += amount * months;
         for (let i = 0; i < months; i++) {
-          const date = addDays(startDate, Math.min(Math.round(i * 30.4375), Math.ceil(horizonDays) - 1));
+          const date = addDays(startDate, Math.min(Math.round(i * 30.4375), Math.ceil(fullProjectDays) - 1));
           addMonthlySpend(date, "operatingCostUGX", amount);
         }
       } else {
