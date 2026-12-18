@@ -404,7 +404,7 @@
           });
         }
       });
-    } else if (eligibleMotherRecords.length || productiveSowCountFromGroups(p)) {
+    } else if (eligibleMotherRecords.length || groups.some(group=>["openSows","pregnantSows","lactatingSows","drySows"].includes(group.key)&&positiveInt(group.count)>0)) {
       missing.push("Select litters per sow per year before scheduling future farm-produced litters.");
     }
     // The full project continues until the last current or projected batch reaches target age.
@@ -479,12 +479,7 @@
       ? null : round(expectedPigletsPerMotherPerYear*horizonDays/365.25,1);
     const expectedLittersPerMotherInPeriod = littersPerSowPerYear===null
       ? null : round(littersPerSowPerYear*horizonDays/365.25,2);
-    const expectedRegisteredPiglets=motherOutputs.reduce((sum,mother)=>sum+(mother.expectedPigletsInPeriod===null?0:mother.expectedPigletsInPeriod),0);
-    const allProductiveMothersRecorded=motherOutputs.filter(mother=>mother.includedInForecast).length>=productiveSowCount;
-    const allRecordedMotherSizesKnown=motherOutputs.filter(mother=>mother.includedInForecast).every(mother=>mother.expectedPigletsInPeriod!==null);
-    const expectedPiglets = expectedLitters===null ? null :
-      (pigletsPerLitter!==null ? round(expectedLitters*pigletsPerLitter,1) :
-        (allProductiveMothersRecorded&&allRecordedMotherSizesKnown?round(expectedRegisteredPiglets,1):null));
+
     const eligibleMotherStatuses = new Set(["open","served","uncertain","pregnant","lactating","dry"]);
     const motherOutputs = motherRecords.map(mother => {
       const status = String(mother.status || "unclassified").toLowerCase();
@@ -502,6 +497,13 @@
         expectedPigletsInPeriod:pigletsPerYear===null?null:round(pigletsPerYear*horizonDays/365.25,1)
       };
     });
+
+    const expectedRegisteredPiglets=motherOutputs.reduce((sum,mother)=>sum+(mother.expectedPigletsInPeriod===null?0:mother.expectedPigletsInPeriod),0);
+    const allProductiveMothersRecorded=motherOutputs.filter(mother=>mother.includedInForecast).length>=productiveSowCount;
+    const allRecordedMotherSizesKnown=motherOutputs.filter(mother=>mother.includedInForecast).every(mother=>mother.expectedPigletsInPeriod!==null);
+    const expectedPiglets = expectedLitters===null ? null :
+      (pigletsPerLitter!==null ? round(expectedLitters*pigletsPerLitter,1) :
+        (allProductiveMothersRecorded&&allRecordedMotherSizesKnown?round(expectedRegisteredPiglets,1):null));
 
 
 
