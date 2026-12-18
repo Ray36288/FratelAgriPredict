@@ -662,7 +662,6 @@
       growOutIntake:scenario.growOutIntake.slice(0,30),
       currentBatches, breedingGroups:groups, motherRecords,
       plannedBatches:scenario.plannedBatches.map(row=>({...row})),
-      farmType:scenario.farmType,farmEstablishedDate:scenario.farmEstablishedDate,
       historicalFarmCostUGX:recordedCosts(),historicalFarmRevenueUGX:recordedRevenue(),
       breedingDailyIntake:{ ...scenario.breedingDailyIntake },
       otherCosts:scenario.otherCosts.map(item => ({ ...item })),
@@ -725,7 +724,7 @@
   }
   function renderReport(result, payload) {
     const report=$("#pigProjectReport",host); if(!report)return;
-    const cohorts=result.cohorts.map(row=>'<tr><td>'+esc(row.name)+'</td><td>'+esc(row.kind)+'</td><td>'+fmt(row.startingPigs)+'</td><td>'+(row.harvestPigs==null?"—":fmt(row.harvestPigs))+'</td><td>'+(row.requiredFeedKg==null?"Not complete":fmt(row.requiredFeedKg)+" kg")+'</td><td>'+money(row.feedCostUGX)+'</td><td>'+money(row.unitFeedCostPerPigUGX)+'</td><td>'+money(row.purchaseCostUGX)+'</td><td>'+money(row.batchCostUGX)+'</td><td>'+money(row.unitTotalCostPerPigUGX)+'</td><td>'+esc(row.harvestDate||"—")+'</td></tr>').join("");
+    const cohorts=result.cohorts.map(row=>'<tr><td><b>'+esc(row.name)+'</b></td><td>'+esc(row.source||row.kind)+'</td><td>'+fmt(row.startingPigs)+'</td><td>'+fmt(row.currentLivePigs??row.startingPigs)+'</td><td>'+(row.harvestPigs==null?"—":fmt(row.harvestPigs))+'</td><td>'+(row.requiredFeedKg==null?"Not complete":fmt(row.requiredFeedKg)+" kg")+'</td><td>'+money(row.feedCostUGX)+'</td><td>'+money(row.purchaseCostUGX)+'</td><td>'+money(row.batchCostUGX)+'</td><td>'+money(row.unitTotalCostPerPigUGX)+'</td><td>'+esc(row.harvestDate||"—")+'</td></tr>').join("");
     const stageRows=result.cohorts.flatMap(cohort=>(cohort.feedBreakdown||[]).map(item=>'<tr><td>'+esc(cohort.name)+'</td><td>'+esc(item.stage)+'<small>Week(s) '+esc(item.weeks)+'</small></td><td>'+esc(item.formulaName)+'</td><td>'+(item.feedKg==null?"Not complete":fmt(item.feedKg)+" kg")+'</td><td>'+(item.costPerKg==null?"Not priced":money(item.costPerKg)+"/kg")+'</td><td>'+money(item.feedCostUGX)+'</td><td>'+(item.feedCostUGX==null||!(cohort.harvestPigs>0)?"—":money(item.feedCostUGX/cohort.harvestPigs))+'</td></tr>')).join("");
     const motherOutputRows=(result.motherOutputs||[]).map(row =>
       '<tr><td><b>'+esc(row.tag)+'</b></td><td>'+esc(row.batchName)+'</td><td>'+esc(row.status)+'</td>'+
@@ -738,6 +737,7 @@
     const ingredients=result.ingredientRequirements.map(row=>'<tr><td>'+esc(row.name)+'</td><td>'+fmt(row.requiredKg)+' kg</td><td>'+money(row.weightedPrice)+'/kg</td><td>'+money(row.estimatedCostUGX)+'</td></tr>').join("");
     const cash=result.cashflow.map(row=>'<tr><td>'+esc(row.month)+'</td><td>'+money(row.feedCostUGX)+'</td><td>'+money(row.animalPurchaseUGX)+'</td><td>'+money(row.operatingCostUGX)+'</td><td>'+money(row.capitalCostUGX)+'</td><td><b>'+money(row.totalSpendUGX)+'</b></td></tr>').join("");
     const formulaRows=result.formulaSummaries.map(row=>'<tr><td>'+esc(row.name)+'</td><td>'+(row.costPerKg==null?"Incomplete":money(row.costPerKg)+"/kg")+'</td><td>'+(row.recipeWeightKg?fmt(row.recipeWeightKg)+" kg":"—")+'</td><td>'+(row.missing?.length?esc(row.missing.join("; ")):"Complete")+'</td></tr>').join("");
+    const projectedLitterRows=(result.projectedLitters||[]).map(row=>'<tr><td>'+esc(row.sowTag)+'</td><td>'+esc(row.date)+'</td><td>'+fmt(row.expectedPiglets)+'</td><td>'+esc(row.name)+'</td></tr>').join("");
     const growthIntakeRows=payload.growOutIntake.map((value,index)=>{
       const week=index+1,stage=payload.stages.find(item=>week>=Number(item.startWeek)&&week<=Number(item.endWeek));
       const formulaId=stage?(payload.formulaSelections["stage:"+stage.id]||stage.formulaId):"";
@@ -748,18 +748,16 @@
     report.hidden=false;
     report.innerHTML=
       '<section class="pig-panel pig-project-report-heading"><div><span class="pig-eyebrow">FRATELAGRIPREDICT · PIGGERY</span><h2>'+esc(scenario.name)+'</h2><p>Farm started '+esc(scenario.farmEstablishedDate||"date not recorded")+' · forecast '+esc(result.startDate)+' to '+esc(result.horizonEndDate)+' · final batch completion '+esc(result.projectEndDate)+'</p></div><button type="button" class="pig-btn pig-btn-outline" data-project-print>Print / PDF</button></section>'+
-      '<section class="pig-panel"><h2>Investment summary</h2><div class="pig-project-metric-grid">'+
-      metric("Total projected cost to completion",money(result.totalInvestmentUGX),result.costComplete?"Calculated from entered values":"Known costs only; blank inputs are not assumed")+
-      metric("Cash needed within selected period",money(result.spendByPeriodEndUGX),"Spend scheduled up to period end")+
-      metric("Additional funding required",money(result.additionalFundingRequiredUGX),"After available project cash")+
-      metric("Expected revenue",money(result.projectedRevenueUGX),result.revenueComplete?fmt(result.projectedHarvestPigs)+" projected sales pigs":"Selling inputs incomplete")+
-      metric("Projected profit / loss",money(result.projectedProfitUGX),"Revenue less projected costs")+
-      metric("Grow-out batches",fmt(result.projectedGrowOutBatchCount),fmt(result.currentBatchCount)+" current + "+fmt(result.plannedBatchCount)+" planned")+
-      metric("Mothers on farm",fmt(result.totalMotherCount),result.unclassifiedMotherCount?fmt(result.unclassifiedMotherCount)+" not classified yet":"Recorded sow groups")+
-      metric("Expected farrowing / litter batches",result.expectedLitters==null?"Not selected":fmt(result.expectedLitters),fmt(result.productiveSowCount)+" productive mothers × "+(result.littersPerSowPerYear==null?"no cycle rate":fmt(result.littersPerSowPerYear)+" litters/year"))+
-      metric("Expected piglets born",result.expectedPiglets==null?"Not calculated":fmt(result.expectedPiglets),result.expectedPigletsPerMotherPerYear==null?"Select the reproduction rate":"Per sow/year: "+fmt(result.expectedPigletsPerMotherPerYear))+
-      metric("Feed required",fmt(result.totalKnownFeedKg)+" kg","Grow-out and reproductive feed combined")+
-      '</div><p class="pig-project-note">Current-batch costs represent remaining feed to target age. Planned-batch costs include projected feed and, when entered, animal purchase cost. Recorded historical expenses are not counted twice.</p></section>'+
+      '<section class="pig-panel"><h2>Project results · from farm start to completion</h2><div class="pig-project-metric-grid">'+
+      metric("Already spent",money(result.historicalFarmCostUGX),"Actual costs recorded in existing farm records")+
+      metric("Still needed to finish",money(result.totalInvestmentUGX),result.costComplete?"Forecast costs for remaining production":"Known future costs; missing inputs are listed below")+
+      metric("Total project cost",money(result.totalProjectCostUGX),"Already spent plus future requirements")+
+      metric("Total sales expected",money(result.totalProjectRevenueUGX),result.revenueComplete?fmt(result.projectedHarvestPigs)+" future pigs projected for sale":"Selling assumptions are incomplete")+
+      metric("Expected profit / loss",money(result.projectedProfitUGX),"Total expected sales minus total project cost")+
+      metric("Production batches",fmt(result.projectedGrowOutBatchCount),fmt(result.currentBatchCount)+" current · "+fmt(result.plannedBatchCount)+" purchased · "+fmt(result.projectedLitterBatchCount||0)+" from mothers")+
+      '</div><div class="pig-project-inline-summary"><span>Recorded sales: <b>'+money(result.historicalFarmRevenueUGX)+'</b></span><span>Future sales: <b>'+money(result.projectedRevenueUGX)+'</b></span><span>Additional funding gap: <b>'+money(result.additionalFundingRequiredUGX)+'</b></span><span>Final batch completion: <b>'+esc(result.projectEndDate)+'</b></span></div>'+
+      (result.mothersWithoutFarrowDate?'<p class="pig-project-note">'+fmt(result.mothersWithoutFarrowDate)+' mother(s) still need a next-farrowing date. Their future litters have not been assigned guessed dates.</p>':"")+
+      '<p class="pig-project-note">Historical spending is shown separately from future spending. Existing batch costs include recorded history plus the remaining projected feed requirement. Purchase costs are counted once only.</p></section>'+
       '<section class="pig-panel"><h2>Batch-by-batch production forecast</h2><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Batch</th><th>Origin / type</th><th>Original pigs</th><th>Live now / entering</th><th>Expected sale</th><th>Feed required</th><th>Remaining feed cost</th><th>Purchase cost</th><th>Full batch cost</th><th>Cost / pig sold</th><th>Target date</th></tr></thead><tbody>'+(cohorts||'<tr><td colspan="11">No current or future grow-out batches were included.</td></tr>')+'</tbody></table></div></section>'+
       '<section class="pig-panel"><h2>Projected litters from individual mothers</h2><p>Only mothers with a recorded or entered next-farrowing date appear here. Later dates use the selected reproductive cycle interval.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Mother</th><th>Expected farrowing</th><th>Expected live-born piglets</th><th>Projected batch</th></tr></thead><tbody>'+(projectedLitterRows||'<tr><td colspan="4">No future litter has a date inside the selected period.</td></tr>')+'</tbody></table></div></section>'+
        '<section class="pig-panel"><h2>Grow-out feed expenditure by batch and stage</h2><p>Shows feed quantity by age stage, selected formula, formula cost per kg and resulting stage expenditure for each batch.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Batch</th><th>Stage / weeks</th><th>Formula / diet</th><th>Feed quantity</th><th>Formula cost/kg</th><th>Stage feed cost</th><th>Stage cost / harvested pig</th></tr></thead><tbody>'+(stageRows||'<tr><td colspan="7">No grow-out stage feed was forecast.</td></tr>')+'</tbody></table></div></section>'+
@@ -911,6 +909,8 @@
       window.addEventListener("afterprint", () => document.body.classList.remove("pig-project-printing"), { once:true });
     } else if (button.hasAttribute("data-add-expense")) addExpense(button.dataset.addExpense);
     else if (button.hasAttribute("data-remove-expense")) removeExpense(button.dataset.removeExpense);
+    else if (button.hasAttribute("data-add-planned-batch")) addPlannedBatch();
+    else if (button.hasAttribute("data-remove-planned-batch")) removePlannedBatch(Number(button.dataset.removePlannedBatch));
   }
   function renderInto(target, farmBatches) {
     host = target || $("#pigContent");
