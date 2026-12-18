@@ -175,6 +175,10 @@
     };
     return {
       name:"Piggery investment plan",
+      farmType:"operating",
+      farmEstablishedDate:(batches.map(batch=>String(batch.placementDate||"")).filter(Boolean).sort()[0]||today()),
+      motherPlans:{},
+      plannedBatches:[],
       settings:{
         startDate:today(),periodValue:"24",periodUnit:"months",targetWeeks:"30",
         mortalityPercent:"",newPigsPerBatch:"",firstBatchDate:today(),batchIntervalWeeks:"",
@@ -217,7 +221,11 @@
         savedFormulaSnapshots:Array.isArray(saved.scenario.savedFormulaSnapshots) ? saved.scenario.savedFormulaSnapshots : [],
         formulaSelections:fresh.formulaSelections,
         otherCosts:Array.isArray(saved.scenario.otherCosts) ? saved.scenario.otherCosts : [],
-        capitalCosts:Array.isArray(saved.scenario.capitalCosts) ? saved.scenario.capitalCosts : []
+        capitalCosts:Array.isArray(saved.scenario.capitalCosts) ? saved.scenario.capitalCosts : [],
+        farmType:saved.scenario.farmType||fresh.farmType,
+        farmEstablishedDate:saved.scenario.farmEstablishedDate||fresh.farmEstablishedDate,
+        motherPlans:{...(saved.scenario.motherPlans||{})},
+        plannedBatches:Array.isArray(saved.scenario.plannedBatches)?saved.scenario.plannedBatches.map(row=>({...row})):[],
       };
     } catch (_) { scenario = fresh; }
   }
@@ -238,21 +246,105 @@
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveScenario, 250);
   }
+  function batchHistory(batch) {
+    const engine=farmEngine(),records=Array.isArray(batch.records)?batch.records:[];
+    return {
+      historicalCostUGX:engine?.batchCosts(batch)||0,
+      historicalRevenueUGX:engine?.batchRevenue(batch)||0,
+      historicalSoldCount:records.filter(row=>row.type==="sale").reduce((sum,row)=>sum+number(row.quantity),0),
+      purchaseCostUGX:records.filter(row=>row.type==="purchase").reduce((sum,row)=>sum+number(row.amount??row.cost??row.totalCost),0)
+    };
+  }
   function currentGrowOutBatches() {
     return activeBatches().filter(batch => ACTIVE.has(batch.kind)).map(batch => ({
       id:String(batch.id), name:String(batch.name || "Unnamed batch"), kind:batch.kind,
-      liveCount:getLive(batch), ageWeeks:currentAgeWeeks(batch)
+      liveCount:getLive(batch), originalCount:number(batch.initialBirds), ageWeeks:currentAgeWeeks(batch),
+      placementDate:String(batch.placementDate||""), source:batch.sourceBatchName?"Transferred from "+batch.sourceBatchName:(batch.motherSowTag?"Farm-born · "+batch.motherSowTag:"Existing farm batch"),
+      ...batchHistory(batch)
     })).filter(batch => batch.liveCount > 0);
   }
   function recordedCosts() {
-    const engine = farmEngine();
-    return batches.reduce((sum, batch) => sum + (engine?.batchCosts(batch) || 0), 0);
+    const engine=farmEngine();
+    return batches.reduce((sum,batch)=>sum+(engine?.batchCosts(batch)||0),0);
+  }
+  function recordedRevenue() {
+    const engine=farmEngine();
+    return batches.reduce((sum,batch)=>sum+(engine?.batchRevenue(batch)||0),0);
+  }
+  function farmPositionRows() {
+    return activeBatches().map(batch=>{
+      const live=getLive(batch),age=currentAgeWeeks(batch),history=batchHistory(batch);
+      return '<tr><td><b>'+esc(batch.name||"Unnamed batch")+'</b><small>'+esc(batch.sourceBatchName?"From "+batch.sourceBatchName:batch.motherSowTag?"Mother "+batch.motherSowTag:"")+'</small></td>'+
+        '<td>'+esc(batch.kind)+'</td><td>'+fmt(batch.initialBirds)+'</td><td>'+fmt(live)+'</td>'+
+        '<td>'+(age==null?"Not recorded":fmt(age)+" weeks")+'</td><td>'+esc(batch.placementDate||"Not recorded")+'</td>'+
+        '<td>'+money(history.historicalCostUGX)+'</td><td>'+money(history.historicalRevenueUGX)+'</td></tr>';
+    }).join("");
+  }
+  function motherScheduleRows() {
+    const rows=[];
+    activeBatches().filter(batch=>batch.kind==="mothers").forEach(batch=>{
+      (Array.isArray(batch.sows)?batch.sows:[]).slice(0,getLive(batch)).forEach(sow=>{
+        const status=String(sow.status||"unclassified").toLowerCase();
+        const plan=scenario.motherPlans[String(sow.id)]||{};
+        let inferred=String(sow.expectedFarrowingDate||"");
+        if(!inferred&&["pregnant","served"].includes(status)&&sow.lastMatingDate){
+          try{inferred=Engine.addDays(sow.lastMatingDate,114);}catch(_error){}
+        }
+        const nextDate=plan.nextFarrowingDate!==undefined?plan.nextFarrowingDate:inferred;
+        const piglets=plan.pigletsPerLitter!==undefined?plan.pigletsPerLitter:scenario.settings.pigletsPerLitter;
+        rows.push('<tr><td><b>'+esc(sow.tag||sow.name||"Sow")+'</b><small>'+esc(batch.name)+'</small></td>'+
+          '<td>'+esc(status)+'</td><td><input type="date" data-mother-farrow-date="'+esc(sow.id)+'" value="'+esc(nextDate)+'" aria-label="Next expected farrowing date for '+esc(sow.tag)+'"></td>'+
+          '<td><input type="number" min="1" step="1" data-mother-litter-size="'+esc(sow.id)+'" value="'+esc(piglets)+'" aria-label="Expected live-born piglets from '+esc(sow.tag)+'"></td></tr>');
+      });
+    });
+    return rows.join("");
+  }
+  function plannedBatchRows() {
+    if(!scenario.plannedBatches.length)return '<p class="pig-project-empty">No purchased batches planned. Add one only when you intend to buy pigs during this project.</p>';
+    return scenario.plannedBatches.map((row,index)=>
+      '<div class="pig-project-planned-batch" data-planned-batch-row="'+index+'">'+
+      '<label class="pig-form-field"><span>Batch name</span><input type="text" data-planned-name value="'+esc(row.name||("Purchase batch "+(index+1)))+'" placeholder="e.g. July weaners"></label>'+
+      '<label class="pig-form-field"><span>Animal stage</span><select data-planned-kind>'+[["piglets","Piglets"],["weaners","Weaners"],["growers","Growers"],["finishers","Finishers"]].map(x=>'<option value="'+x[0]+'" '+(row.kind===x[0]?"selected":"")+'>'+x[1]+'</option>').join("")+'</select></label>'+
+      '<label class="pig-form-field"><span>Arrival date</span><input type="date" data-planned-date value="'+esc(row.date||scenario.settings.startDate)+'"></label>'+
+      '<label class="pig-form-field"><span>Number of pigs</span><input type="number" min="1" step="1" data-planned-quantity value="'+esc(row.quantity??"")+'" placeholder="Enter count"></label>'+
+      '<label class="pig-form-field"><span>Age on arrival (weeks)</span><input type="number" min="0" step="0.1" data-planned-age value="'+esc(row.ageWeeks??"")+'" placeholder="Actual age"></label>'+
+      '<label class="pig-form-field"><span>Purchase cost per pig (UGX)</span><input type="number" min="0" step="any" data-planned-cost value="'+esc(row.unitCostUGX??"")+'" placeholder="Supplier price"></label>'+
+      '<button type="button" class="pig-project-remove" data-remove-planned-batch="'+index+'">Remove batch</button></div>'
+    ).join("");
+  }
+  function collectPlannedBatches() {
+    if(!host)return;
+    const rows=$("[data-planned-batch-row]",host);
+    scenario.plannedBatches=rows.map(row=>({
+      name:row.querySelector("[data-planned-name]")?.value.trim()||"",
+      kind:row.querySelector("[data-planned-kind]")?.value||"weaners",
+      date:row.querySelector("[data-planned-date]")?.value||"",
+      quantity:row.querySelector("[data-planned-quantity]")?.value||"",
+      ageWeeks:row.querySelector("[data-planned-age]")?.value??"",
+      unitCostUGX:row.querySelector("[data-planned-cost]")?.value??""
+    }));
+  }
+  function addPlannedBatch() {
+    collectPlannedBatches();
+    scenario.plannedBatches.push({name:"",kind:"weaners",date:scenario.settings.startDate,quantity:"",ageWeeks:"",unitCostUGX:""});
+    const target=$("#pigProjectPlannedBatches",host);
+    if(target)target.innerHTML=plannedBatchRows();
+    scheduleSave();recalculate(false);
+  }
+  function removePlannedBatch(index) {
+    collectPlannedBatches();
+    scenario.plannedBatches.splice(index,1);
+    const target=$("#pigProjectPlannedBatches",host);
+    if(target)target.innerHTML=plannedBatchRows();
+    scheduleSave();recalculate(false);
   }
   function syncSettingsFromInputs() {
     if (!scenario || !host) return;
     const settings = scenario.settings;
     const pairs = [
       ["pcPlanName", "name", scenario],
+      ["pcFarmType", "farmType", scenario],
+      ["pcFarmEstablishedDate", "farmEstablishedDate", scenario],
       ["pcStartDate", "startDate", settings], ["pcPeriodValue", "periodValue", settings],
       ["pcPeriodUnit", "periodUnit", settings], ["pcTargetWeeks", "targetWeeks", settings],
       ["pcMortality", "mortalityPercent", settings], ["pcNewPigs", "newPigsPerBatch", settings],
@@ -408,6 +500,8 @@
         projectedProfit:lastResult.projectedProfitUGX,
         assumptions:{
           planName:scenario.name,
+          farmType:scenario.farmType,
+          farmEstablishedDate:scenario.farmEstablishedDate,
           costComplete:lastResult.costComplete,
           revenueComplete:lastResult.revenueComplete,
           missingInputs:lastResult.missingInputs,
@@ -463,43 +557,48 @@
   }
   function render() {
     if (!host || !scenario) return;
-    const batchesNow = currentGrowOutBatches();
-    const counts = calculateBreedingCounts(activeBatches());
-    const countTotal = Object.values(counts).reduce((sum, value) => sum + value, 0);
-    host.innerHTML = '<div id="pigProjectCalculatorRoot">' +
-      '<div class="pig-section-heading"><div><span class="pig-eyebrow">PIGGERY · INVESTMENT PLANNING</span><h1>Project Calculator</h1><p>Forecast the feed, purchases and cash needed from the project start date through completion.</p></div><div class="pig-project-actions"><button type="button" class="pig-btn pig-btn-outline" data-project-reset>Reload farm Variables</button><button type="button" class="pig-btn pig-btn-outline" data-project-print>Print / PDF</button><button type="button" class="pig-btn pig-btn-primary" data-save-project>Save plan to farm account</button></div></div>' +
-      '<p id="pigProjectSaveStatus" class="pig-project-save-status" role="status" aria-live="polite">Scenario is ready. Changes are saved on this device.</p>' +
-      '<section class="pig-panel"><div class="pig-project-heading-row"><div><h2>Saved project plans</h2><p>Saved securely to this farm account. Open a previous scenario to compare or continue editing it.</p></div><button type="button" class="pig-btn pig-btn-outline" data-refresh-saved-plans>Refresh saved plans</button></div><div id="pigProjectSavedPlans"><p class="pig-project-empty">Loading saved plans…</p></div></section>' +
-      '<section class="pig-panel"><h2>1. Project plan</h2><div class="pig-project-grid">' +
-      '<label class="pig-form-field pig-form-full"><span>Project / plan name</span><input id="pcPlanName" type="text" value="' + esc(scenario.name) + '"></label>' +
-      '<label class="pig-form-field"><span>Forecast start date</span><input id="pcStartDate" type="date" value="' + esc(scenario.settings.startDate) + '" required></label>' +
-      '<label class="pig-form-field"><span>Planning period</span><div class="pig-project-inline-input"><input id="pcPeriodValue" type="number" min="1" step="1" value="' + esc(scenario.settings.periodValue) + '"><select id="pcPeriodUnit"><option value="days" ' + (scenario.settings.periodUnit === "days" ? "selected" : "") + '>Days</option><option value="months" ' + (scenario.settings.periodUnit === "months" ? "selected" : "") + '>Months</option><option value="years" ' + (scenario.settings.periodUnit === "years" ? "selected" : "") + '>Years</option></select></div></label>' +
-      '<label class="pig-form-field"><span>Target grow-out age</span><select id="pcTargetWeeks">' + Array.from({length:30},(_,i)=>'<option value="' +(i+1)+ '" '+(Number(scenario.settings.targetWeeks)===(i+1)?"selected":"")+'>'+(i+1)+' weeks</option>').join("") + '</select></label>' +
-      '<label class="pig-form-field"><span>Expected mortality (%)</span><input id="pcMortality" type="number" min="0" max="100" step="0.1" value="' + esc(scenario.settings.mortalityPercent) + '" placeholder="Enter project assumption"></label>' +
-      '<label class="pig-form-field"><span>Litters per sow per year</span><select id="pcLittersPerSowYear"><option value="" ' + (!scenario.settings.littersPerSowPerYear ? "selected" : "") + '>Select annual rate</option><option value="2.2" ' + (scenario.settings.littersPerSowPerYear === "2.2" ? "selected" : "") + '>2.2 litters</option><option value="2.3" ' + (scenario.settings.littersPerSowPerYear === "2.3" ? "selected" : "") + '>2.3 litters</option><option value="2.5" ' + (scenario.settings.littersPerSowPerYear === "2.5" ? "selected" : "") + '>2.5 litters</option></select></label>' +
-      '<label class="pig-form-field"><span>Average piglets per litter</span><input id="pcPigletsPerLitter" type="number" min="1" step="0.1" value="' + esc(scenario.settings.pigletsPerLitter) + '" placeholder="13"></label>' +
-      '<label class="pig-form-field"><span>Cash available for this project (UGX)</span><input id="pcCashAvailable" type="number" min="0" step="any" value="' + esc(scenario.settings.cashAvailableUGX) + '" placeholder="Leave blank if not known"></label>' +
-      '</div><p class="pig-project-note">The planning period controls the future grow-out schedule and cash-flow table. The reproductive rate is multiplied by recorded productive sow count and the selected period. Expected farrowing/litter batches are shown separately from grow-out batches.</p></section>' +
-      '<section class="pig-panel"><h2>2. Current farm position</h2><p>Current live animal counts and ages are read from your saved Piggery records. They are not edited by this calculator.</p>' +
-      '<div class="pig-project-stock-grid">' + metric("Current grow-out batches", fmt(batchesNow.length), "Piglet, weaner, grower and finisher batches") + metric("Current grow-out pigs", fmt(batchesNow.reduce((sum,b)=>sum+b.liveCount,0)), "Live count after recorded movements") + metric("Breeding stock", fmt(countTotal), "Counts from boars, gilts and sow profiles") + metric("Recorded batch costs", money(recordedCosts()), "Existing records; not added to new cash requirement") + '</div>' +
-      '<div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Existing batch</th><th>Type</th><th>Live pigs</th><th>Age (weeks)</th><th>Remaining feed to target</th></tr></thead><tbody>' +
-      (batchesNow.length ? batchesNow.map(batch=>'<tr><td>'+esc(batch.name)+'</td><td>'+esc(batch.kind)+'</td><td>'+fmt(batch.liveCount)+'</td><td>'+(batch.ageWeeks==null?"Not recorded":fmt(batch.ageWeeks))+'</td><td>'+(batch.ageWeeks==null?"Age missing":Math.max(0,Math.ceil((Number(scenario.settings.targetWeeks)-batch.ageWeeks)*7))+" days")+'</td></tr>').join("") : '<tr><td colspan="5">No active grow-out batches recorded. You can add future batches below.</td></tr>') +
-      '</tbody></table></div></section>' +
-      '<section class="pig-panel"><div class="pig-project-heading-row"><div><h2>3. Daily feed intake · calculator copy</h2><p>These values start as a copy of Feed Management → Variables. You can edit them here for this project only. Your original Variables intake list will not be changed.</p></div><button type="button" class="pig-btn pig-btn-outline" data-project-reload-intake>Reload intake from Variables</button></div><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Age</th><th>Feed stage</th><th>Daily intake (kg/pig)</th><th>Equivalent (g/pig/day)</th></tr></thead><tbody>' + intakeRows() + '</tbody></table></div><p class="pig-project-note">Calculator edits are saved with this scenario on this device. Blank weeks stay blank. Reload intake from Variables to discard the calculator edits and copy the original values again.</p></section>' +
-      '<section class="pig-panel"><h2>4. Feed formulas by stage</h2><p>These stage ranges and formula assignments come directly from Piggery Variables. To change a stage or its formula, use Feed Management → Variables.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Grow-out stage</th><th>Age range</th><th>Saved formula from Variables</th></tr></thead><tbody>' + stageRows() + '</tbody></table></div></section>' +
-      '<section class="pig-panel"><h2>5. Reproductive stock · daily intake and diet by group</h2><p>Each reproductive group has its own daily intake per animal and saved feed formula. Values start from existing saved farm settings where available; edits here are private to this project and do not change Feed Management. Pregnant sows, lactating sows, dry sows, open sows, gilts and boars are costed separately.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Animal group</th><th>Live animals</th><th>Daily intake (kg/animal)</th><th>Total feed/day</th><th>Feed formula / diet</th><th>Formula cost/kg</th><th>Feed cost/day</th></tr></thead><tbody>' + breedingRows() + '</tbody></table></div><p class="pig-project-note">The reproductive feed budget holds the current recorded headcount in each group throughout the planning period. The expected farrowing forecast is separate and does not silently add unrecorded piglets into grow-out batches.</p></section>' +
-      '<section class="pig-panel"><h2>6. Ingredient price testing</h2><p>Choose formulas above, then change any ingredient’s calculator price below. All results will recalculate without updating the saved ingredient price or formula.</p><div id="pigProjectFormulaPrices">' + formulaPriceRows() + '</div><p id="pigProjectPriceStatus" class="pig-project-note" aria-live="polite">Only formulas selected above are shown here.</p></section>' +
-      '<section class="pig-panel"><h2>7. Future grow-out batches</h2><p>Enter a new batch size to model purchases and recurring production. Leave the size blank when no new batches are planned.</p><div class="pig-project-grid">' +
-      '<label class="pig-form-field"><span>Pigs per new batch</span><input id="pcNewPigs" type="number" min="1" step="1" value="' + esc(scenario.settings.newPigsPerBatch) + '" placeholder="Optional"></label>' +
-      '<label class="pig-form-field"><span>First new batch date</span><input id="pcFirstBatchDate" type="date" value="' + esc(scenario.settings.firstBatchDate) + '"></label>' +
-      '<label class="pig-form-field"><span>Interval between batches (weeks)</span><input id="pcBatchInterval" type="number" min="1" step="1" value="' + esc(scenario.settings.batchIntervalWeeks) + '" placeholder="Required when batch size is entered"></label>' +
-      '<label class="pig-form-field"><span>Purchase price per pig (UGX)</span><input id="pcPurchasePrice" type="number" min="0" step="any" value="' + esc(scenario.settings.purchasePricePerPig) + '" placeholder="Required for new batches"></label>' +
-      '</div><div class="pig-project-grid"><label class="pig-form-field"><span>Selling price basis</span><select id="pcSellingBasis"><option value="per_pig" ' + (scenario.settings.sellingBasis === "per_pig" ? "selected" : "") + '>Per pig</option><option value="per_kg" ' + (scenario.settings.sellingBasis === "per_kg" ? "selected" : "") + '>Per kilogram</option></select></label><label class="pig-form-field"><span>Expected selling price (UGX)</span><input id="pcSellingPrice" type="number" min="0" step="any" value="' + esc(scenario.settings.sellingPrice) + '" placeholder="Optional until revenue forecast"></label><label class="pig-form-field" id="pcSaleWeightWrap"><span>Expected sale weight per pig (kg)</span><input id="pcSaleWeight" type="number" min="0.001" step="0.01" value="' + esc(scenario.settings.saleWeightKg) + '" placeholder="Required for price per kg"></label></div></section>' +
-      '<section class="pig-panel"><h2>8. Other operating costs</h2><p>Add labour, veterinary care, water, transport and other costs. Monthly costs repeat throughout the selected planning period.</p><div id="pigProjectOtherCosts">' + expenseRows(scenario.otherCosts,"other") + '</div><button type="button" class="pig-btn pig-btn-outline" data-add-expense="other">＋ Add operating cost</button></section>' +
-      '<section class="pig-panel"><h2>9. Capital expenditure</h2><p>Add buildings, pens, equipment and other one-off capital purchases. Do not include costs already recorded unless they are planned future payments.</p><div id="pigProjectCapitalCosts">' + expenseRows(scenario.capitalCosts,"capital") + '</div><button type="button" class="pig-btn pig-btn-outline" data-add-expense="capital">＋ Add capital item</button></section>' +
-      '<section class="pig-panel"><div class="pig-project-heading-row"><div><h2>10. Live project estimate</h2><p>Updated when planning values or ingredient prices change.</p></div><button type="button" class="pig-btn pig-btn-primary" data-project-calculate>Calculate full project</button></div><div id="pigProjectLiveSummary"><p class="pig-project-empty">Enter the known feeding and project values to calculate the estimate.</p></div><p id="pigProjectStatus" class="pig-project-status" role="status" aria-live="polite"></p></section>' +
-      '<div id="pigProjectReport" hidden></div>' +
-      '</div>';
+    const batchesNow=currentGrowOutBatches();
+    const counts=calculateBreedingCounts(activeBatches());
+    const breedingTotal=Object.values(counts).reduce((sum,value)=>sum+value,0);
+    const liveAnimals=activeBatches().reduce((sum,batch)=>sum+getLive(batch),0);
+    const farmTypeOptions=[["new","Starting a new farm"],["operating","Farm already operating"],["expansion","Expanding an existing farm"]];
+    host.innerHTML='<div id="pigProjectCalculatorRoot">'+
+      '<div class="pig-section-heading"><div><span class="pig-eyebrow">PIGGERY · FARM-TO-COMPLETION PLANNING</span><h1>Project Calculator</h1><p>Describe how this farm starts. The calculator follows its animals, litters, batches, costs and sales through completion.</p></div><div class="pig-project-actions"><button type="button" class="pig-btn pig-btn-outline" data-project-reset>Reload farm Variables</button><button type="button" class="pig-btn pig-btn-outline" data-project-print>Print / PDF</button><button type="button" class="pig-btn pig-btn-primary" data-save-project>Save plan to farm account</button></div></div>'+
+      '<p id="pigProjectSaveStatus" class="pig-project-save-status" role="status" aria-live="polite">Scenario is ready. Changes are saved on this device.</p>'+
+      '<section class="pig-panel"><div class="pig-project-heading-row"><div><h2>Saved project plans</h2><p>Open a previous plan to continue or compare it with the current farm records.</p></div><button type="button" class="pig-btn pig-btn-outline" data-refresh-saved-plans>Refresh saved plans</button></div><div id="pigProjectSavedPlans"><p class="pig-project-empty">Loading saved plans…</p></div></section>'+
+      '<section class="pig-panel"><h2>1. How this farm starts</h2><p>Tell the calculator whether this is a new farm, an operating farm or an expansion. Existing animals and their batch histories are read from Piggery records.</p><div class="pig-project-grid">'+
+      '<label class="pig-form-field"><span>Farm situation</span><select id="pcFarmType">'+farmTypeOptions.map(x=>'<option value="'+x[0]+'" '+(scenario.farmType===x[0]?"selected":"")+'>'+x[1]+'</option>').join("")+'</select></label>'+
+      '<label class="pig-form-field"><span>Farm operating start date</span><input id="pcFarmEstablishedDate" type="date" value="'+esc(scenario.farmEstablishedDate||"")+'"></label>'+
+      '<label class="pig-form-field pig-form-full"><span>Project / plan name</span><input id="pcPlanName" type="text" value="'+esc(scenario.name)+'"></label>'+
+      '<label class="pig-form-field"><span>Projection starts on</span><input id="pcStartDate" type="date" value="'+esc(scenario.settings.startDate)+'" required></label>'+
+      '<label class="pig-form-field"><span>How far ahead should we calculate?</span><div class="pig-project-inline-input"><input id="pcPeriodValue" type="number" min="1" step="1" value="'+esc(scenario.settings.periodValue)+'"><select id="pcPeriodUnit"><option value="days" '+(scenario.settings.periodUnit==="days"?"selected":"") +'>Days</option><option value="months" '+(scenario.settings.periodUnit==="months"?"selected":"") +'>Months</option><option value="years" '+(scenario.settings.periodUnit==="years"?"selected":"") +'>Years</option></select></div></label>'+
+      '<label class="pig-form-field"><span>Target sale age</span><select id="pcTargetWeeks">'+Array.from({length:30},(_,i)=>'<option value="'+(i+1)+'" '+(Number(scenario.settings.targetWeeks)===(i+1)?"selected":"")+'>'+(i+1)+' weeks</option>').join("")+'</select></label>'+
+      '<label class="pig-form-field"><span>Expected mortality from now to sale (%)</span><input id="pcMortality" type="number" min="0" max="100" step="0.1" value="'+esc(scenario.settings.mortalityPercent)+'" placeholder="Enter your farm estimate"></label>'+
+      '<label class="pig-form-field"><span>Litters per sow per year</span><select id="pcLittersPerSowYear"><option value="" '+(!scenario.settings.littersPerSowPerYear?"selected":"") +'>Select annual rate</option><option value="2.2" '+(scenario.settings.littersPerSowPerYear==="2.2"?"selected":"") +'>2.2 litters</option><option value="2.3" '+(scenario.settings.littersPerSowPerYear==="2.3"?"selected":"") +'>2.3 litters</option><option value="2.5" '+(scenario.settings.littersPerSowPerYear==="2.5"?"selected":"") +'>2.5 litters</option></select></label>'+
+      '<label class="pig-form-field"><span>Average live-born piglets per litter</span><input id="pcPigletsPerLitter" type="number" min="1" step="1" value="'+esc(scenario.settings.pigletsPerLitter)+'"></label>'+
+      '<label class="pig-form-field"><span>Cash available for this project (UGX)</span><input id="pcCashAvailable" type="number" min="0" step="any" value="'+esc(scenario.settings.cashAvailableUGX)+'" placeholder="Leave blank if not known"></label>'+
+      '</div><p class="pig-project-note">The farm operating date records when the business began. The projection start date is when the forward-looking budget begins. Past spending and sales come from saved farm records; they are not estimated again.</p></section>'+
+      '<section class="pig-panel"><h2>2. What is already on the farm?</h2><p>These are the saved farm batches at the start of the forecast. Opening counts, live counts, ages, dates and recorded costs are read from your Piggery records.</p>'+
+      '<div class="pig-project-stock-grid">'+metric("Animals currently on farm",fmt(liveAnimals),"All active animal groups")+
+      metric("Existing production batches",fmt(activeBatches().length),"Breeding and grow-out groups")+
+      metric("Breeding stock",fmt(breedingTotal),"Sows, boars, gilts and unclassified mothers")+
+      metric("Recorded farm spending",money(recordedCosts()),"Actual costs saved in batch records")+
+      metric("Recorded farm sales",money(recordedRevenue()),"Actual sales saved in batch records")+'</div>'+
+      '<div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Batch / group</th><th>Type</th><th>Opening animals</th><th>Live now</th><th>Age now</th><th>Started</th><th>Recorded costs</th><th>Recorded sales</th></tr></thead><tbody>'+
+      (farmPositionRows()||'<tr><td colspan="8">No active farm batches found. For an operating farm, first enter its existing breeding and grow-out groups in Piggery.</td></tr>')+
+      '</tbody></table></div><p class="pig-project-note">If a batch has no recorded age, date or cost, the calculator will identify it as incomplete rather than fill it with a guessed value.</p></section>'+
+      '<section class="pig-panel"><div class="pig-project-heading-row"><div><h2>3. Daily feed intake · calculator copy</h2><p>Copied from Feed Management → Variables. Edits here apply only to this project and do not change the original intake list.</p></div><button type="button" class="pig-btn pig-btn-outline" data-project-reload-intake>Reload intake from Variables</button></div><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Age</th><th>Feed stage</th><th>Daily intake (kg/pig)</th><th>Equivalent (g/pig/day)</th></tr></thead><tbody>'+intakeRows()+'</tbody></table></div><p class="pig-project-note">Blank weeks stay blank. Missing intake is shown in the results; it is never filled with an assumed value.</p></section>'+
+      '<section class="pig-panel"><h2>4. Feed formulas by stage</h2><p>Stage ranges and saved formulas come from Piggery Variables. The calculator uses a private price copy for project testing.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Grow-out stage</th><th>Age range</th><th>Saved formula</th></tr></thead><tbody>'+stageRows()+'</tbody></table></div></section>'+
+      '<section class="pig-panel"><h2>5. Breeding herd and expected litters</h2><p>Breeding mothers are the source of farm-produced batches. Each sow keeps her own next-farrowing date and litter size. A sow without a recorded or entered date is not assigned a guessed litter date.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Mother group</th><th>Live animals</th><th>Daily intake (kg/animal)</th><th>Feed/day</th><th>Formula</th><th>Cost/kg</th><th>Feed cost/day</th></tr></thead><tbody>'+breedingRows()+'</tbody></table></div>'+
+      '<h3>Next expected litter from each sow</h3><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Mother / batch</th><th>Current status</th><th>Next expected farrowing</th><th>Expected live-born piglets</th></tr></thead><tbody>'+(motherScheduleRows()||'<tr><td colspan="4">No individual sow profiles are registered. Register the mothers in Breeding Stock to schedule their litters.</td></tr>')+'</tbody></table></div>'+
+      '<p class="pig-project-note">For pregnant or served sows, a date is filled from the recorded mating date or expected farrowing date where available. You can correct it using the farm plan. Future litters become separate projected piglet batches; later cycles are spaced using the reproduction rate selected above.</p></section>'+
+      '<section class="pig-panel"><h2>6. Ingredient price testing</h2><p>Change a price here to test this project only. The saved ingredient catalogue and feed formulas are not changed.</p><div id="pigProjectFormulaPrices">'+formulaPriceRows()+'</div><p id="pigProjectPriceStatus" class="pig-project-note" aria-live="polite">Only formulas selected above are shown here.</p></section>'+
+      '<section class="pig-panel"><h2>7. New batches to purchase during this project</h2><p>Add each planned purchase separately. Enter its actual expected arrival date, number of pigs, age on arrival and quoted cost. The calculator will not invent a repeating batch interval.</p><div id="pigProjectPlannedBatches">'+plannedBatchRows()+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-planned-batch>＋ Add a planned purchase batch</button>'+
+      '<div class="pig-project-grid"><label class="pig-form-field"><span>Selling price basis</span><select id="pcSellingBasis"><option value="per_pig" '+(scenario.settings.sellingBasis==="per_pig"?"selected":"") +'>Per pig</option><option value="per_kg" '+(scenario.settings.sellingBasis==="per_kg"?"selected":"") +'>Per kilogram</option></select></label><label class="pig-form-field"><span>Expected selling price (UGX)</span><input id="pcSellingPrice" type="number" min="0" step="any" value="'+esc(scenario.settings.sellingPrice)+'" placeholder="Optional until revenue forecast"></label><label class="pig-form-field" id="pcSaleWeightWrap"><span>Expected sale weight per pig (kg)</span><input id="pcSaleWeight" type="number" min="0.001" step="0.01" value="'+esc(scenario.settings.saleWeightKg)+'" placeholder="Required for price per kg"></label></div></section>'+
+      '<section class="pig-panel"><h2>8. Other operating costs</h2><p>Add labour, veterinary care, water, transport and other future costs. Monthly costs repeat throughout the forecast period.</p><div id="pigProjectOtherCosts">'+expenseRows(scenario.otherCosts,"other")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-expense="other">＋ Add operating cost</button></section>'+
+      '<section class="pig-panel"><h2>9. Capital expenditure</h2><p>Add future buildings, pens, equipment and other one-off purchases. Do not enter costs already recorded in the farm history.</p><div id="pigProjectCapitalCosts">'+expenseRows(scenario.capitalCosts,"capital")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-expense="capital">＋ Add capital item</button></section>'+
+      '<section class="pig-panel"><div class="pig-project-heading-row"><div><h2>10. Project results · from farm start to completion</h2><p>One summary of what the farm has already spent, what it still needs, and what it expects to earn when its batches finish.</p></div><button type="button" class="pig-btn pig-btn-primary" data-project-calculate>Calculate project results</button></div><div id="pigProjectLiveSummary"><p class="pig-project-empty">Enter the known farm and batch information to calculate the project.</p></div><p id="pigProjectStatus" class="pig-project-status" role="status" aria-live="polite"></p></section>'+
+      '<div id="pigProjectReport" hidden></div></div>';
     updateSaleWeightVisibility();
     updateFormulaPriceSection();
     recalculate(false);
@@ -531,24 +630,40 @@
       ageDistribution:ageDistribution[key] || [],
       formulaId:scenario.breedingGroups[key]?.formulaId || ""
     }));
+    collectPlannedBatches();
     const motherRecords = activeBatches().filter(batch => batch.kind === "mothers").flatMap(batch =>
-      (Array.isArray(batch.sows) ? batch.sows : []).slice(0, getLive(batch)).map(sow => ({
-        id:String(sow.id || ""),
-        tag:String(sow.tag || sow.name || "Sow ID not recorded"),
-        batchName:String(batch.name || "Mother batch"),
-        status:String(sow.status || "unclassified").toLowerCase()
-      }))
+      (Array.isArray(batch.sows) ? batch.sows : []).slice(0, getLive(batch)).map(sow => {
+        const status=String(sow.status||"unclassified").toLowerCase();
+        const plan=scenario.motherPlans[String(sow.id)]||{};
+        let inferred=String(sow.expectedFarrowingDate||"");
+        if(!inferred&&["pregnant","served"].includes(status)&&sow.lastMatingDate){
+          try{inferred=Engine.addDays(sow.lastMatingDate,114);}catch(_error){}
+        }
+        return {
+          id:String(sow.id||""),tag:String(sow.tag||sow.name||"Sow ID not recorded"),
+          batchName:String(batch.name||"Mother batch"),status,
+          includedInForecast:["open","served","uncertain","pregnant","lactating","dry"].includes(status),
+          lastMatingDate:String(sow.lastMatingDate||""),
+          lastFarrowingDate:String(sow.lastFarrowingDate||""),
+          nextFarrowingDate:plan.nextFarrowingDate!==undefined?String(plan.nextFarrowingDate||""):inferred,
+          expectedPigletsPerLitter:plan.pigletsPerLitter!==undefined?plan.pigletsPerLitter:scenario.settings.pigletsPerLitter
+        };
+      })
     );
     const currentFormulas = formulaList().map(formulaSnapshot);
     const formulaSelections = { ...scenario.formulaSelections };
     BREEDING_GROUPS.forEach(([key]) => { formulaSelections["group:" + key] = scenario.breedingGroups[key]?.formulaId || ""; });
     return {
       settings: { ...scenario.settings, planName:scenario.name },
+      farmType:scenario.farmType,farmEstablishedDate:scenario.farmEstablishedDate,
       formulas:currentFormulas,
       formulaSelections, priceOverrides:{ ...scenario.priceOverrides },
       stages:scenario.stages.map(stage => ({ ...stage })),
       growOutIntake:scenario.growOutIntake.slice(0,30),
       currentBatches, breedingGroups:groups, motherRecords,
+      plannedBatches:scenario.plannedBatches.map(row=>({...row})),
+      farmType:scenario.farmType,farmEstablishedDate:scenario.farmEstablishedDate,
+      historicalFarmCostUGX:recordedCosts(),historicalFarmRevenueUGX:recordedRevenue(),
       breedingDailyIntake:{ ...scenario.breedingDailyIntake },
       otherCosts:scenario.otherCosts.map(item => ({ ...item })),
       capitalCosts:scenario.capitalCosts.map(item => ({ ...item }))
@@ -569,14 +684,15 @@
       const summary = $("#pigProjectLiveSummary", host);
       if (summary) {
         summary.innerHTML = '<div class="pig-project-metric-grid">' +
-          metric("Projected cost to complete", money(total), complete ? "All required cost inputs recorded" : "Known amount only; missing inputs remain") +
-          metric("Spend by period end", money(result.spendByPeriodEndUGX), "Within " + fmt(result.horizonDays) + " forecast days") +
-          metric("Additional funding gap", money(result.additionalFundingRequiredUGX), "After declared cash available") +
-          metric("Projected revenue", money(result.projectedRevenueUGX), result.revenueComplete ? fmt(result.projectedHarvestPigs) + " pigs at harvest" : "Enter selling assumptions to complete") +
-          metric("Expected profit / loss", money(result.projectedProfitUGX), "Revenue less projected cost") +
-          metric("Feed required", fmt(result.totalKnownFeedKg) + " kg", "Known grow-out and breeding feed") +
-          '</div><div class="pig-project-inline-summary"><span>Feed costs: <b>' + money(result.feedCostUGX) + '</b></span><span>Animal purchases: <b>' + money(result.plannedAnimalPurchaseCostUGX) + '</b></span><span>Operating costs: <b>' + money(result.operatingCostUGX) + '</b></span><span>Capital costs: <b>' + money(result.capitalCostUGX) + '</b></span></div>' +
-          (result.missingInputs.length ? '<p class="pig-project-note">Some line items remain unpriced because an intake, formula price or cost has not been entered. Blank values are not assumed.</p>' : '<p class="pig-project-success">The selected forecast has complete cost inputs. Review the report before using it for a loan application.</p>');
+          metric("Money already spent",money(result.historicalFarmCostUGX),"From recorded farm expenses and purchases") +
+          metric("Money still needed",money(result.totalInvestmentUGX),complete?"Forecast costs to finish current and planned batches":"Known future costs; missing items are listed below") +
+          metric("Expected total sales",money(result.totalProjectRevenueUGX),result.revenueComplete?fmt(result.projectedHarvestPigs)+" future pigs at sale":"Add selling price to complete the sales estimate") +
+          metric("Expected result from start to finish",money(result.projectedProfitUGX),"Recorded sales + expected sales − recorded and future costs") +
+          metric("Animals expected at harvest",fmt(result.projectedHarvestPigs),"After the mortality rate entered above") +
+          metric("Projected offspring batches",fmt(result.projectedLitterBatchCount||0),"Future litters with a recorded next-farrowing date") +
+          '</div><div class="pig-project-inline-summary"><span>Farm established: <b>'+esc(scenario.farmEstablishedDate||"Not recorded")+'</b></span><span>Forecast finishes: <b>'+esc(result.projectEndDate)+'</b></span><span>Projected feed: <b>'+fmt(result.totalKnownFeedKg)+' kg</b></span><span>Funding gap: <b>'+money(result.additionalFundingRequiredUGX)+'</b></span></div>' +
+          (result.mothersWithoutFarrowDate?'<p class="pig-project-note">'+fmt(result.mothersWithoutFarrowDate)+' mother(s) have no next-farrowing date. Their dates were not guessed, so their future litters are not yet included as dated batches.</p>':"")+
+          (result.missingInputs.length ? '<p class="pig-project-note">Some information is still missing. The calculator has not filled blank ages, intake values, prices or dates with assumptions.</p>' : '<p class="pig-project-success">The entered farm and batch information is complete for this projection.</p>');
       }
       statusMessage(complete ? "The project estimate has been recalculated." : "Known figures recalculated; blank inputs remain unpriced.", complete ? "success" : "");
       if (showReport) renderReport(result, payload);
@@ -702,6 +818,10 @@
       fresh.settings = { ...fresh.settings, ...scenario.settings };
       fresh.otherCosts = scenario.otherCosts || [];
       fresh.capitalCosts = scenario.capitalCosts || [];
+      fresh.plannedBatches = scenario.plannedBatches || [];
+      fresh.motherPlans = scenario.motherPlans || {};
+      fresh.farmType = scenario.farmType || fresh.farmType;
+      fresh.farmEstablishedDate = scenario.farmEstablishedDate || fresh.farmEstablishedDate;
       fresh.priceOverrides = {};
     }
     scenario = fresh;
@@ -732,6 +852,13 @@
         if(dailyCell)dailyCell.textContent=daily===null?"Not entered":fmt(daily)+" kg/day";
         if(costCell)costCell.textContent=daily===null||cost==null?"Not priced":money(daily*cost);
       }
+    } else if (target.matches("[data-mother-farrow-date]") || target.matches("[data-mother-litter-size]")) {
+      const id=String(target.matches("[data-mother-farrow-date]")?target.dataset.motherFarrowDate:target.dataset.motherLitterSize);
+      const plan=scenario.motherPlans[id]||(scenario.motherPlans[id]={});
+      if(target.matches("[data-mother-farrow-date]"))plan.nextFarrowingDate=target.value;
+      else plan.pigletsPerLitter=target.value;
+    } else if (target.matches("[data-planned-batch-row] input, [data-planned-batch-row] select")) {
+      collectPlannedBatches();
     } else if (target.matches("[data-price-formula]")) {
       const key = String(target.dataset.priceFormula) + "::" + String(target.dataset.priceIngredient);
       scenario.priceOverrides[key] = target.value === "" ? "" : Number(target.value);
@@ -752,6 +879,13 @@
     if (target.matches("[data-group-formula]")) {
       scenario.breedingGroups[target.dataset.groupFormula].formulaId = target.value;
       updateFormulaPriceSection();
+    } else if (target.matches("[data-mother-farrow-date]") || target.matches("[data-mother-litter-size]")) {
+      const id=String(target.matches("[data-mother-farrow-date]")?target.dataset.motherFarrowDate:target.dataset.motherLitterSize);
+      const plan=scenario.motherPlans[id]||(scenario.motherPlans[id]={});
+      if(target.matches("[data-mother-farrow-date]"))plan.nextFarrowingDate=target.value;
+      else plan.pigletsPerLitter=target.value;
+    } else if (target.matches("[data-planned-batch-row] input, [data-planned-batch-row] select")) {
+      collectPlannedBatches();
     } else if (target.matches("[data-expense-row] input, [data-expense-row] select")) {
       collectExpenseRows();
     } else {
