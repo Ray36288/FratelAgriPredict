@@ -368,7 +368,7 @@
       ? Number(settings.littersPerSowPerYear) : null;
     const averagePiglets = finite(settings.pigletsPerLitter) && Number(settings.pigletsPerLitter)>0
       ? Number(settings.pigletsPerLitter) : null;
-    let mothersWithoutFarrowDate = 0, projectedLitterPiglets = 0;
+    let mothersWithoutFarrowDate = 0, mothersWithoutLitterSize = 0, projectedLitterPiglets = 0;
     const eligibleMotherRecords=motherRecords.filter(mother=>mother.includedInForecast);
     if (cycleRate !== null) {
       const cycleDays = 365.25 / cycleRate;
@@ -377,6 +377,7 @@
         const motherPigletSize=finite(mother.expectedPigletsPerLitter)&&Number(mother.expectedPigletsPerLitter)>0
           ?Number(mother.expectedPigletsPerLitter):averagePiglets;
         if(motherPigletSize===null){
+          mothersWithoutLitterSize++;
           missing.push((mother.tag||"A breeding mother")+": enter expected live-born piglets per litter.");
           return;
         }
@@ -481,6 +482,14 @@
       ? null : round(littersPerSowPerYear*horizonDays/365.25,2);
 
     const eligibleMotherStatuses = new Set(["open","served","uncertain","pregnant","lactating","dry"]);
+    const scheduledLitterSummary=new Map();
+    projectedLitters.forEach(litter=>{
+      const key=String(litter.sowId||"");
+      const row=scheduledLitterSummary.get(key)||{litters:0,piglets:0};
+      row.litters++;
+      row.piglets+=Number(litter.expectedPiglets||0);
+      scheduledLitterSummary.set(key,row);
+    });
     const motherOutputs = motherRecords.map(mother => {
       const status = String(mother.status || "unclassified").toLowerCase();
       const included = eligibleMotherStatuses.has(status);
@@ -488,22 +497,30 @@
         ?Number(mother.expectedPigletsPerLitter):pigletsPerLitter;
       const pigletsPerYear = included && littersPerSowPerYear!==null && sowLitterSize!==null
         ? round(littersPerSowPerYear*sowLitterSize,1) : null;
+      const hasIndividualDate=!!(mother.nextFarrowingDate&&parseDate(mother.nextFarrowingDate));
+      const scheduled=scheduledLitterSummary.get(String(mother.id||""))||{litters:0,piglets:0};
+      const litterCount=hasIndividualDate?scheduled.litters:expectedLittersPerMotherInPeriod;
+      const pigletCount=hasIndividualDate?scheduled.piglets:(pigletsPerYear===null?null:round(pigletsPerYear*horizonDays/365.25,1));
       return {
         id:String(mother.id||""), tag:String(mother.tag||"Sow ID not recorded"),
         batchName:String(mother.batchName||"Mother batch"), status,
         includedInForecast:included, nextFarrowingDate:String(mother.nextFarrowingDate||"")||null,
-        expectedLittersInPeriod:included?expectedLittersPerMotherInPeriod:null,
+        expectedLittersInPeriod:included?litterCount:null,
         expectedPigletsPerYear:pigletsPerYear,
-        expectedPigletsInPeriod:pigletsPerYear===null?null:round(pigletsPerYear*horizonDays/365.25,1)
+        expectedPigletsInPeriod:included?pigletCount:null
       };
     });
 
     const expectedRegisteredPiglets=motherOutputs.reduce((sum,mother)=>sum+(mother.expectedPigletsInPeriod===null?0:mother.expectedPigletsInPeriod),0);
-    const allProductiveMothersRecorded=motherOutputs.filter(mother=>mother.includedInForecast).length>=productiveSowCount;
-    const allRecordedMotherSizesKnown=motherOutputs.filter(mother=>mother.includedInForecast).every(mother=>mother.expectedPigletsInPeriod!==null);
-    const expectedPiglets = expectedLitters===null ? null :
-      (pigletsPerLitter!==null ? round(expectedLitters*pigletsPerLitter,1) :
-        (allProductiveMothersRecorded&&allRecordedMotherSizesKnown?round(expectedRegisteredPiglets,1):null));
+    const productiveMotherOutputs=motherOutputs.filter(mother=>mother.includedInForecast);
+    const allProductiveMothersRecorded=productiveMotherOutputs.length>=productiveSowCount;
+    const allRecordedMotherSizesKnown=productiveMotherOutputs.every(mother=>mother.expectedPigletsPerYear!==null);
+    const allProductiveMothersDated=productiveMotherOutputs.every(mother=>mother.nextFarrowingDate&&parseDate(mother.nextFarrowingDate));
+    const completeDatedMotherSchedule=cycleRate!==null&&allProductiveMothersRecorded&&allRecordedMotherSizesKnown&&allProductiveMothersDated;
+    const expectedPiglets = completeDatedMotherSchedule ? round(projectedLitterPiglets,1) :
+      (expectedLitters===null ? null :
+        (pigletsPerLitter!==null ? round(expectedLitters*pigletsPerLitter,1) :
+          (allProductiveMothersRecorded&&allRecordedMotherSizesKnown?round(expectedRegisteredPiglets,1):null)));
 
 
 
@@ -589,6 +606,7 @@
       projectedLitterBatchCount,
       projectedLitterPiglets,
       mothersWithoutFarrowDate,
+      mothersWithoutLitterSize,
       projectedLitters,
       projectedGrowOutBatchCount: (p.currentBatches || []).length + numberOfNewBatches,
       cohorts,
