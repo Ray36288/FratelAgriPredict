@@ -270,6 +270,8 @@
       const pigsSoldAcrossLife = historicalSold + saleCount;
       cohorts.push({
         name:cohort.name || "Pig batch", kind:cohort.kind, source:cohort.source || "Existing farm batch",
+        motherSowId:cohort.motherSowId||null, motherSowTag:cohort.motherSowTag||"",
+        litterDate:cohort.litterDate||null,
         startingPigs:positiveInt(cohort.originalCount) || live, currentLivePigs:live,
         harvestPigs:saleCount, requiredFeedKg:complete ? round(feedKgTotal,3) : null,
         knownFeedKg:round(feedKgTotal,3), feedCostUGX:complete ? round(costTotal,2) : null,
