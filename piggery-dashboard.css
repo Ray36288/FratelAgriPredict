@@ -164,3 +164,15 @@
 
 /* Batch management controls */
 .pig-batch-manage-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px;padding-top:10px;border-top:1px solid #edf1ed}.pig-batch-manage-actions .pig-btn{min-height:32px;padding:6px 11px;font-size:11px}.pig-btn-danger{background:#fff;border:1px solid #edcfcc;color:var(--pig-danger)}.pig-btn-danger:hover{background:#fff4f2;border-color:#d99a94}
+
+/* Piggery Feed Management — supplier payment history */
+.pig-purchase-payment-row>td{white-space:normal;background:#f8fbf8;padding:14px 16px}
+.pig-purchase-payment-panel{display:grid;grid-template-columns:minmax(220px,.9fr) minmax(320px,1.1fr);gap:20px;align-items:start}
+.pig-purchase-payment-panel h3{margin:0 0 9px;color:var(--pig-deep);font:800 13px Manrope,sans-serif}
+.pig-purchase-payment-entry{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--pig-line);font-size:11px}
+.pig-purchase-payment-entry small{display:block;color:var(--pig-muted);font-size:10px}
+.pig-purchase-payment-entry strong{color:var(--pig-deep);white-space:nowrap}
+.pig-purchase-payment-form{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pig-purchase-payment-form .pig-payment-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
+.pig-purchase-payment-form .pig-payment-actions button{min-width:118px}
+@media(max-width:760px){.pig-purchase-payment-panel{grid-template-columns:1fr}.pig-purchase-payment-form{grid-template-columns:1fr}}
