@@ -189,15 +189,27 @@
     function processCohort(cohort) {
       const live = positiveInt(cohort.liveCount);
       if (!live) return;
+      const cohortStartDate = String(cohort.forecastStartDate || startDate);
+      if (!parseDate(cohortStartDate)) {
+        missing.push((cohort.name || "Pig batch") + ": enter a valid batch start date.");
+        cohorts.push({ name:cohort.name, kind:cohort.kind, startingPigs:live, harvestPigs:null, requiredFeedKg:null, feedCostUGX:null, harvestDate:null, status:"Start date missing" });
+        return;
+      }
       if (!finite(cohort.ageWeeks) || Number(cohort.ageWeeks) < 0) {
         growOutFeedComplete = false;
         missing.push((cohort.name || "Current pig batch") + ": age is not recorded, so remaining feed cannot be forecast.");
-        cohorts.push({ name: cohort.name, kind: cohort.kind, startingPigs: live, harvestPigs: null, requiredFeedKg: null, feedCostUGX: null, harvestDate: null, status: "Age missing" });
+        cohorts.push({
+          name:cohort.name, kind:cohort.kind, startingPigs:live, currentLivePigs:live,
+          harvestPigs:null, requiredFeedKg:null, feedCostUGX:null, harvestDate:null,
+          historicalCostUGX:round(number(cohort.historicalCostUGX)),
+          historicalRevenueUGX:round(number(cohort.historicalRevenueUGX)),
+          status:"Age missing"
+        });
         return;
       }
       const ageWeeks = Number(cohort.ageWeeks);
       const daysToHarvest = Math.max(0, Math.ceil((targetWeeks - ageWeeks) * 7));
-      const completionDate = addDays(startDate, daysToHarvest);
+      const completionDate = addDays(cohortStartDate, daysToHarvest);
       const finalPigs = Math.max(0, Math.round(live * (1 - mortalityPct / 100)));
       let feedKgTotal = 0, costTotal = 0, complete = true;
       const dailyRows = [];
@@ -213,12 +225,9 @@
         const livePigs = Math.max(0, Math.round(live - (live - finalPigs) * remainingShare));
         const feedKg = intakeKg === null ? null : intakeKg * livePigs;
         const dailyCost = feedKg === null || priced.cost === null ? null : feedKg * priced.cost;
-        const date = addDays(startDate, day);
+        const date = addDays(cohortStartDate, day);
         if (feedKg === null) complete = false;
-        else {
-          feedKgTotal += feedKg;
-          knownGrowOutFeedKg += feedKg;
-        }
+        else { feedKgTotal += feedKg; knownGrowOutFeedKg += feedKg; }
         if (dailyCost === null) complete = false;
         else {
           costTotal += dailyCost;
@@ -237,7 +246,7 @@
         growOutFeedComplete = false;
         missing.push((cohort.name || "Pig batch") + ": one or more remaining intake or formula-price values are missing.");
       }
-      const harvestDate = daysToHarvest ? completionDate : startDate;
+      const harvestDate = daysToHarvest ? completionDate : cohortStartDate;
       if (harvestDate > latestHarvestDate) latestHarvestDate = harvestDate;
       const saleCount = finalPigs;
       harvestPigs += saleCount;
@@ -250,126 +259,138 @@
         if (revenue === null) revenueComplete = false;
         else totalRevenue += revenue;
       }
+      const historicalCost = Math.max(0, number(cohort.historicalCostUGX));
+      const historicalRevenue = Math.max(0, number(cohort.historicalRevenueUGX));
+      const historicalSold = Math.max(0, positiveInt(cohort.historicalSoldCount));
+      const purchaseCost = finite(cohort.purchaseCostUGX) ? Math.max(0, Number(cohort.purchaseCostUGX)) : null;
+      const acquisitionCost = purchaseCost === null ? 0 : purchaseCost;
+      const fullBatchCost = complete ? historicalCost + costTotal + acquisitionCost : null;
+      const totalBatchRevenue = revenue === null ? null : historicalRevenue + revenue;
+      const pigsSoldAcrossLife = historicalSold + saleCount;
       cohorts.push({
-        name: cohort.name || "Pig batch", kind: cohort.kind, startingPigs: live,
-        harvestPigs: saleCount, requiredFeedKg: complete ? round(feedKgTotal, 3) : null,
-        knownFeedKg: round(feedKgTotal, 3), feedCostUGX: complete ? round(costTotal, 2) : null,
-        knownFeedCostUGX: round(costTotal, 2), harvestDate, projectedRevenueUGX: revenue,
-        purchaseCostUGX: null,
-        batchCostUGX: complete ? round(costTotal, 2) : null,
-        unitFeedCostPerPigUGX: complete && saleCount > 0 ? round(costTotal / saleCount) : null,
-        unitTotalCostPerPigUGX: complete && saleCount > 0 ? round(costTotal / saleCount) : null,
-        feedBreakdown: serialiseStageBreakdown(stageTotals),
-        status: complete ? "Feed cost calculated" : "Missing feed inputs",
-        dailyRows
+        name:cohort.name || "Pig batch", kind:cohort.kind, source:cohort.source || "Existing farm batch",
+        startingPigs:positiveInt(cohort.originalCount) || live, currentLivePigs:live,
+        harvestPigs:saleCount, requiredFeedKg:complete ? round(feedKgTotal,3) : null,
+        knownFeedKg:round(feedKgTotal,3), feedCostUGX:complete ? round(costTotal,2) : null,
+        knownFeedCostUGX:round(costTotal,2), harvestDate, projectedRevenueUGX:revenue,
+        historicalCostUGX:round(historicalCost), historicalRevenueUGX:round(historicalRevenue),
+        historicalSoldCount:historicalSold, purchaseCostUGX:purchaseCost,
+        batchCostUGX:fullBatchCost===null?null:round(fullBatchCost,2),
+        totalBatchRevenueUGX:totalBatchRevenue===null?null:round(totalBatchRevenue,2),
+        projectedBatchProfitUGX:fullBatchCost===null||totalBatchRevenue===null?null:round(totalBatchRevenue-fullBatchCost,2),
+        unitFeedCostPerPigUGX:complete && saleCount>0 ? round(costTotal/saleCount) : null,
+        unitTotalCostPerPigUGX:fullBatchCost!==null && pigsSoldAcrossLife>0 ? round(fullBatchCost/pigsSoldAcrossLife) : null,
+        feedBreakdown:serialiseStageBreakdown(stageTotals),
+        status:complete ? "Feed cost calculated" : "Missing feed inputs", dailyRows
       });
     }
 
-    // Current production batches: forecast only feed still to be consumed from today.
+    // Existing farm batches use their actual current count, age and history.
     (p.currentBatches || []).forEach(processCohort);
 
-    // New batches are scheduled by the farmer. They are not inferred from sow productivity.
-    const newBatchSize = positiveInt(settings.newPigsPerBatch);
-    const intervalWeeks = number(settings.batchIntervalWeeks);
-    const firstBatchDate = String(settings.firstBatchDate || startDate);
-    const firstBatch = parseDate(firstBatchDate);
-    if (newBatchSize > 0) {
-      if (!firstBatch || firstBatchDate < startDate) throw new Error("The first new batch date must be on or after the project start date.");
-      if (!Number.isInteger(intervalWeeks) || intervalWeeks < 1) throw new Error("Enter a batch interval of at least one whole week.");
-      const intervalDays = intervalWeeks * 7;
-      const firstOffset = Math.ceil((firstBatch.getTime() - start.getTime()) / DAY_MS);
-      for (let offset = firstOffset; offset < horizonDays; offset += intervalDays) {
-        const date = addDays(startDate, offset);
-        numberOfNewBatches++;
-        const acquisitionPrice = settings.purchasePricePerPig;
-        let purchaseCost = null;
-        if (finite(acquisitionPrice) && Number(acquisitionPrice) >= 0) {
-          purchaseCost = newBatchSize * Number(acquisitionPrice);
-          plannedPurchaseCost += purchaseCost;
-          addMonthlySpend(date, "animalPurchaseUGX", purchaseCost);
-        } else {
+    // Individually entered future purchases replace the old repeating-batch assumption.
+    let plannedBatchCount = 0, projectedLitterBatchCount = 0;
+    const plannedRows = Array.isArray(p.plannedBatches) ? p.plannedBatches : null;
+    if (plannedRows) {
+      plannedRows.forEach((row,index) => {
+        const name = String(row.name || ("Planned purchase batch " + (index+1)));
+        const entryDate = String(row.date || "");
+        const quantity = positiveInt(row.quantity);
+        if (!quantity) return;
+        if (!parseDate(entryDate) || entryDate < startDate) {
+          missing.push(name + ": enter a valid batch date on or after the projection start.");
           plannedPurchaseCostComplete = false;
-          missing.push("Enter the purchase price per pig for planned future batches.");
+          return;
         }
-        const cohort = {
-          name: "Planned batch " + numberOfNewBatches,
-          kind: "planned",
-          liveCount: newBatchSize,
-          ageWeeks: 0
-        };
-        const before = cohorts.length;
-        // Run the cohort on its own placement date, without changing the current farm.
-        const originalStart = startDate;
-        const placementOffset = offset;
-        const placementDate = date;
-        const targetDays = targetWeeks * 7;
-        const finalPigs = Math.max(0, Math.round(newBatchSize * (1 - mortalityPct / 100)));
-        let feedKgTotal = 0, costTotal = 0, complete = true;
-        const dailyRows = [];
-        const stageTotals = new Map();
-        for (let day = 0; day < targetDays; day++) {
-          const week = Math.min(targetWeeks, Math.floor(day / 7) + 1);
-          const intakeRaw = intake[week - 1];
-          const intakeKg = finite(intakeRaw) && Number(intakeRaw) > 0 ? Number(intakeRaw) : null;
-          const stage = stageForWeek(week);
-          const formulaId = stage ? (selections["stage:" + stage.id] ?? stage.formulaId) : "";
-          const priced = selectedFormulaCost(formulaId, intakeKg === null ? "" : "Week " + week);
-          const share = targetDays <= 1 ? 0 : day / (targetDays - 1);
-          const livePigs = Math.max(0, Math.round(newBatchSize - (newBatchSize - finalPigs) * share));
-          const feedKg = intakeKg === null ? null : intakeKg * livePigs;
-          const dailyCost = feedKg === null || priced.cost === null ? null : feedKg * priced.cost;
-          const feedDate = addDays(placementDate, day);
-          if (feedKg === null) complete = false;
-          else {
-            feedKgTotal += feedKg;
-            knownGrowOutFeedKg += feedKg;
-          }
-          if (dailyCost === null) complete = false;
-          else {
-            costTotal += dailyCost;
-            knownGrowOutFeedCost += dailyCost;
-            addIngredientUsage(priced.formula, feedKg, feedDate);
-            addMonthlySpend(feedDate, "feedCostUGX", dailyCost);
-          }
-          recordStageBreakdown(stageTotals, stage, priced, week, feedKg, dailyCost);
-          dailyRows.push({ date: feedDate, week, livePigs, feedKg, dailyCost });
-        }
-        if (!mortalityProvided) {
-          complete = false;
-          missing.push("Planned batch " + numberOfNewBatches + ": enter the expected mortality percentage; it is not assumed to be zero.");
-        }
-        if (!complete) {
+        if (entryDate > horizonEndDate) return;
+        const age = finite(row.ageWeeks) && Number(row.ageWeeks) >= 0 ? Number(row.ageWeeks) : null;
+        if (age === null) {
+          missing.push(name + ": enter the pigs' age when they arrive.");
           growOutFeedComplete = false;
-          missing.push("Planned batch " + numberOfNewBatches + ": one or more intake or formula-price values are missing.");
         }
-        const harvestDate = addDays(placementDate, targetDays);
-        if (harvestDate > latestHarvestDate) latestHarvestDate = harvestDate;
-        harvestPigs += finalPigs;
-        const saleWeight = number(settings.saleWeightKg);
-        let revenue = null;
-        if (revenueComplete) {
-          revenue = settings.sellingBasis === "per_kg"
-            ? (saleWeight > 0 ? finalPigs * saleWeight * Number(settings.sellingPrice) : null)
-            : finalPigs * Number(settings.sellingPrice);
-          if (revenue === null) revenueComplete = false;
-          else totalRevenue += revenue;
+        const unitCost = finite(row.unitCostUGX) && Number(row.unitCostUGX) >= 0 ? Number(row.unitCostUGX) : null;
+        const purchaseCost = unitCost === null ? null : quantity * unitCost;
+        if (purchaseCost === null) {
+          plannedPurchaseCostComplete = false;
+          missing.push(name + ": enter the purchase cost per pig.");
+        } else {
+          plannedPurchaseCost += purchaseCost;
+          addMonthlySpend(entryDate, "animalPurchaseUGX", purchaseCost);
         }
-        cohorts.push({
-          name: cohort.name, kind: "planned", startingPigs: newBatchSize,
-          harvestPigs: finalPigs, requiredFeedKg: complete ? round(feedKgTotal, 3) : null,
-          knownFeedKg: round(feedKgTotal, 3), feedCostUGX: complete ? round(costTotal, 2) : null,
-          knownFeedCostUGX: round(costTotal, 2), harvestDate, projectedRevenueUGX: revenue,
-          purchaseCostUGX: purchaseCost === null ? null : round(purchaseCost),
-          batchCostUGX: complete && purchaseCost !== null ? round(costTotal + purchaseCost) : null,
-          unitFeedCostPerPigUGX: complete && finalPigs > 0 ? round(costTotal / finalPigs) : null,
-          unitTotalCostPerPigUGX: complete && purchaseCost !== null && finalPigs > 0 ? round((costTotal + purchaseCost) / finalPigs) : null,
-          feedBreakdown: serialiseStageBreakdown(stageTotals),
-          status: complete ? "Feed cost calculated" : "Missing feed inputs", dailyRows
+        plannedBatchCount++;
+        numberOfNewBatches++;
+        processCohort({
+          name, kind:String(row.kind || "weaners"), source:"Purchased",
+          liveCount:quantity, originalCount:quantity, ageWeeks:age,
+          forecastStartDate:entryDate, purchaseCostUGX:purchaseCost,
+          historicalCostUGX:0, historicalRevenueUGX:0
         });
-        void before; void originalStart; void placementOffset;
+      });
+    } else {
+      // Backward compatibility for saved plans that used the old single repeating batch fields.
+      const newBatchSize = positiveInt(settings.newPigsPerBatch);
+      const intervalWeeks = number(settings.batchIntervalWeeks);
+      const firstBatchDate = String(settings.firstBatchDate || startDate);
+      const firstBatch = parseDate(firstBatchDate);
+      if (newBatchSize > 0) {
+        if (!firstBatch || firstBatchDate < startDate) throw new Error("The first new batch date must be on or after the project start date.");
+        if (!Number.isInteger(intervalWeeks) || intervalWeeks < 1) throw new Error("Enter a batch interval of at least one whole week.");
+        for (let offset=Math.ceil((firstBatch.getTime()-start.getTime())/DAY_MS); offset<horizonDays; offset+=intervalWeeks*7) {
+          const entryDate=addDays(startDate,offset), unitCost=finite(settings.purchasePricePerPig)?Number(settings.purchasePricePerPig):null;
+          const purchaseCost=unitCost===null?null:newBatchSize*unitCost;
+          if(purchaseCost===null){plannedPurchaseCostComplete=false;missing.push("Enter the purchase price per pig for planned future batches.");}
+          else{plannedPurchaseCost+=purchaseCost;addMonthlySpend(entryDate,"animalPurchaseUGX",purchaseCost);}
+          plannedBatchCount++;numberOfNewBatches++;
+          processCohort({
+            name:"Planned purchase batch "+plannedBatchCount,kind:"weaners",source:"Purchased",
+            liveCount:newBatchSize,originalCount:newBatchSize,ageWeeks:0,
+            forecastStartDate:entryDate,purchaseCostUGX:purchaseCost
+          });
+        }
       }
     }
 
+    // Future litters become forecast cohorts only when the farmer has a next-farrowing date
+    // recorded for that individual sow. The selected cycle rate spaces later litters.
+    const motherRecords = Array.isArray(p.motherRecords) ? p.motherRecords : [];
+    const projectedLitters = [];
+    const cycleRate = [2.2,2.3,2.5].includes(Number(settings.littersPerSowPerYear))
+      ? Number(settings.littersPerSowPerYear) : null;
+    const averagePiglets = finite(settings.pigletsPerLitter) && Number(settings.pigletsPerLitter)>0
+      ? Number(settings.pigletsPerLitter) : null;
+    let mothersWithoutFarrowDate = 0, projectedLitterPiglets = 0;
+    if (cycleRate !== null && averagePiglets !== null) {
+      const cycleDays = 365.25 / cycleRate;
+      motherRecords.forEach(mother => {
+        if (!mother.includedInForecast) return;
+        const firstDate = String(mother.nextFarrowingDate || "");
+        if (!parseDate(firstDate)) { mothersWithoutFarrowDate++; return; }
+        let litterNumber=0;
+        for (let date=firstDate; date<=horizonEndDate; date=addDays(date,cycleDays)) {
+          if (date<startDate) continue;
+          litterNumber++;
+          const piglets = finite(mother.expectedPigletsPerLitter) && Number(mother.expectedPigletsPerLitter)>0
+            ? Math.round(Number(mother.expectedPigletsPerLitter)) : Math.round(averagePiglets);
+          const litterName = "Projected litter · " + String(mother.tag || "Sow") + " · " + date;
+          projectedLitters.push({
+            id:String(mother.id || "")+"::"+date, name:litterName, sowId:String(mother.id || ""),
+            sowTag:String(mother.tag || ""), date, litterNumber, expectedPiglets:piglets
+          });
+          projectedLitterPiglets += piglets;
+          projectedLitterBatchCount++;
+          numberOfNewBatches++;
+          processCohort({
+            name:litterName,kind:"piglets",source:"Farm-produced litter",
+            liveCount:piglets,originalCount:piglets,ageWeeks:0,
+            forecastStartDate:date,purchaseCostUGX:0,
+            historicalCostUGX:0,historicalRevenueUGX:0,
+            motherSowId:mother.id,motherSowTag:mother.tag,litterDate:date
+          });
+        }
+      });
+    } else if (productiveSowCount > 0) {
+      missing.push("Select litters per sow per year and average piglets per litter to forecast future farm-produced litters.");
+    }
     // Breeding stock has its own calculator-only daily intake per animal and group-specific formula.
     // This prevents reproductive rations from being forced through the grow-out age/week curve.
     let breedingFeedKg = 0, breedingFeedCost = 0, breedingComplete = true;
@@ -439,26 +460,33 @@
       ? null : round(expectedPigletsPerMotherPerYear * horizonDays / 365.25, 1);
     const expectedPiglets = expectedLitters === null || pigletsPerLitter === null
       ? null : round(expectedLitters * pigletsPerLitter, 1);
-    const eligibleMotherStatuses = new Set(["open", "served", "uncertain", "pregnant", "lactating", "dry"]);
-    const expectedLittersPerMotherInPeriod = littersPerSowPerYear === null
-      ? null : round(littersPerSowPerYear * horizonDays / 365.25, 2);
-    const motherOutputs = (Array.isArray(p.motherRecords) ? p.motherRecords : []).map(mother => {
+    const eligibleMotherStatuses = new Set(["open","served","uncertain","pregnant","lactating","dry"]);
+    const motherOutputs = motherRecords.map(mother => {
       const status = String(mother.status || "unclassified").toLowerCase();
       const included = eligibleMotherStatuses.has(status);
-      const pigletsPerYear = included ? expectedPigletsPerMotherPerYear : null;
-      const pigletsInPeriod = included ? expectedPigletsPerMotherInPeriod : null;
+      const pigletsPerYear = included && littersPerSowPerYear!==null && pigletsPerLitter!==null
+        ? round(littersPerSowPerYear*pigletsPerLitter,1) : null;
       return {
-        id: String(mother.id || ""),
-        tag: String(mother.tag || "Sow ID not recorded"),
-        batchName: String(mother.batchName || "Mother batch"),
-        status,
-        includedInForecast: included,
-        expectedLittersInPeriod: included ? expectedLittersPerMotherInPeriod : null,
-        expectedPigletsPerYear: pigletsPerYear,
-        expectedPigletsInPeriod: pigletsPerYear === null || pigletsPerLitter === null
-          ? null : round(pigletsPerYear * horizonDays / 365.25, 1)
+        id:String(mother.id||""), tag:String(mother.tag||"Sow ID not recorded"),
+        batchName:String(mother.batchName||"Mother batch"), status,
+        includedInForecast:included, nextFarrowingDate:String(mother.nextFarrowingDate||"")||null,
+        expectedLittersInPeriod:included?expectedLittersPerMotherInPeriod:null,
+        expectedPigletsPerYear:pigletsPerYear,
+        expectedPigletsInPeriod:pigletsPerYear===null?null:round(pigletsPerYear*horizonDays/365.25,1)
       };
     });
+
+    const littersPerSowPerYear = cycleRate;
+    const pigletsPerLitter = averagePiglets;
+    const expectedLitters = littersPerSowPerYear===null
+      ? null : round(productiveSowCount*littersPerSowPerYear*horizonDays/365.25,1);
+    const expectedPigletsPerMotherPerYear = littersPerSowPerYear===null||pigletsPerLitter===null
+      ? null : round(littersPerSowPerYear*pigletsPerLitter,1);
+    const expectedPigletsPerMotherInPeriod = expectedPigletsPerMotherPerYear===null
+      ? null : round(expectedPigletsPerMotherPerYear*horizonDays/365.25,1);
+    const expectedPiglets = expectedLitters===null||pigletsPerLitter===null
+      ? null : round(expectedLitters*pigletsPerLitter,1);
+
 
     const otherCosts = Array.isArray(p.otherCosts) ? p.otherCosts : [];
     let operatingCost = 0, operatingComplete = true;
@@ -496,6 +524,8 @@
     }
 
     const knownFeedCost = knownGrowOutFeedCost + breedingFeedCost;
+    const historicalFarmCostUGX = Math.max(0,number(p.historicalFarmCostUGX));
+    const historicalFarmRevenueUGX = Math.max(0,number(p.historicalFarmRevenueUGX));
     const feedCostComplete = growOutFeedComplete && breedingComplete;
     const feedCost = feedCostComplete ? knownFeedCost : null;
     const totalKnownInvestment = knownFeedCost + plannedPurchaseCost + operatingCost + capitalCost;
@@ -510,7 +540,9 @@
       missing.push("Enter expected sale weight per pig to calculate sales by kilogram.");
     }
     const revenue = revenueComplete ? totalRevenue : null;
-    const profit = revenue !== null && totalInvestment !== null ? revenue - totalInvestment : null;
+    const totalProjectCost = totalInvestment===null ? null : historicalFarmCostUGX+totalInvestment;
+    const totalProjectRevenue = revenue===null ? null : historicalFarmRevenueUGX+revenue;
+    const profit = totalProjectRevenue!==null && totalProjectCost!==null ? totalProjectRevenue-totalProjectCost : null;
 
     const monthRows = Array.from(monthMap.values()).map(row => ({
       ...row,
@@ -528,7 +560,11 @@
       startDate, horizonEndDate, horizonDays: round(horizonDays, 1),
       projectEndDate: latestHarvestDate > horizonEndDate ? latestHarvestDate : horizonEndDate,
       currentBatchCount: (p.currentBatches || []).length,
-      plannedBatchCount: numberOfNewBatches,
+      plannedBatchCount,
+      projectedLitterBatchCount,
+      projectedLitterPiglets,
+      mothersWithoutFarrowDate,
+      projectedLitters,
       projectedGrowOutBatchCount: (p.currentBatches || []).length + numberOfNewBatches,
       cohorts,
       productiveSowCount,
@@ -553,6 +589,10 @@
       capitalCostUGX: capitalComplete ? round(capitalCost) : null,
       totalInvestmentUGX: totalInvestment === null ? null : round(totalInvestment),
       knownInvestmentUGX: round(totalKnownInvestment),
+      historicalFarmCostUGX: round(historicalFarmCostUGX),
+      historicalFarmRevenueUGX: round(historicalFarmRevenueUGX),
+      totalProjectCostUGX: totalProjectCost===null?null:round(totalProjectCost),
+      totalProjectRevenueUGX: totalProjectRevenue===null?null:round(totalProjectRevenue),
       spendByPeriodEndUGX: periodSpend === null ? null : round(periodSpend),
       cashAvailableUGX: cashAvailable,
       additionalFundingRequiredUGX: fundingGap === null ? null : round(fundingGap),
