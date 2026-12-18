@@ -472,7 +472,7 @@
       sum + (group.key === "unclassifiedSows" ? positiveInt(group.count) : 0), 0);
     const littersPerSowPerYear = cycleRate;
     const pigletsPerLitter = averagePiglets;
-    const expectedLitters = littersPerSowPerYear===null
+    let expectedLitters = littersPerSowPerYear===null
       ? null : round(productiveSowCount*littersPerSowPerYear*horizonDays/365.25,1);
     const expectedPigletsPerMotherPerYear = littersPerSowPerYear===null||pigletsPerLitter===null
       ? null : round(littersPerSowPerYear*pigletsPerLitter,1);
@@ -517,6 +517,7 @@
     const allRecordedMotherSizesKnown=productiveMotherOutputs.every(mother=>mother.expectedPigletsPerYear!==null);
     const allProductiveMothersDated=productiveMotherOutputs.every(mother=>mother.nextFarrowingDate&&parseDate(mother.nextFarrowingDate));
     const completeDatedMotherSchedule=cycleRate!==null&&allProductiveMothersRecorded&&allRecordedMotherSizesKnown&&allProductiveMothersDated;
+    if(completeDatedMotherSchedule)expectedLitters=projectedLitterBatchCount;
     const expectedPiglets = completeDatedMotherSchedule ? round(projectedLitterPiglets,1) :
       (expectedLitters===null ? null :
         (pigletsPerLitter!==null ? round(expectedLitters*pigletsPerLitter,1) :
