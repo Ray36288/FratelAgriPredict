@@ -33,14 +33,10 @@
     { id:"grower", name:"Grower", startWeek:11, endWeek:16 },
     { id:"finisher", name:"Finisher", startWeek:17, endWeek:30 }
   ];
-  let host = null, batches = [], ownerId = "", scenario = null, sourceFingerprint = "", lastResult = null, lastPayload = null;
+  let host = null, ownerId = "", scenario = null, sourceFingerprint = "", lastResult = null, lastPayload = null;
   let bound = false, saveTimer = null, loadedOwnerId = "", savedPlans = [], savedPlansLoaded = false, savedPlansLoading = false;
 
   function feed() { return window.PiggeryFeed; }
-  function farmEngine() { return window.FratelPiggeryEngine; }
-  function activeBatches() { return batches.filter(batch => !["closed", "completed"].includes(batch.status || "active")); }
-  function getLive(batch) { return farmEngine()?.currentCount(batch) ?? Math.max(0, number(batch.initialBirds)); }
-  function currentAgeWeeks(batch) { return farmEngine()?.batchAgeWeeks(batch, today()) ?? null; }
   function scenarioKey() { return ownerId ? "fratel_piggery_project_scenario_v1:" + ownerId : ""; }
   function formulaList() {
     const current = (feed()?.state?.formulas || []).filter(formula => formula.status === "active");
@@ -71,81 +67,21 @@
     });
     return '<option value="">Choose saved formula</option>' + rows.join("");
   }
-  function ageWeeksFromDate(value) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ""))) return null;
-    const birth = Date.parse(String(value) + "T00:00:00Z");
-    const todayMs = Date.parse(today() + "T00:00:00Z");
-    if (!Number.isFinite(birth) || birth > todayMs) return null;
-    return (todayMs - birth) / 86400000 / 7;
+  function sowGroup(status) {
+    const x=String(status||"unclassified").toLowerCase();
+    return x==="pregnant"?"pregnantSows":x==="lactating"?"lactatingSows":x==="dry"?"drySows":["open","served","uncertain"].includes(x)?"openSows":"unclassifiedSows";
   }
-  function ageWeeksForAnimal(animal, batch) {
-    const fromBirth = ageWeeksFromDate(animal?.birthDate);
-    if (fromBirth !== null) return fromBirth;
-    if (animal && animal.initialAgeWeeks !== null && animal.initialAgeWeeks !== undefined && animal.initialAgeWeeks !== "") {
-      const initialAge = n(animal.initialAgeWeeks);
-      if (initialAge !== null && initialAge >= 0) {
-        const recordedOn = animal.ageRecordedOn || animal.placementDate || batch?.placementDate;
-        const elapsed = ageWeeksFromDate(recordedOn);
-        if (elapsed !== null) return Math.max(0, initialAge + elapsed);
-        return initialAge;
-      }
-    }
-    return currentAgeWeeks(batch);
+  function calculateBreedingCounts(asOfDate=scenario?.settings?.startDate||today()) {
+    const c={boars:0,gilts:0,openSows:0,pregnantSows:0,lactatingSows:0,drySows:0,unclassifiedSows:0};
+    (scenario?.mothers||[]).forEach(x=>{if(!x.entryDate||x.entryDate<=asOfDate)c[sowGroup(x.status)]++;});
+    (scenario?.breedingStock||[]).forEach(x=>{if(!x.entryDate||x.entryDate<=asOfDate)c[x.kind==="boars"?"boars":"gilts"]+=Math.max(0,Math.floor(number(x.count)));});
+    return c;
   }
-  function calculateBreedingAgeDistribution(list) {
-    const groups = Object.fromEntries(BREEDING_GROUPS.map(([key]) => [key, new Map()]));
-    const add = (key, ageWeeks, count = 1) => {
-      if (!count || !groups[key]) return;
-      const parsed = ageWeeks === null || ageWeeks === undefined || ageWeeks === "" ? null : n(ageWeeks);
-      const week = parsed === null || parsed < 0 ? null : Math.floor(parsed) + 1;
-      const mapKey = week === null ? "unknown" : String(week);
-      const row = groups[key].get(mapKey) || { week, count:0 };
-      row.count += count;
-      groups[key].set(mapKey, row);
-    };
-    for (const batch of list || []) {
-      const heads = getLive(batch);
-      if (heads <= 0) continue;
-      if (batch.kind === "boars") {
-        const animals = Array.isArray(batch.boars) ? batch.boars.slice(0, heads) : [];
-        animals.forEach(animal => add("boars", ageWeeksForAnimal(animal, batch)));
-        if (heads > animals.length) add("boars", currentAgeWeeks(batch), heads - animals.length);
-      } else if (batch.kind === "gilts") {
-        add("gilts", currentAgeWeeks(batch), heads);
-      } else if (batch.kind === "mothers") {
-        const sows = Array.isArray(batch.sows) ? batch.sows.slice(0, heads) : [];
-        sows.forEach(sow => {
-          const status = String(sow.status || "").toLowerCase();
-          const key = status === "pregnant" ? "pregnantSows" :
-            status === "lactating" ? "lactatingSows" :
-            status === "dry" ? "drySows" :
-            ["open", "served", "uncertain"].includes(status) ? "openSows" : "unclassifiedSows";
-          add(key, ageWeeksForAnimal(sow, batch));
-        });
-        if (heads > sows.length) add("unclassifiedSows", currentAgeWeeks(batch), heads - sows.length);
-      }
-    }
-    return Object.fromEntries(Object.entries(groups).map(([key, values]) => [key, [...values.values()].sort((a,b) => (a.week ?? 999) - (b.week ?? 999))]));
-  }
-  function calculateBreedingCounts(list) {
-    const counts = { boars:0, gilts:0, openSows:0, pregnantSows:0, lactatingSows:0, drySows:0, unclassifiedSows:0 };
-    for (const batch of list) {
-      if (batch.kind === "boars") counts.boars += getLive(batch);
-      if (batch.kind === "gilts") counts.gilts += getLive(batch);
-      if (batch.kind !== "mothers") continue;
-      const heads = getLive(batch);
-      const sows = Array.isArray(batch.sows) ? batch.sows : [];
-      for (const sow of sows.slice(0, heads)) {
-        const status = String(sow.status || "").toLowerCase();
-        if (status === "pregnant") counts.pregnantSows++;
-        else if (status === "lactating") counts.lactatingSows++;
-        else if (status === "dry") counts.drySows++;
-        else if (["open", "served", "uncertain"].includes(status)) counts.openSows++;
-        else counts.unclassifiedSows++;
-      }
-      counts.unclassifiedSows += Math.max(0, heads - Math.min(heads, sows.length));
-    }
-    return counts;
+  function breedingAdditionsByGroup() {
+    const result=Object.fromEntries(BREEDING_GROUPS.map(([k])=>[k,[]]));
+    (scenario?.mothers||[]).forEach(x=>{const date=String(x.entryDate||"");if(date>scenario.settings.startDate)result[sowGroup(x.status)].push({date,count:1});});
+    (scenario?.breedingStock||[]).forEach(x=>{const date=String(x.entryDate||"");if(date>scenario.settings.startDate)result[x.kind==="boars"?"boars":"gilts"].push({date,count:Math.max(0,Math.floor(number(x.count)))});});
+    return result;
   }
   function defaultScenario() {
     const saved=profile(),grow=saved.growOut||{};
@@ -176,14 +112,14 @@
     return {
       name:"Piggery investment plan",
       farmType:"operating",
-      farmEstablishedDate:(batches.map(batch=>String(batch.placementDate||"")).filter(Boolean).sort()[0]||today()),
-      motherPlans:{},
+      farmEstablishedDate:today(),
+      motherPlans:{},mothers:[],breedingStock:[],openingBatches:[],
       plannedBatches:[],
       settings:{
         startDate:today(),periodValue:"24",periodUnit:"months",targetWeeks:"30",
         mortalityPercent:"",newPigsPerBatch:"",firstBatchDate:today(),batchIntervalWeeks:"",
         purchasePricePerPig:"",sellingBasis:"per_pig",sellingPrice:"",saleWeightKg:"",
-        littersPerSowPerYear:"",pigletsPerLitter:"",cashAvailableUGX:""
+        littersPerSowPerYear:"",pigletsPerLitter:"",cashAvailableUGX:"",historicalFarmCostUGX:"",historicalFarmRevenueUGX:""
       },
       growOutIntake:Array.from({length:30},(_,index)=>{
         const value=grow.dailyIntakeKgPerHead?.[index];return value==null||value===""?"":Number(value);
@@ -225,6 +161,9 @@
         farmType:saved.scenario.farmType||fresh.farmType,
         farmEstablishedDate:saved.scenario.farmEstablishedDate||fresh.farmEstablishedDate,
         motherPlans:{...(saved.scenario.motherPlans||{})},
+        mothers:Array.isArray(saved.scenario.mothers)?saved.scenario.mothers.map(row=>({...row})):[],
+        breedingStock:Array.isArray(saved.scenario.breedingStock)?saved.scenario.breedingStock.map(row=>({...row})):[],
+        openingBatches:Array.isArray(saved.scenario.openingBatches)?saved.scenario.openingBatches.map(row=>({...row})):[],
         plannedBatches:Array.isArray(saved.scenario.plannedBatches)?saved.scenario.plannedBatches.map(row=>({...row})):[],
       };
     } catch (_) { scenario = fresh; }
@@ -246,74 +185,83 @@
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveScenario, 250);
   }
-  function batchHistory(batch) {
-    const engine=farmEngine(),records=Array.isArray(batch.records)?batch.records:[];
-    return {
-      historicalCostUGX:engine?.batchCosts(batch)||0,
-      historicalRevenueUGX:engine?.batchRevenue(batch)||0,
-      historicalSoldCount:records.filter(row=>row.type==="sale").reduce((sum,row)=>sum+number(row.quantity),0),
-      historicalPurchaseCostUGX:records.filter(row=>row.type==="purchase").reduce((sum,row)=>sum+number(row.amount??row.cost??row.totalCost),0)
-    };
+  const projectEntryConfig={
+    mothers:[
+      ["tag","Mother ID / tag","text"],["status","Reproductive status","select",["open:Open / ready","served:Served / awaiting confirmation","pregnant:Pregnant","lactating:Lactating","dry:Dry / resting","unclassified:Unclassified"]],
+      ["ageWeeks","Age at entry (weeks)","number"],["entryDate","Date joined / planned arrival","date"],["purchaseCostUGX","Acquisition cost (UGX)","number"]
+    ],
+    breedingStock:[
+      ["kind","Animal category","select",["boars:Breeding boars","gilts:Replacement gilts"]],["count","Number of animals","number"],["ageWeeks","Age (weeks)","number"],["entryDate","Date joined / planned arrival","date"],["purchaseCostUGX","Total acquisition cost (UGX)","number"]
+    ],
+    openingBatches:[
+      ["name","Batch name / reference","text"],["kind","Animal stage","select",["piglets:Piglets","weaners:Weaners","growers:Growers","finishers:Finishers"]],
+      ["source","Origin","select",["purchased:Purchased","farm-born:Born on farm","transferred:Transferred"]],
+      ["originalCount","Original number of animals","number"],["liveCount","Live animals at project start","number"],["ageWeeks","Current age (weeks)","number"],
+      ["date","Date started / entered stage","date"],["purchaseCostUGX","Original animal purchase cost (UGX)","number"],
+      ["historicalCostUGX","Other historical batch costs (UGX)","number"],["historicalRevenueUGX","Sales already received (UGX)","number"],["historicalSoldCount","Animals already sold","number"]
+    ]
+  };
+  function projectEntryRows(collection) {
+    const rows=scenario[collection]||[],fields=projectEntryConfig[collection]||[];
+    if(!rows.length)return '<p class="pig-project-empty">No entries yet. Use the button below to add one.</p>';
+    return rows.map((row,index)=>'<div class="pig-project-expense-row" data-project-entry-row="'+collection+'" data-project-entry-index="'+index+'">'+
+      fields.map(([field,label,type,options])=>{
+        const value=esc(row[field]??"");
+        if(type==="select")return '<label class="pig-form-field"><span>'+label+'</span><select data-project-entry-field="'+field+'">'+(options||[]).map(option=>{const [v,t]=option.split(":");return '<option value="'+v+'" '+(String(row[field]||"")===v?"selected":"")+'>'+t+'</option>';}).join("")+'</select></label>';
+        return '<label class="pig-form-field"><span>'+label+'</span><input type="'+type+'" '+(type==="number"?'min="0" step="any"':'')+' data-project-entry-field="'+field+'" value="'+value+'"></label>';
+      }).join("")+
+      '<button type="button" class="pig-project-remove" data-remove-project-entry="'+collection+':'+index+'">Remove</button></div>'
+    ).join("");
+  }
+  function collectProjectEntryRows() {
+    for(const collection of Object.keys(projectEntryConfig)){
+      scenario[collection]=$$('[data-project-entry-row="'+collection+'"]',host).map(row=>{
+        const index=Number(row.dataset.projectEntryIndex),old=(scenario[collection]||[])[index]||{},next={...old};
+        projectEntryConfig[collection].forEach(([field])=>{const el=row.querySelector('[data-project-entry-field="'+field+'"]');if(el)next[field]=el.value;});
+        return next;
+      });
+    }
   }
   function currentGrowOutBatches() {
-    const engine=farmEngine();
-    return activeBatches().filter(batch => ACTIVE.has(batch.kind)).map(batch => {
-      const ancestry=engine?.lineage?.(batch,batches)||[];
-      const parent=ancestry.length>1?ancestry[ancestry.length-2]:null;
-      const motherTag=String(batch.motherSowTag||"");
-      const source=batch.sourceBatchName?"Transferred from "+batch.sourceBatchName:
-        batch.sourceBatchId?"Transferred from "+String(parent?.name||"another batch"):
-        motherTag?"Farm-born litter":"Existing farm batch";
-      return {
-        id:String(batch.id), name:String(batch.name || "Unnamed batch"), kind:batch.kind,
-        liveCount:getLive(batch), originalCount:number(batch.initialBirds), ageWeeks:currentAgeWeeks(batch),
-        placementDate:String(batch.placementDate||""), source,
-        motherSowId:String(batch.motherSowId||batch.sowId||""),
-        motherSowTag:motherTag,
-        litterDate:String(batch.farrowingDate||batch.litterDate||batch.placementDate||""),
-        sourceBatchId:String(batch.sourceBatchId||batch.motherBatchId||""),
-        sourceBatchName:String(batch.sourceBatchName||parent?.name||""),
-        lineage:ancestry,
-        ...batchHistory(batch)
-      };
-    }).filter(batch => batch.liveCount > 0);
-  }
-  function recordedCosts() {
-    const engine=farmEngine();
-    return batches.reduce((sum,batch)=>sum+(engine?.batchCosts(batch)||0),0);
-  }
-  function recordedRevenue() {
-    const engine=farmEngine();
-    return batches.reduce((sum,batch)=>sum+(engine?.batchRevenue(batch)||0),0);
+    return (scenario.openingBatches||[]).filter(x=>number(x.liveCount)>0).map(x=>({
+      id:String(x.id||x.name||"project-opening-batch"),name:String(x.name||"Unnamed batch"),kind:String(x.kind||"weaners"),
+      liveCount:Math.max(0,Math.floor(number(x.liveCount))),originalCount:Math.max(0,Math.floor(number(x.originalCount||x.liveCount))),
+      ageWeeks:n(x.ageWeeks),forecastStartDate:scenario.settings.startDate,source:x.source==="farm-born"?"Farm-born":x.source==="transferred"?"Transferred":"Purchased",
+      purchaseCostUGX:n(x.purchaseCostUGX),requiresPurchaseCost:x.source==="purchased",
+      historicalCostUGX:number(x.historicalCostUGX),historicalRevenueUGX:number(x.historicalRevenueUGX),historicalSoldCount:number(x.historicalSoldCount)
+    }));
   }
   function farmPositionRows() {
-    return batches.map(batch=>{
-      const live=getLive(batch),age=currentAgeWeeks(batch),history=batchHistory(batch);
-      const status=String(batch.status||"active");
-      return '<tr><td><b>'+esc(batch.name||"Unnamed batch")+'</b><small>'+esc(batch.sourceBatchName?"From "+batch.sourceBatchName:batch.motherSowTag?"Mother "+batch.motherSowTag:"")+'</small></td>'+
-        '<td>'+esc(batch.kind)+'</td><td>'+fmt(batch.initialBirds)+'</td><td>'+fmt(live)+'</td>'+
-        '<td>'+(age==null?"Not recorded":fmt(age)+" weeks")+'</td><td>'+esc(batch.placementDate||"Not recorded")+'</td>'+
-        '<td>'+esc(status)+'</td><td>'+money(history.historicalCostUGX)+'</td><td>'+money(history.historicalRevenueUGX)+'</td></tr>';
-    }).join("");
+    return currentGrowOutBatches().map(x=>'<tr><td><b>'+esc(x.name)+'</b></td><td>'+esc(x.kind)+'</td><td>'+fmt(x.originalCount)+'</td><td>'+fmt(x.liveCount)+'</td><td>'+(x.ageWeeks==null?"Not recorded":fmt(x.ageWeeks)+" weeks")+'</td><td>'+esc(x.source)+'</td><td>'+money(x.purchaseCostUGX)+'</td><td>'+money(x.historicalCostUGX)+'</td><td>'+money(x.historicalRevenueUGX)+'</td></tr>').join("");
   }
   function motherScheduleRows() {
-    const rows=[];
-    activeBatches().filter(batch=>batch.kind==="mothers").forEach(batch=>{
-      (Array.isArray(batch.sows)?batch.sows:[]).slice(0,getLive(batch)).forEach(sow=>{
-        const status=String(sow.status||"unclassified").toLowerCase();
-        const plan=scenario.motherPlans[String(sow.id)]||{};
-        let inferred=String(sow.expectedFarrowingDate||"");
-        if(!inferred&&["pregnant","served"].includes(status)&&sow.lastMatingDate){
-          try{inferred=Engine.addDays(sow.lastMatingDate,114);}catch(_error){}
-        }
-        const nextDate=plan.nextFarrowingDate!==undefined?plan.nextFarrowingDate:inferred;
-        const piglets=plan.pigletsPerLitter!==undefined?plan.pigletsPerLitter:scenario.settings.pigletsPerLitter;
-        rows.push('<tr><td><b>'+esc(sow.tag||sow.name||"Sow")+'</b><small>'+esc(batch.name)+'</small></td>'+
-          '<td>'+esc(status)+'</td><td><input type="date" data-mother-farrow-date="'+esc(sow.id)+'" value="'+esc(nextDate)+'" aria-label="Next expected farrowing date for '+esc(sow.tag)+'"></td>'+
-          '<td><input type="number" min="1" step="1" data-mother-litter-size="'+esc(sow.id)+'" value="'+esc(piglets)+'" aria-label="Expected live-born piglets from '+esc(sow.tag)+'"></td></tr>');
-      });
-    });
-    return rows.join("");
+    return (scenario.mothers||[]).map((x,i)=>{
+      const plan=scenario.motherPlans[String(x.id)]||{};
+      return '<tr><td><b>'+esc(x.tag||"Mother "+(i+1))+'</b><small>'+esc(x.status||"")+' · joined '+esc(x.entryDate||"not dated")+'</small></td>'+
+        '<td><input type="date" data-mother-farrow-date="'+esc(x.id)+'" value="'+esc(plan.nextFarrowingDate||"")+'"></td>'+
+        '<td><input type="number" min="1" step="1" data-mother-litter-size="'+esc(x.id)+'" value="'+esc(plan.pigletsPerLitter??"")+'"></td></tr>';
+    }).join("");
+  }
+  function addProjectEntry(collection) {
+    const defaults={
+      mothers:{id:"sow-"+Date.now(),tag:"SOW-"+String((scenario.mothers||[]).length+1).padStart(3,"0"),status:"open",ageWeeks:"",entryDate:scenario.settings.startDate,purchaseCostUGX:""},
+      breedingStock:{kind:"boars",count:"1",ageWeeks:"",entryDate:scenario.settings.startDate,purchaseCostUGX:""},
+      openingBatches:{id:"opening-"+Date.now(),name:"",kind:"weaners",source:"purchased",originalCount:"",liveCount:"",ageWeeks:"",date:scenario.settings.startDate,purchaseCostUGX:"",historicalCostUGX:"",historicalRevenueUGX:"",historicalSoldCount:""}
+    };
+    if(!defaults[collection])return;
+    collectProjectEntryRows();scenario[collection].push(defaults[collection]);
+    const ids={mothers:"Mothers",breedingStock:"BreedingStock",openingBatches:"OpeningBatches"};
+    const target=$("#pigProject"+ids[collection],host);if(target)target.innerHTML=projectEntryRows(collection);
+    if(collection==="mothers"){const sched=$("#pigProjectMotherSchedule",host);if(sched)sched.innerHTML=motherScheduleRows()||'<tr><td colspan="3">No mothers entered.</td></tr>';}
+    scheduleSave();recalculate(false);
+  }
+  function removeProjectEntry(value) {
+    const [collection,indexText]=value.split(":");if(!projectEntryConfig[collection])return;
+    collectProjectEntryRows();scenario[collection].splice(Number(indexText),1);
+    const ids={mothers:"Mothers",breedingStock:"BreedingStock",openingBatches:"OpeningBatches"};
+    const target=$("#pigProject"+ids[collection],host);if(target)target.innerHTML=projectEntryRows(collection);
+    if(collection==="mothers"){const sched=$("#pigProjectMotherSchedule",host);if(sched)sched.innerHTML=motherScheduleRows()||'<tr><td colspan="3">No mothers entered.</td></tr>';}
+    scheduleSave();recalculate(false);
   }
   function plannedBatchRows() {
     if(!scenario.plannedBatches.length)return '<p class="pig-project-empty">No purchased batches planned. Add one only when you intend to buy pigs during this project.</p>';
@@ -369,7 +317,9 @@
       ["pcSellingPrice", "sellingPrice", settings], ["pcSaleWeight", "saleWeightKg", settings],
       ["pcLittersPerSowYear", "littersPerSowPerYear", settings],
       ["pcPigletsPerLitter", "pigletsPerLitter", settings],
-      ["pcCashAvailable", "cashAvailableUGX", settings]
+      ["pcCashAvailable", "cashAvailableUGX", settings],
+      ["pcHistoricalCost", "historicalFarmCostUGX", settings],
+      ["pcHistoricalRevenue", "historicalFarmRevenueUGX", settings]
     ];
     pairs.forEach(([id, key, object]) => {
       const el = $("#" + id, host);
@@ -427,7 +377,7 @@
     }).join("");
   }
   function breedingRows() {
-    const counts=calculateBreedingCounts(activeBatches());
+    const counts=calculateBreedingCounts();
     return BREEDING_GROUPS.map(([key,label])=>{
       const row=scenario.breedingGroups[key]||(scenario.breedingGroups[key]={formulaId:""});
       const intake=n(scenario.breedingDailyIntake?.[key]);
@@ -567,22 +517,25 @@
       capitalCosts:Array.isArray(payload.capitalCosts) ? payload.capitalCosts : [],
       savedFormulaSnapshots:Array.isArray(payload.formulas) ? payload.formulas : []
     };
+    scenario.mothers=Array.isArray(payload.mothers)?payload.mothers.map(x=>({...x})):[];
+    scenario.breedingStock=Array.isArray(payload.breedingStock)?payload.breedingStock.map(x=>({...x})):[];
+    scenario.openingBatches=Array.isArray(payload.openingBatches)?payload.openingBatches.map(x=>({...x})):[];
+    scenario.motherPlans={...(payload.motherPlans||{})};
     render();
-    statusMessage("Loaded saved plan. Current farm counts still come from live farm records.", "success");
+    statusMessage("Loaded saved plan. All farm entries belong to this independent project.", "success");
     scheduleSave();
   }
   function render() {
     if (!host || !scenario) return;
-    const batchesNow=currentGrowOutBatches();
-    const counts=calculateBreedingCounts(activeBatches());
+    const counts=calculateBreedingCounts();
     const breedingTotal=Object.values(counts).reduce((sum,value)=>sum+value,0);
-    const liveAnimals=activeBatches().reduce((sum,batch)=>sum+getLive(batch),0);
+    const liveAnimals=(scenario.openingBatches||[]).reduce((sum,row)=>sum+Math.max(0,Math.floor(number(row.liveCount))),0)+breedingTotal;
     const farmTypeOptions=[["new","Starting a new farm"],["operating","Farm already operating"],["expansion","Expanding an existing farm"]];
     host.innerHTML='<div id="pigProjectCalculatorRoot">'+
-      '<div class="pig-section-heading"><div><span class="pig-eyebrow">PIGGERY · FARM-TO-COMPLETION PLANNING</span><h1>Project Calculator</h1><p>Describe how this farm starts. The calculator follows its animals, litters, batches, costs and sales through completion.</p></div><div class="pig-project-actions"><button type="button" class="pig-btn pig-btn-outline" data-project-reset>Reload farm Variables</button><button type="button" class="pig-btn pig-btn-outline" data-project-print>Print / PDF</button><button type="button" class="pig-btn pig-btn-primary" data-save-project>Save plan to farm account</button></div></div>'+
+      '<div class="pig-section-heading"><div><span class="pig-eyebrow">PIGGERY · FARM-TO-COMPLETION PLANNING</span><h1>Project Calculator</h1><p>Describe how this farm starts. The calculator follows its animals, litters, batches, costs and sales through completion.</p></div><div class="pig-project-actions"><button type="button" class="pig-btn pig-btn-outline" data-project-reset>Reload Variables and formulas</button><button type="button" class="pig-btn pig-btn-outline" data-project-print>Print / PDF</button><button type="button" class="pig-btn pig-btn-primary" data-save-project>Save plan to farm account</button></div></div>'+
       '<p id="pigProjectSaveStatus" class="pig-project-save-status" role="status" aria-live="polite">Scenario is ready. Changes are saved on this device.</p>'+
-      '<section class="pig-panel"><div class="pig-project-heading-row"><div><h2>Saved project plans</h2><p>Open a previous plan to continue or compare it with the current farm records.</p></div><button type="button" class="pig-btn pig-btn-outline" data-refresh-saved-plans>Refresh saved plans</button></div><div id="pigProjectSavedPlans"><p class="pig-project-empty">Loading saved plans…</p></div></section>'+
-      '<section class="pig-panel"><h2>1. How this farm starts</h2><p>Tell the calculator whether this is a new farm, an operating farm or an expansion. Existing animals and their batch histories are read from Piggery records.</p><div class="pig-project-grid">'+
+      '<section class="pig-panel"><div class="pig-project-heading-row"><div><h2>Saved project plans</h2><p>Open a previous independent project plan to continue it.</p></div><button type="button" class="pig-btn pig-btn-outline" data-refresh-saved-plans>Refresh saved plans</button></div><div id="pigProjectSavedPlans"><p class="pig-project-empty">Loading saved plans…</p></div></section>'+
+      '<section class="pig-panel"><h2>1. How this farm starts</h2><p>Tell the calculator whether this is a new farm, an operating farm or an expansion. The farmer enters the opening farm position here. No operational animal records are imported.</p><div class="pig-project-grid">'+
       '<label class="pig-form-field"><span>Farm situation</span><select id="pcFarmType">'+farmTypeOptions.map(x=>'<option value="'+x[0]+'" '+(scenario.farmType===x[0]?"selected":"")+'>'+x[1]+'</option>').join("")+'</select></label>'+
       '<label class="pig-form-field"><span>Farm operating start date</span><input id="pcFarmEstablishedDate" type="date" value="'+esc(scenario.farmEstablishedDate||"")+'"></label>'+
       '<label class="pig-form-field pig-form-full"><span>Project / plan name</span><input id="pcPlanName" type="text" value="'+esc(scenario.name)+'"></label>'+
@@ -593,18 +546,15 @@
       '<label class="pig-form-field"><span>Litters per sow per year</span><select id="pcLittersPerSowYear"><option value="" '+(!scenario.settings.littersPerSowPerYear?"selected":"") +'>Select annual rate</option><option value="2.2" '+(scenario.settings.littersPerSowPerYear==="2.2"?"selected":"") +'>2.2 litters</option><option value="2.3" '+(scenario.settings.littersPerSowPerYear==="2.3"?"selected":"") +'>2.3 litters</option><option value="2.5" '+(scenario.settings.littersPerSowPerYear==="2.5"?"selected":"") +'>2.5 litters</option></select></label>'+
       '<label class="pig-form-field"><span>Farm average live-born piglets per litter (optional)</span><input id="pcPigletsPerLitter" type="number" min="1" step="1" value="'+esc(scenario.settings.pigletsPerLitter)+'" placeholder="Leave blank to enter each sow below"></label>'+
       '<label class="pig-form-field"><span>Cash available for this project (UGX)</span><input id="pcCashAvailable" type="number" min="0" step="any" value="'+esc(scenario.settings.cashAvailableUGX)+'" placeholder="Leave blank if not known"></label>'+
-      '</div><p class="pig-project-note">The farm operating date records when the business began. The projection start date is when the forward-looking budget begins. Past spending and sales come from saved farm records; they are not estimated again.</p></section>'+
-      '<section class="pig-panel"><h2>2. What is already on the farm?</h2><p>These are the saved farm batches at the start of the forecast. Opening counts, live counts, ages, dates and recorded costs are read from your Piggery records.</p>'+
-      '<div class="pig-project-stock-grid">'+metric("Animals currently on farm",fmt(liveAnimals),"All active animal groups")+
-      metric("Existing production batches",fmt(activeBatches().length),"Breeding and grow-out groups")+
-      metric("Breeding stock",fmt(breedingTotal),"Sows, boars, gilts and unclassified mothers")+
-      metric("Recorded farm spending",money(recordedCosts()),"Actual costs saved in batch records")+
-      metric("Recorded farm sales",money(recordedRevenue()),"Actual sales saved in batch records")+'</div>'+
-      '<div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Batch / group</th><th>Type</th><th>Opening animals</th><th>Live now</th><th>Age now</th><th>Started</th><th>Status</th><th>Recorded costs</th><th>Recorded sales</th></tr></thead><tbody>'+
-      (farmPositionRows()||'<tr><td colspan="9">No farm batches found. For an operating farm, first enter its existing breeding and grow-out groups in Piggery.</td></tr>')+
-      '</tbody></table></div><p class="pig-project-note">Completed and closed batches remain in this history table. Only live batches are carried forward into future feed forecasts. If a batch has no recorded age, date or cost, the calculator identifies the gap rather than guessing.</p></section>'+
+      '</div><p class="pig-project-note">The farm operating date records when the business began. The projection start date is when the forward-looking budget begins. Historical spending and sales are entered here by the farmer, not imported from operational records.</p></section>'+
+      '<section class="pig-panel"><h2>2. Enter animals present at the project start</h2><p>Enter the opening farm position here. The calculator does not import animal, batch, purchase, expense or sales records from Piggery Management.</p>'+
+      '<div class="pig-project-stock-grid">'+metric("Animals at project start",fmt(liveAnimals),"From this project’s entries")+metric("Breeding mothers",fmt(counts.openSows+counts.pregnantSows+counts.lactatingSows+counts.drySows+counts.unclassifiedSows),"Individually entered mothers")+metric("Boars and replacement gilts",fmt(counts.boars+counts.gilts),"Project breeding stock")+metric("Production batches",fmt((scenario.openingBatches||[]).length),"Manually entered batches")+'</div>'+
+      '<h3>Breeding mothers</h3><div id="pigProjectMothers">'+projectEntryRows("mothers")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-project-entry="mothers">＋ Add breeding mother</button>'+
+      '<h3>Boars and replacement gilts</h3><div id="pigProjectBreedingStock">'+projectEntryRows("breedingStock")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-project-entry="breedingStock">＋ Add boars or gilts</button>'+
+      '<h3>Existing piglet, weaner, grower and finisher batches</h3><div id="pigProjectOpeningBatches">'+projectEntryRows("openingBatches")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-project-entry="openingBatches">＋ Add existing production batch</button>'+
+      '<p class="pig-project-note">For operating farms, enter every opening group’s original and live numbers, age, origin and acquisition cost. Enter historical total spending and sales in Section 1; do not count these amounts twice.</p></section>'+
       '<section class="pig-panel"><div class="pig-project-heading-row"><div><h2>3. Daily feed intake · calculator copy</h2><p>Copied from Feed Management → Variables. Edits here apply only to this project and do not change the original intake list.</p></div><button type="button" class="pig-btn pig-btn-outline" data-project-reload-intake>Reload intake from Variables</button></div><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Age</th><th>Feed stage</th><th>Daily intake (kg/pig)</th><th>Equivalent (g/pig/day)</th></tr></thead><tbody>'+intakeRows()+'</tbody></table></div><p class="pig-project-note">Blank weeks stay blank. Missing intake is shown in the results; it is never filled with an assumed value.</p></section>'+
-      '<section class="pig-panel"><h2>4. Feed formulas by stage</h2><p>Stage ranges and saved formulas come from Piggery Variables. The calculator uses a private price copy for project testing.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Grow-out stage</th><th>Age range</th><th>Saved formula</th></tr></thead><tbody>'+stageRows()+'</tbody></table></div></section>'+
+      '<section class="pig-panel"><h2>4. Feed formulas by stage</h2><p>Stage ranges and saved formulas come from Feed Management Variables. The calculator uses a private price copy for project testing.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Grow-out stage</th><th>Age range</th><th>Saved formula</th></tr></thead><tbody>'+stageRows()+'</tbody></table></div></section>'+
       '<section class="pig-panel"><h2>5. Breeding herd and expected litters</h2><p>Breeding mothers are the source of farm-produced batches. Each sow keeps her own next-farrowing date and litter size. A sow without a recorded or entered date is not assigned a guessed litter date.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Mother group</th><th>Live animals</th><th>Daily intake (kg/animal)</th><th>Feed/day</th><th>Formula</th><th>Cost/kg</th><th>Feed cost/day</th></tr></thead><tbody>'+breedingRows()+'</tbody></table></div>'+
       '<h3>Next expected litter from each sow</h3><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Mother / batch</th><th>Current status</th><th>Next expected farrowing</th><th>Expected live-born piglets</th></tr></thead><tbody>'+(motherScheduleRows()||'<tr><td colspan="4">No individual sow profiles are registered. Register the mothers in Breeding Stock to schedule their litters.</td></tr>')+'</tbody></table></div>'+
       '<p class="pig-project-note">For pregnant or served sows, a date is filled from the recorded mating date or expected farrowing date where available. You can correct it using the farm plan. Future litters become separate projected piglet batches; later cycles are spaced using the reproduction rate selected above.</p></section>'+
@@ -629,60 +579,35 @@
     if (wrap) wrap.hidden = $("#pcSellingBasis", host)?.value !== "per_kg";
   }
   function buildPayload() {
-    syncSettingsFromInputs();
-    scenario.stages.forEach(stage => {
-      const select = $('[data-stage-formula="' + stage.id + '"]', host);
-      scenario.formulaSelections["stage:" + stage.id] = select ? select.value : (scenario.formulaSelections["stage:" + stage.id] || stage.formulaId || "");
+    syncSettingsFromInputs();collectProjectEntryRows();
+    scenario.stages.forEach(stage=>{
+      const select=$('[data-stage-formula="'+stage.id+'"]',host);
+      scenario.formulaSelections["stage:"+stage.id]=select?select.value:(scenario.formulaSelections["stage:"+stage.id]||stage.formulaId||"");
     });
-    BREEDING_GROUPS.forEach(([key]) => {
-      const formula = $('[data-group-formula="' + key + '"]', host);
-      if (formula) scenario.breedingGroups[key].formulaId = formula.value;
+    BREEDING_GROUPS.forEach(([key])=>{const select=$('[data-group-formula="'+key+'"]',host);if(select)scenario.breedingGroups[key].formulaId=select.value;});
+    collectPlannedBatches();collectExpenseRows();
+    const currentBatches=currentGrowOutBatches(),counts=calculateBreedingCounts(),additions=breedingAdditionsByGroup();
+    const groups=BREEDING_GROUPS.map(([key,label])=>({key,label,count:counts[key],additions:additions[key],formulaId:scenario.breedingGroups[key]?.formulaId||""}));
+    const motherRecords=(scenario.mothers||[]).map((x,index)=>{
+      const status=String(x.status||"unclassified").toLowerCase(),plan=scenario.motherPlans[String(x.id)]||{};
+      return {id:String(x.id||("sow-"+(index+1))),tag:String(x.tag||("Sow "+(index+1))),batchName:"Project breeding herd",
+        status,includedInForecast:["open","served","uncertain","pregnant","lactating","dry"].includes(status),
+        entryDate:String(x.entryDate||scenario.settings.startDate||""),ageWeeks:n(x.ageWeeks),purchaseCostUGX:n(x.purchaseCostUGX),
+        nextFarrowingDate:String(plan.nextFarrowingDate||""),expectedPigletsPerLitter:plan.pigletsPerLitter};
     });
-    const currentBatches = currentGrowOutBatches();
-    const breedingCounts = calculateBreedingCounts(activeBatches());
-    const ageDistribution = calculateBreedingAgeDistribution(activeBatches());
-    const groups = BREEDING_GROUPS.map(([key, label]) => ({
-      key, label, count:breedingCounts[key],
-      ageDistribution:ageDistribution[key] || [],
-      formulaId:scenario.breedingGroups[key]?.formulaId || ""
-    }));
-    collectPlannedBatches();
-    const motherRecords = activeBatches().filter(batch => batch.kind === "mothers").flatMap(batch =>
-      (Array.isArray(batch.sows) ? batch.sows : []).slice(0, getLive(batch)).map(sow => {
-        const status=String(sow.status||"unclassified").toLowerCase();
-        const plan=scenario.motherPlans[String(sow.id)]||{};
-        let inferred=String(sow.expectedFarrowingDate||"");
-        if(!inferred&&["pregnant","served"].includes(status)&&sow.lastMatingDate){
-          try{inferred=Engine.addDays(sow.lastMatingDate,114);}catch(_error){}
-        }
-        return {
-          id:String(sow.id||""),tag:String(sow.tag||sow.name||"Sow ID not recorded"),
-          batchName:String(batch.name||"Mother batch"),status,
-          includedInForecast:["open","served","uncertain","pregnant","lactating","dry"].includes(status),
-          lastMatingDate:String(sow.lastMatingDate||""),
-          lastFarrowingDate:String(sow.lastFarrowingDate||""),
-          nextFarrowingDate:plan.nextFarrowingDate!==undefined?String(plan.nextFarrowingDate||""):inferred,
-          expectedPigletsPerLitter:plan.pigletsPerLitter!==undefined?plan.pigletsPerLitter:scenario.settings.pigletsPerLitter
-        };
-      })
-    );
-    const currentFormulas = formulaList().map(formulaSnapshot);
-    const formulaSelections = { ...scenario.formulaSelections };
-    BREEDING_GROUPS.forEach(([key]) => { formulaSelections["group:" + key] = scenario.breedingGroups[key]?.formulaId || ""; });
-    return {
-      settings: { ...scenario.settings, planName:scenario.name },
-      farmType:scenario.farmType,farmEstablishedDate:scenario.farmEstablishedDate,
-      formulas:currentFormulas,
-      formulaSelections, priceOverrides:{ ...scenario.priceOverrides },
-      stages:scenario.stages.map(stage => ({ ...stage })),
-      growOutIntake:scenario.growOutIntake.slice(0,30),
-      currentBatches, breedingGroups:groups, motherRecords,
-      plannedBatches:scenario.plannedBatches.map(row=>({...row})),
-      historicalFarmCostUGX:recordedCosts(),historicalFarmRevenueUGX:recordedRevenue(),
-      breedingDailyIntake:{ ...scenario.breedingDailyIntake },
-      otherCosts:scenario.otherCosts.map(item => ({ ...item })),
-      capitalCosts:scenario.capitalCosts.map(item => ({ ...item }))
-    };
+    const formulas=formulaList().map(formulaSnapshot),formulaSelections={...scenario.formulaSelections};
+    BREEDING_GROUPS.forEach(([key])=>{formulaSelections["group:"+key]=scenario.breedingGroups[key]?.formulaId||"";});
+    const breedingPurchases=[
+      ...(scenario.mothers||[]).filter(x=>x.entryDate>scenario.settings.startDate&&n(x.purchaseCostUGX)!==null).map(x=>({name:"Breeding mother "+x.tag,date:x.entryDate,amount:Number(x.purchaseCostUGX)})),
+      ...(scenario.breedingStock||[]).filter(x=>x.entryDate>scenario.settings.startDate&&n(x.purchaseCostUGX)!==null).map(x=>({name:x.kind==="boars"?"Breeding boars":"Replacement gilts",date:x.entryDate,amount:Number(x.purchaseCostUGX)*Math.max(0,Math.floor(number(x.count)))}))
+    ];
+    return {settings:{...scenario.settings,planName:scenario.name},farmType:scenario.farmType,farmEstablishedDate:scenario.farmEstablishedDate,
+      formulas,formulaSelections,priceOverrides:{...scenario.priceOverrides},stages:scenario.stages.map(x=>({...x})),growOutIntake:scenario.growOutIntake.slice(0,30),
+      currentBatches,breedingGroups:groups,motherRecords,plannedBatches:scenario.plannedBatches.map(x=>({...x})),
+      mothers:(scenario.mothers||[]).map(x=>({...x})),motherPlans:{...scenario.motherPlans},breedingStock:(scenario.breedingStock||[]).map(x=>({...x})),
+      openingBatches:(scenario.openingBatches||[]).map(x=>({...x})),breedingPurchases,
+      historicalFarmCostUGX:number(scenario.settings.historicalFarmCostUGX),historicalFarmRevenueUGX:number(scenario.settings.historicalFarmRevenueUGX),
+      breedingDailyIntake:{...scenario.breedingDailyIntake},otherCosts:scenario.otherCosts.map(x=>({...x})),capitalCosts:scenario.capitalCosts.map(x=>({...x}))};
   }
   function recalculate(showReport = false) {
     if (!host || !scenario || !Engine) return;
@@ -755,7 +680,7 @@
     const cash=result.cashflow.map(row=>'<tr><td>'+esc(row.month)+'</td><td>'+money(row.feedCostUGX)+'</td><td>'+money(row.animalPurchaseUGX)+'</td><td>'+money(row.operatingCostUGX)+'</td><td>'+money(row.capitalCostUGX)+'</td><td><b>'+money(row.totalSpendUGX)+'</b></td></tr>').join("");
     const formulaRows=result.formulaSummaries.map(row=>'<tr><td>'+esc(row.name)+'</td><td>'+(row.costPerKg==null?"Incomplete":money(row.costPerKg)+"/kg")+'</td><td>'+(row.recipeWeightKg?fmt(row.recipeWeightKg)+" kg":"—")+'</td><td>'+(row.missing?.length?esc(row.missing.join("; ")):"Complete")+'</td></tr>').join("");
     const projectedLitterRows=(result.projectedLitters||[]).map(row=>'<tr><td>'+esc(row.sowTag)+'</td><td>'+esc(row.date)+'</td><td>'+fmt(row.expectedPiglets)+'</td><td>'+esc(row.name)+'</td></tr>').join("");
-    const growthIntakeRows=payload.growOutIntake.map((value,index)=>{
+    const growthIntakeRows=(payload.growOutIntake||[]).map((value,index)=>{
       const week=index+1,stage=payload.stages.find(item=>week>=Number(item.startWeek)&&week<=Number(item.endWeek));
       const formulaId=stage?(payload.formulaSelections["stage:"+stage.id]||stage.formulaId):"";
       const formula=formulaById(formulaId),detail=formula?Engine.formulaCost(formulaSnapshot(formula),scenario.priceOverrides):null;
@@ -837,6 +762,9 @@
       fresh.capitalCosts = scenario.capitalCosts || [];
       fresh.plannedBatches = scenario.plannedBatches || [];
       fresh.motherPlans = scenario.motherPlans || {};
+      fresh.mothers = scenario.mothers || [];
+      fresh.breedingStock = scenario.breedingStock || [];
+      fresh.openingBatches = scenario.openingBatches || [];
       fresh.farmType = scenario.farmType || fresh.farmType;
       fresh.farmEstablishedDate = scenario.farmEstablishedDate || fresh.farmEstablishedDate;
       fresh.priceOverrides = {};
@@ -848,7 +776,9 @@
   }
   function handleInput(event) {
     const target = event.target;
-    if (target.matches("[data-growout-intake]")) {
+    if (target.matches("[data-project-entry-field]")) {
+      collectProjectEntryRows();
+    } else if (target.matches("[data-growout-intake]")) {
       const week = Number(target.dataset.growoutIntake);
       if (week >= 1 && week <= 30) {
         const raw = String(target.value || "").trim();
@@ -893,7 +823,9 @@
   }
   function handleChange(event) {
     const target = event.target;
-    if (target.matches("[data-group-formula]")) {
+    if (target.matches("[data-project-entry-field]")) {
+      collectProjectEntryRows();
+    } else if (target.matches("[data-group-formula]")) {
       scenario.breedingGroups[target.dataset.groupFormula].formulaId = target.value;
       updateFormulaPriceSection();
     } else if (target.matches("[data-mother-farrow-date]") || target.matches("[data-mother-litter-size]")) {
@@ -914,7 +846,9 @@
   async function handleClick(event) {
     const button = event.target.closest("button");
     if (!button) return;
-    if (button.hasAttribute("data-project-calculate")) { collectExpenseRows(); recalculate(true); }
+    if (button.hasAttribute("data-add-project-entry")) addProjectEntry(button.dataset.addProjectEntry);
+    else if (button.hasAttribute("data-remove-project-entry")) removeProjectEntry(button.dataset.removeProjectEntry);
+    else if (button.hasAttribute("data-project-calculate")) { collectExpenseRows(); recalculate(true); }
     else if (button.hasAttribute("data-save-project")) await saveCurrentPlan();
     else if (button.hasAttribute("data-refresh-saved-plans")) await loadSavedPlans(true);
     else if (button.hasAttribute("data-load-saved-plan")) openSavedPlan(button.dataset.loadSavedPlan);
@@ -930,9 +864,8 @@
     else if (button.hasAttribute("data-add-planned-batch")) addPlannedBatch();
     else if (button.hasAttribute("data-remove-planned-batch")) removePlannedBatch(Number(button.dataset.removePlannedBatch));
   }
-  function renderInto(target, farmBatches) {
+  function renderInto(target) {
     host = target || $("#pigContent");
-    batches = Array.isArray(farmBatches) ? farmBatches.slice() : [];
     ownerId = String(feed()?.state?.ownerId || "");
     if (!Engine || !feed()) {
       host.innerHTML = '<section class="pig-panel"><h2>Project Calculator unavailable</h2><p>Feed Management has not finished loading. Refresh the Piggery page and try again.</p></section>';
@@ -962,7 +895,7 @@
   }
   window.FratelPiggeryProjectCalculator = Object.freeze({
     render:renderInto,
-    refresh(list) { if (Array.isArray(list)) batches = list.slice(); recalculate(false); },
+    refresh() { recalculate(false); },
     calculate() { return lastResult; }
   });
 })();
