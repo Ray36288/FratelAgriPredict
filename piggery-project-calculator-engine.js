@@ -151,12 +151,15 @@
       });
     }
     function addMonthlySpend(date, field, amount) {
-      if (!(amount > 0) || date < startDate || date > horizonEndDate) return;
-      const row = monthMap.get(monthKey(date));
-      if (row) {
-        row[field] += amount;
-        row.totalSpendUGX += amount;
+      if (!(amount > 0) || date < startDate) return;
+      const key=monthKey(date);
+      let row=monthMap.get(key);
+      if(!row){
+        row={month:key,feedCostUGX:0,animalPurchaseUGX:0,operatingCostUGX:0,capitalCostUGX:0,totalSpendUGX:0};
+        monthMap.set(key,row);
       }
+      row[field]+=amount;
+      row.totalSpendUGX+=amount;
     }
     function recordStageBreakdown(target, stage, priced, week, feedKg, dailyCost) {
       const stageName = String(stage?.name || "Stage not assigned");
@@ -395,11 +398,17 @@
     } else if (motherRecords.some(mother => ["open","served","uncertain","pregnant","lactating","dry"].includes(String(mother.status||"").toLowerCase()))) {
       missing.push("Select litters per sow per year and average piglets per litter to forecast future farm-produced litters.");
     }
+    // The full project continues until the last current or projected batch reaches target age.
+    const finalCompletionDate=parseDate(latestHarvestDate);
+    const projectDurationDays=finalCompletionDate
+      ?Math.max(horizonDays,(finalCompletionDate.getTime()-start.getTime())/DAY_MS+1)
+      :horizonDays;
+    const forecastDays=Math.ceil(projectDurationDays);
+
     // Breeding stock has its own calculator-only daily intake per animal and group-specific formula.
     // This prevents reproductive rations from being forced through the grow-out age/week curve.
     let breedingFeedKg = 0, breedingFeedCost = 0, breedingComplete = true;
     const breedingGroupSummaries = [];
-    const forecastDays = Math.ceil(horizonDays);
     for (const group of groups) {
       const count = positiveInt(group.count);
       const intakeRaw = breedingIntake[group.key];
@@ -484,7 +493,7 @@
     const otherCosts = Array.isArray(p.otherCosts) ? p.otherCosts : [];
     let operatingCost = 0, operatingComplete = true;
     const completionDateForCosts=parseDate(latestHarvestDate);
-    const fullProjectDays=completionDateForCosts?Math.max(horizonDays,Math.ceil((completionDateForCosts.getTime()-start.getTime())/DAY_MS)+1):horizonDays;
+    const fullProjectDays=projectDurationDays;
     const months = Math.ceil(fullProjectDays / 30.4375);
     for (const item of otherCosts) {
       const amount = item && finite(item.amount) ? Number(item.amount) : null;
@@ -526,7 +535,7 @@
     const totalKnownInvestment = knownFeedCost + plannedPurchaseCost + operatingCost + capitalCost;
     const investmentComplete = feedCostComplete && plannedPurchaseCostComplete && operatingComplete && capitalComplete;
     const totalInvestment = investmentComplete ? totalKnownInvestment : null;
-    const periodSpend = investmentComplete ? Array.from(monthMap.values()).reduce((sum, row) => sum + row.totalSpendUGX, 0) : null;
+    const periodSpend = investmentComplete ? Array.from(monthMap.values()).filter(row=>row.month<=monthKey(horizonEndDate)).reduce((sum,row)=>sum+row.totalSpendUGX,0) : null;
     const cashAvailable = finite(settings.cashAvailableUGX) ? Number(settings.cashAvailableUGX) : null;
     const fundingGap = totalInvestment === null || cashAvailable === null ? null : Math.max(0, totalInvestment - cashAvailable);
 
@@ -539,7 +548,7 @@
     const totalProjectRevenue = revenue===null ? null : historicalFarmRevenueUGX+revenue;
     const profit = totalProjectRevenue!==null && totalProjectCost!==null ? totalProjectRevenue-totalProjectCost : null;
 
-    const monthRows = Array.from(monthMap.values()).map(row => ({
+    const monthRows = Array.from(monthMap.values()).sort((a,b)=>a.month.localeCompare(b.month)).map(row => ({
       ...row,
       feedCostUGX: round(row.feedCostUGX),
       animalPurchaseUGX: round(row.animalPurchaseUGX),
