@@ -330,7 +330,7 @@
   }
   function collectPlannedBatches() {
     if(!host)return;
-    const rows=$("[data-planned-batch-row]",host);
+    const rows=$$("[data-planned-batch-row]",host);
     scenario.plannedBatches=rows.map(row=>({
       name:row.querySelector("[data-planned-name]")?.value.trim()||"",
       kind:row.querySelector("[data-planned-kind]")?.value||"weaners",
