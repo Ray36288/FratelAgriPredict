@@ -256,12 +256,27 @@
     };
   }
   function currentGrowOutBatches() {
-    return activeBatches().filter(batch => ACTIVE.has(batch.kind)).map(batch => ({
-      id:String(batch.id), name:String(batch.name || "Unnamed batch"), kind:batch.kind,
-      liveCount:getLive(batch), originalCount:number(batch.initialBirds), ageWeeks:currentAgeWeeks(batch),
-      placementDate:String(batch.placementDate||""), source:batch.sourceBatchName?"Transferred from "+batch.sourceBatchName:(batch.motherSowTag?"Farm-born · "+batch.motherSowTag:"Existing farm batch"),
-      ...batchHistory(batch)
-    })).filter(batch => batch.liveCount > 0);
+    const engine=farmEngine();
+    return activeBatches().filter(batch => ACTIVE.has(batch.kind)).map(batch => {
+      const ancestry=engine?.lineage?.(batch,batches)||[];
+      const parent=ancestry.length>1?ancestry[ancestry.length-2]:null;
+      const motherTag=String(batch.motherSowTag||"");
+      const source=batch.sourceBatchName?"Transferred from "+batch.sourceBatchName:
+        batch.sourceBatchId?"Transferred from "+String(parent?.name||"another batch"):
+        motherTag?"Farm-born litter":"Existing farm batch";
+      return {
+        id:String(batch.id), name:String(batch.name || "Unnamed batch"), kind:batch.kind,
+        liveCount:getLive(batch), originalCount:number(batch.initialBirds), ageWeeks:currentAgeWeeks(batch),
+        placementDate:String(batch.placementDate||""), source,
+        motherSowId:String(batch.motherSowId||batch.sowId||""),
+        motherSowTag:motherTag,
+        litterDate:String(batch.farrowingDate||batch.litterDate||batch.placementDate||""),
+        sourceBatchId:String(batch.sourceBatchId||batch.motherBatchId||""),
+        sourceBatchName:String(batch.sourceBatchName||parent?.name||""),
+        lineage:ancestry,
+        ...batchHistory(batch)
+      };
+    }).filter(batch => batch.liveCount > 0);
   }
   function recordedCosts() {
     const engine=farmEngine();
@@ -757,8 +772,8 @@
       metric("Production batches",fmt(result.projectedGrowOutBatchCount),fmt(result.currentBatchCount)+" current · "+fmt(result.plannedBatchCount)+" purchased · "+fmt(result.projectedLitterBatchCount||0)+" from mothers")+
       '</div><div class="pig-project-inline-summary"><span>Recorded sales: <b>'+money(result.historicalFarmRevenueUGX)+'</b></span><span>Future sales: <b>'+money(result.projectedRevenueUGX)+'</b></span><span>Additional funding gap: <b>'+money(result.additionalFundingRequiredUGX)+'</b></span><span>Final batch completion: <b>'+esc(result.projectEndDate)+'</b></span></div>'+
       (result.mothersWithoutFarrowDate?'<p class="pig-project-note">'+fmt(result.mothersWithoutFarrowDate)+' mother(s) still need a next-farrowing date. Their future litters have not been assigned guessed dates.</p>':"")+
-      '<p class="pig-project-note">Historical spending is shown separately from future spending. Existing batch costs include recorded history plus the remaining projected feed requirement. Purchase costs are counted once only.</p></section>'+
-      '<section class="pig-panel"><h2>Batch-by-batch production forecast</h2><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Batch</th><th>Origin / type</th><th>Original pigs</th><th>Live now / entering</th><th>Expected sale</th><th>Feed required</th><th>Remaining feed cost</th><th>Purchase cost</th><th>Full batch cost</th><th>Cost / pig sold</th><th>Target date</th></tr></thead><tbody>'+(cohorts||'<tr><td colspan="11">No current or future grow-out batches were included.</td></tr>')+'</tbody></table></div></section>'+
+      '<p class="pig-project-note">Historical spending is shown separately from future spending. Batch costs include recorded batch expenses plus remaining projected feed. Breeding-herd maintenance is included in the whole-project total as a shared cost, not allocated to individual litters. Purchase costs are counted once only.</p></section>'+
+      '<section class="pig-panel"><h2>Batch-by-batch production forecast</h2><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Batch</th><th>Origin / type</th><th>Original pigs</th><th>Live now / entering</th><th>Expected sale</th><th>Feed required</th><th>Remaining feed cost</th><th>Purchase cost</th><th>Direct batch cost</th><th>Direct cost / pig sold</th><th>Target date</th></tr></thead><tbody>'+(cohorts||'<tr><td colspan="11">No current or future grow-out batches were included.</td></tr>')+'</tbody></table></div></section>'+
       '<section class="pig-panel"><h2>Projected litters from individual mothers</h2><p>Only mothers with a recorded or entered next-farrowing date appear here. Later dates use the selected reproductive cycle interval.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Mother</th><th>Expected farrowing</th><th>Expected live-born piglets</th><th>Projected batch</th></tr></thead><tbody>'+(projectedLitterRows||'<tr><td colspan="4">No future litter has a date inside the selected period.</td></tr>')+'</tbody></table></div></section>'+
        '<section class="pig-panel"><h2>Grow-out feed expenditure by batch and stage</h2><p>Shows feed quantity by age stage, selected formula, formula cost per kg and resulting stage expenditure for each batch.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Batch</th><th>Stage / weeks</th><th>Formula / diet</th><th>Feed quantity</th><th>Formula cost/kg</th><th>Stage feed cost</th><th>Stage cost / harvested pig</th></tr></thead><tbody>'+(stageRows||'<tr><td colspan="7">No grow-out stage feed was forecast.</td></tr>')+'</tbody></table></div></section>'+
       '<section class="pig-panel"><h2>Reproductive output and feed budget</h2><div class="pig-project-inline-summary"><span>Total mothers on farm: <b>'+fmt(result.totalMotherCount)+'</b></span><span>Included in output forecast: <b>'+fmt(result.productiveSowCount)+'</b></span><span>Piglets per litter: <b>'+fmt(result.pigletsPerLitter)+'</b></span><span>Litters per sow/year: <b>'+(result.littersPerSowPerYear==null?"Not selected":fmt(result.littersPerSowPerYear))+'</b></span><span>Piglets per sow/year: <b>'+(result.expectedPigletsPerMotherPerYear==null?"Not calculated":fmt(result.expectedPigletsPerMotherPerYear))+'</b></span><span>Piglets per sow in period: <b>'+(result.expectedPigletsPerMotherInPeriod==null?"Not calculated":fmt(result.expectedPigletsPerMotherInPeriod))+'</b></span><span>Expected litters in period: <b>'+(result.expectedLitters==null?"Not calculated":fmt(result.expectedLitters))+'</b></span><span>Expected piglets in period: <b>'+(result.expectedPiglets==null?"Not calculated":fmt(result.expectedPiglets))+'</b></span><span>Reproductive feed cost: <b>'+money(result.breedingFeedCostUGX)+'</b></span></div><p class="pig-project-note">Piglet output = productive mothers × '+(result.pigletsPerLitter==null?"recorded piglets per litter":fmt(result.pigletsPerLitter)+" piglets per litter")+' × selected litters per sow per year × planning years. Unclassified mothers are counted in the farm total but excluded from output until their reproductive status is recorded. Piglet figures are expected born, before piglet mortality or weaning losses. Mothers without individual sow profiles are counted in the total but cannot be itemised.</p><h3>Expected piglet production from each registered mother</h3><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Mother ID</th><th>Mother batch</th><th>Reproductive status</th><th>Expected litters in period</th><th>Expected piglets per year</th><th>Expected piglets in period</th></tr></thead><tbody>'+(motherOutputRows||'<tr><td colspan="6">No individual mother profiles are recorded.</td></tr>')+'</tbody></table></div><h3>Feed expenditure by reproductive group</h3><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Reproductive group</th><th>Animals</th><th>Daily intake / animal</th><th>Total feed/day</th><th>Diet formula</th><th>Formula cost/kg</th><th>Feed for period</th><th>Feed cost for period</th><th>Feed cost / animal</th></tr></thead><tbody>'+(breedingRowsHtml||'<tr><td colspan="9">No reproductive animals are currently recorded.</td></tr>')+'</tbody></table></div></section>'+
