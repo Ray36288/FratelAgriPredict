@@ -388,7 +388,7 @@
           });
         }
       });
-    } else if (productiveSowCount > 0) {
+    } else if (motherRecords.some(mother => ["open","served","uncertain","pregnant","lactating","dry"].includes(String(mother.status||"").toLowerCase()))) {
       missing.push("Select litters per sow per year and average piglets per litter to forecast future farm-produced litters.");
     }
     // Breeding stock has its own calculator-only daily intake per animal and group-specific formula.
@@ -447,19 +447,18 @@
       sum + (motherKeys.has(group.key) ? positiveInt(group.count) : 0), 0);
     const unclassifiedMotherCount = groups.reduce((sum, group) =>
       sum + (group.key === "unclassifiedSows" ? positiveInt(group.count) : 0), 0);
-    const littersPerSowPerYear = [2.2, 2.3, 2.5].includes(Number(settings.littersPerSowPerYear))
-      ? Number(settings.littersPerSowPerYear) : null;
-    const pigletsPerLitter = finite(settings.pigletsPerLitter) && Number(settings.pigletsPerLitter) > 0
-      ? Number(settings.pigletsPerLitter) : null;
-    const expectedLitters = littersPerSowPerYear === null
-      ? null
-      : round(productiveSowCount * littersPerSowPerYear * horizonDays / 365.25, 1);
-    const expectedPigletsPerMotherPerYear = littersPerSowPerYear === null || pigletsPerLitter === null
-      ? null : round(littersPerSowPerYear * pigletsPerLitter, 1);
-    const expectedPigletsPerMotherInPeriod = expectedPigletsPerMotherPerYear === null
-      ? null : round(expectedPigletsPerMotherPerYear * horizonDays / 365.25, 1);
-    const expectedPiglets = expectedLitters === null || pigletsPerLitter === null
-      ? null : round(expectedLitters * pigletsPerLitter, 1);
+    const littersPerSowPerYear = cycleRate;
+    const pigletsPerLitter = averagePiglets;
+    const expectedLitters = littersPerSowPerYear===null
+      ? null : round(productiveSowCount*littersPerSowPerYear*horizonDays/365.25,1);
+    const expectedPigletsPerMotherPerYear = littersPerSowPerYear===null||pigletsPerLitter===null
+      ? null : round(littersPerSowPerYear*pigletsPerLitter,1);
+    const expectedPigletsPerMotherInPeriod = expectedPigletsPerMotherPerYear===null
+      ? null : round(expectedPigletsPerMotherPerYear*horizonDays/365.25,1);
+    const expectedLittersPerMotherInPeriod = littersPerSowPerYear===null
+      ? null : round(littersPerSowPerYear*horizonDays/365.25,2);
+    const expectedPiglets = expectedLitters===null||pigletsPerLitter===null
+      ? null : round(expectedLitters*pigletsPerLitter,1);
     const eligibleMotherStatuses = new Set(["open","served","uncertain","pregnant","lactating","dry"]);
     const motherOutputs = motherRecords.map(mother => {
       const status = String(mother.status || "unclassified").toLowerCase();
@@ -476,16 +475,6 @@
       };
     });
 
-    const littersPerSowPerYear = cycleRate;
-    const pigletsPerLitter = averagePiglets;
-    const expectedLitters = littersPerSowPerYear===null
-      ? null : round(productiveSowCount*littersPerSowPerYear*horizonDays/365.25,1);
-    const expectedPigletsPerMotherPerYear = littersPerSowPerYear===null||pigletsPerLitter===null
-      ? null : round(littersPerSowPerYear*pigletsPerLitter,1);
-    const expectedPigletsPerMotherInPeriod = expectedPigletsPerMotherPerYear===null
-      ? null : round(expectedPigletsPerMotherPerYear*horizonDays/365.25,1);
-    const expectedPiglets = expectedLitters===null||pigletsPerLitter===null
-      ? null : round(expectedLitters*pigletsPerLitter,1);
 
 
     const otherCosts = Array.isArray(p.otherCosts) ? p.otherCosts : [];
