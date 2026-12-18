@@ -264,7 +264,8 @@
       const historicalSold = Math.max(0, positiveInt(cohort.historicalSoldCount));
       const purchaseCost = finite(cohort.purchaseCostUGX) ? Math.max(0, Number(cohort.purchaseCostUGX)) : null;
       const acquisitionCost = purchaseCost === null ? 0 : purchaseCost;
-      const fullBatchCost = complete ? historicalCost + costTotal + acquisitionCost : null;
+      const purchaseCostComplete = cohort.requiresPurchaseCost !== true || purchaseCost !== null;
+      const fullBatchCost = complete && purchaseCostComplete ? historicalCost + costTotal + acquisitionCost : null;
       const totalBatchRevenue = revenue === null ? null : historicalRevenue + revenue;
       const pigsSoldAcrossLife = historicalSold + saleCount;
       cohorts.push({
@@ -274,7 +275,8 @@
         knownFeedKg:round(feedKgTotal,3), feedCostUGX:complete ? round(costTotal,2) : null,
         knownFeedCostUGX:round(costTotal,2), harvestDate, projectedRevenueUGX:revenue,
         historicalCostUGX:round(historicalCost), historicalRevenueUGX:round(historicalRevenue),
-        historicalSoldCount:historicalSold, purchaseCostUGX:purchaseCost,
+        historicalSoldCount:historicalSold,
+        purchaseCostUGX:purchaseCost===null?(finite(cohort.historicalPurchaseCostUGX)?Number(cohort.historicalPurchaseCostUGX):null):purchaseCost,
         batchCostUGX:fullBatchCost===null?null:round(fullBatchCost,2),
         totalBatchRevenueUGX:totalBatchRevenue===null?null:round(totalBatchRevenue,2),
         projectedBatchProfitUGX:fullBatchCost===null||totalBatchRevenue===null?null:round(totalBatchRevenue-fullBatchCost,2),
@@ -322,7 +324,7 @@
         processCohort({
           name, kind:String(row.kind || "weaners"), source:"Purchased",
           liveCount:quantity, originalCount:quantity, ageWeeks:age,
-          forecastStartDate:entryDate, purchaseCostUGX:purchaseCost,
+          forecastStartDate:entryDate, purchaseCostUGX:purchaseCost, requiresPurchaseCost:true,
           historicalCostUGX:0, historicalRevenueUGX:0
         });
       });
@@ -344,7 +346,7 @@
           processCohort({
             name:"Planned purchase batch "+plannedBatchCount,kind:"weaners",source:"Purchased",
             liveCount:newBatchSize,originalCount:newBatchSize,ageWeeks:0,
-            forecastStartDate:entryDate,purchaseCostUGX:purchaseCost
+            forecastStartDate:entryDate,purchaseCostUGX:purchaseCost,requiresPurchaseCost:true
           });
         }
       }
@@ -479,7 +481,9 @@
 
     const otherCosts = Array.isArray(p.otherCosts) ? p.otherCosts : [];
     let operatingCost = 0, operatingComplete = true;
-    const months = Math.ceil(horizonDays / 30.4375);
+    const completionDateForCosts=parseDate(latestHarvestDate);
+    const fullProjectDays=completionDateForCosts?Math.max(horizonDays,Math.ceil((completionDateForCosts.getTime()-start.getTime())/DAY_MS)+1):horizonDays;
+    const months = Math.ceil(fullProjectDays / 30.4375);
     for (const item of otherCosts) {
       const amount = item && finite(item.amount) ? Number(item.amount) : null;
       const label = String(item?.name || "Other operating cost");
