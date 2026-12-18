@@ -423,13 +423,13 @@
         missing.push(group.label + ": enter its daily feed intake per animal in the Project Calculator.");
       }
       if (count > 0 && intakeKg !== null && priced.cost === null) breedingComplete = false;
-      let projectedFeedKg = dailyFeedKg === null ? null : dailyFeedKg * horizonDays;
-      let projectedFeedCostUGX = dailyFeedCostUGX === null ? null : dailyFeedCostUGX * horizonDays;
+      let projectedFeedKg = dailyFeedKg === null ? null : dailyFeedKg * projectDurationDays;
+      let projectedFeedCostUGX = dailyFeedCostUGX === null ? null : dailyFeedCostUGX * projectDurationDays;
       if (count > 0 && dailyFeedKg !== null) breedingFeedKg += projectedFeedKg;
       if (count > 0 && dailyFeedCostUGX !== null) {
         breedingFeedCost += projectedFeedCostUGX;
         for (let day = 0; day < forecastDays; day++) {
-          const portion = Math.min(1, Math.max(0, horizonDays - day));
+          const portion = Math.min(1, Math.max(0, projectDurationDays - day));
           if (!portion) continue;
           const date = addDays(startDate, day);
           const feedForDay = dailyFeedKg * portion;
