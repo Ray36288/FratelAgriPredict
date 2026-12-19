@@ -276,35 +276,6 @@
   function farmPositionRows() {
     return currentGrowOutBatches().map(x=>'<tr><td><b>'+esc(x.name)+'</b></td><td>'+esc(x.kind)+'</td><td>'+fmt(x.originalCount)+'</td><td>'+fmt(x.liveCount)+'</td><td>'+(x.ageWeeks==null?"Not recorded":fmt(x.ageWeeks)+" weeks")+'</td><td>'+esc(x.source)+'</td><td>'+money(x.purchaseCostUGX)+'</td><td>'+money(x.historicalCostUGX)+'</td><td>'+money(x.historicalRevenueUGX)+'</td></tr>').join("");
   }
-  function motherScheduleRows() {
-    return (scenario.mothers||[]).map((x,i)=>{
-      const plan=scenario.motherPlans[String(x.id)]||{};
-      const farrowDate=String(plan.nextFarrowingDate||"");
-      const weeks=n(plan.lactationWeeks),age=n(x.ageWeeks);
-      let endDate="";
-      if(farrowDate&&weeks!==null&&Number.isInteger(weeks)&&weeks>0){
-        try{endDate=Engine.addDays(farrowDate,weeks*7);}catch(_){}
-      }
-      return '<tr><td><b data-mother-batch-name="'+esc(x.id)+'">'+esc(x.name||"Breeding group "+(i+1))+'</b><small data-mother-batch-meta="'+esc(x.id)+'">'+fmt(x.count)+' mothers · '+esc(x.status||"status not recorded")+' · age '+(age===null?"not recorded":fmt(age)+" weeks")+' · joined '+esc(x.entryDate||"not dated")+'</small></td>'+
-        '<td><input type="date" data-mother-farrow-date="'+esc(x.id)+'" value="'+esc(farrowDate)+'" aria-label="Farrowing date; last farrowing if currently lactating"></td>'+
-        '<td><input type="number" min="1" step="1" data-mother-lactation-weeks="'+esc(x.id)+'" value="'+esc(plan.lactationWeeks??"")+'" aria-label="Planned lactation duration in weeks"></td>'+
-        '<td><span data-mother-lactation-end="'+esc(x.id)+'">'+(endDate?esc(endDate):"Enter date and duration")+'</span></td>'+
-        '<td><input type="number" min="1" step="1" data-mother-litter-size="'+esc(x.id)+'" value="'+esc(plan.pigletsPerLitter??"")+'" aria-label="Expected live-born piglets per mother"></td></tr>';
-    }).join("");
-  }
-  function refreshMotherScheduleCells() {
-    $$("[data-mother-lactation-end]",host).forEach(cell=>{
-      const id=String(cell.dataset.motherLactationEnd||"");
-      const plan=scenario.motherPlans[id]||{};
-      const farrowDate=String(plan.nextFarrowingDate||"");
-      const weeks=n(plan.lactationWeeks);
-      let endDate="";
-      if(farrowDate&&weeks!==null&&Number.isInteger(weeks)&&weeks>0){
-        try{endDate=Engine.addDays(farrowDate,weeks*7);}catch(_){}
-      }
-      cell.textContent=endDate||"Enter date and duration";
-    });
-  }
   function refreshBreedingGroupCells() {
     const counts=calculateBreedingCounts();
     BREEDING_GROUPS.forEach(([key])=>{
@@ -686,7 +657,7 @@
       '<h3>Daily reproductive feed intake · project copy</h3><p class="pig-project-note">These day-by-day values are copied from Feed Management Variables. Edit them here to test this project; the original Variables remain unchanged. Empty days are not filled automatically.</p>'+
       '<details class="pig-project-details"><summary>Gestation intake curve · '+fmt(scenario.breedingCurves.gestation.length)+' days</summary><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Gestation age</th><th>Daily intake (kg/animal)</th><th>Equivalent</th></tr></thead><tbody>'+breedingCurveRows("gestation")+'</tbody></table></div></details>'+
       '<details class="pig-project-details"><summary>Lactation intake curve · <span data-lactation-curve-count>'+fmt(scenario.breedingCurves.lactation.length)+'</span> days</summary><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Lactation age</th><th>Daily intake (kg/animal)</th><th>Equivalent</th></tr></thead><tbody data-lactation-curve-body>'+breedingCurveRows("lactation")+'</tbody></table></div><button type="button" class="pig-project-secondary" data-extend-lactation-week>Add 7 lactation days</button></details>'+
-      '<h3>Farrowing and lactation plan by mother batch</h3><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Mother batch details</th><th>Farrowing date (last if lactating)</th><th>Planned lactation (weeks)</th><th>Calculated weaning date</th><th>Live-born piglets per mother</th></tr></thead><tbody>'+(motherScheduleRows()||'<tr><td colspan="5">No breeding mother batches entered yet. Add a group in Section 2 to schedule its lifecycle.</td></tr>')+'</tbody></table></div>'+
+      '<p class="pig-project-note">This timeline uses recorded reproductive events only. Individual farrowing dates, actual weaning dates and litter outcomes are not yet connected from Piggery Management, so the calculator will not invent them. Mother lifecycle and litter-level feed projections remain incomplete until those records are available.</p>'+
       '<div id="pigProjectMotherLifecyclePreview"><p class="pig-project-empty">Calculate the project to see each mother batch’s changing phase, age and feed requirement.</p></div><p class="pig-project-note">For a currently lactating batch, enter its last farrowing date. For other mother batches, enter the next expected farrowing date. The calculator adds the planned number of weeks to that farrowing date to calculate weaning, then follows the same mothers through dry/resting and the next gestation without double-counting them. Each farrowing within the selected production period creates a piglet batch whose feed follows its age-week Variables and stage formula.</p></section>'+
       '<section class="pig-panel"><h2>6. Ingredient price testing</h2><p>Change a price here to test this project only. The saved ingredient catalogue and feed formulas are not changed.</p><div id="pigProjectFormulaPrices">'+formulaPriceRows()+'</div><p id="pigProjectPriceStatus" class="pig-project-note" aria-live="polite">Only formulas selected above are shown here.</p></section>'+
       '<section class="pig-panel"><h2>7. New batches to purchase during this project</h2><p>Add one row per planned delivery or group of pigs. Enter the expected arrival date, number in the batch, age on arrival and quoted cost per pig. The calculator will not invent a repeating batch interval.</p><div id="pigProjectPlannedBatches">'+plannedBatchRows()+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-planned-batch>＋ Add a planned purchase batch</button>'+
@@ -697,7 +668,6 @@
       '<div id="pigProjectReport" hidden></div></div>';
     updateSaleWeightVisibility();
     updateFormulaPriceSection();
-    refreshMotherScheduleCells();
     recalculate(false);
     loadSavedPlans().catch(() => {});
   }
@@ -722,21 +692,15 @@
     (scenario.mothers||[]).forEach((row,index)=>{
       const label=row.name||("Breeding mother batch "+(index+1));
       const status=String(row.status||"unclassified").toLowerCase();
-      const plan=scenario.motherPlans[String(row.id)]||{};
       if(!validCount(row.count))entryMissing.push(label+": enter a whole number of mothers (at least 1).");
       if(n(row.ageWeeks)===null||Number(row.ageWeeks)<0)entryMissing.push(label+": enter the average age at project start or arrival (weeks) so mother age can be followed through the project.");
-      if(status==="lactating"&&!String(plan.nextFarrowingDate||""))entryMissing.push(label+": enter the last farrowing date for this lactating batch.");
-      if(status==="pregnant"&&!String(plan.nextFarrowingDate||""))entryMissing.push(label+": enter the expected farrowing date for this pregnant batch.");
-      if(String(plan.nextFarrowingDate||"")&&(n(plan.lactationWeeks)===null||!Number.isInteger(Number(plan.lactationWeeks))||Number(plan.lactationWeeks)<1))entryMissing.push(label+": enter the planned lactation duration in whole weeks from the farrowing date.");
       if(row.entryDate>scenario.settings.startDate&&n(row.purchaseCostUGX)===null)entryMissing.push(label+": enter the total acquisition cost for this future arrival.");
     });
-    const hasDatedProductiveMother=(scenario.mothers||[]).some(row=>{
-      const status=String(row.status||"unclassified").toLowerCase();
-      const plan=scenario.motherPlans[String(row.id)]||{};
-      return ["open","served","uncertain","pregnant","lactating","dry"].includes(status)&&!!String(plan.nextFarrowingDate||"");
-    });
-    if(hasDatedProductiveMother&&![2.2,2.3,2.5].includes(Number(scenario.settings.littersPerSowPerYear))){
-      entryMissing.push("Choose the expected litters per sow per year (2.2, 2.3 or 2.5) so repeated farrowings can be scheduled. Without this, only a single dated litter can be projected.");
+    const recordedReproductiveMothers=(scenario.mothers||[]).filter(row=>
+      ["open","served","uncertain","pregnant","lactating","dry"].includes(String(row.status||"").toLowerCase())
+    );
+    if(recordedReproductiveMothers.length){
+      entryMissing.push("Mother reproductive events are not yet connected to this calculator as farm records. No farrowing, weaning or litter dates are being assumed; mother lifecycle and litter-level projections remain incomplete.");
     }
     (scenario.breedingStock||[]).forEach((row,index)=>{
       if(!validCount(row.count))entryMissing.push((row.name||("Breeding stock batch "+(index+1)))+": enter a whole number of animals (at least 1).");
@@ -761,11 +725,11 @@
     const currentBatches=currentGrowOutBatches(),counts=calculateBreedingCounts(),additions=breedingAdditionsByGroup();
     const groups=BREEDING_GROUPS.map(([key,label])=>({key,label,count:counts[key],additions:additions[key],formulaId:scenario.breedingGroups[key]?.formulaId||""}));
     const motherRecords=(scenario.mothers||[]).map((x,index)=>{
-      const status=String(x.status||"unclassified").toLowerCase(),plan=scenario.motherPlans[String(x.id)]||{};
+      const status=String(x.status||"unclassified").toLowerCase();
       return {id:String(x.id||("mother-batch-"+(index+1))),tag:String(x.name||("Breeding group "+(index+1))),batchName:String(x.name||"Project breeding herd"),
         count:n(x.count),status,includedInForecast:["open","served","uncertain","pregnant","lactating","dry"].includes(status),
         entryDate:String(x.entryDate||scenario.settings.startDate||""),ageWeeks:n(x.ageWeeks),purchaseCostUGX:n(x.purchaseCostUGX),
-        nextFarrowingDate:String(plan.nextFarrowingDate||""),lactationWeeks:n(plan.lactationWeeks),expectedPigletsPerLitter:plan.pigletsPerLitter};
+        nextFarrowingDate:"",lactationWeeks:null,expectedPigletsPerLitter:null};
     });
     const formulas=formulaList().map(formulaSnapshot),formulaSelections={...scenario.formulaSelections};
     BREEDING_GROUPS.forEach(([key])=>{formulaSelections["group:"+key]=scenario.breedingGroups[key]?.formulaId||"";});
@@ -779,7 +743,7 @@
         gestation:scenario.breedingCurves.gestation.slice(),
         lactation:scenario.breedingCurves.lactation.slice()
       },entryMissing,entryComplete:entryMissing.length===0,plannedBatches:scenario.plannedBatches.map(x=>({...x})),
-      mothers:(scenario.mothers||[]).map(x=>({...x})),motherPlans:{...scenario.motherPlans},breedingStock:(scenario.breedingStock||[]).map(x=>({...x})),
+      mothers:(scenario.mothers||[]).map(x=>({...x})),breedingStock:(scenario.breedingStock||[]).map(x=>({...x})),
       openingBatches:(scenario.openingBatches||[]).map(x=>({...x})),breedingPurchases,
       historicalFarmCostUGX:number(scenario.settings.historicalFarmCostUGX),historicalFarmRevenueUGX:number(scenario.settings.historicalFarmRevenueUGX),
       breedingDailyIntake:{ ...scenario.breedingDailyIntake },otherCosts:scenario.otherCosts.map(x=>({...x})),capitalCosts:scenario.capitalCosts.map(x=>({...x}))};
@@ -821,10 +785,10 @@
     ).join("");
     const unscheduled=batches.filter(batch=>!events.some(event=>String(event.motherId)===String(batch.id))).map(batch=>
       '<tr><td><b>'+esc(batch.name||"Breeding mother batch")+'</b></td><td>'+fmt(batch.count)+'</td>'+
-      '<td>'+esc(batch.status||"Status not recorded")+'</td><td colspan="7">No dated farrowing lifecycle is available yet. Enter the appropriate expected / last farrowing date and lactation duration above.</td></tr>'
+      '<td>'+esc(batch.status||"Status not recorded")+'</td><td colspan="7">No recorded farrowing event is linked to this calculator yet. The system will not create a farrowing date or litter from an assumed schedule.</td></tr>'
     ).join("");
     return '<div class="pig-project-lifecycle-preview"><h3>Live mother lifecycle and feed forecast</h3>'+
-      '<p class="pig-project-note">The opening batch count and age come from Section 2. Mother age advances through the forecast; the same mothers move between reproductive phases, and feed is costed under the formula selected for each phase. Each dated farrowing adds a separate piglet batch with its own age-based grow-out feed forecast.</p>'+
+      '<p class="pig-project-note">The opening mother count and age come from Section 2. Actual reproductive events must come from farm records. Until those records are connected, the calculator does not invent phase dates, litter counts or weaning dates.</p>'+
       '<div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Mother batch</th><th>Mothers</th><th>Phase at project start</th><th>Gestation starts</th><th>Farrowing</th><th>Planned lactation</th><th>Calculated weaning</th><th>Age at weaning</th><th>Age at final completion</th><th>Lifecycle steps</th></tr></thead><tbody>'+(eventRows+unscheduled||'<tr><td colspan="10">Add a mother batch and enter its farrowing plan to see the lifecycle.</td></tr>')+'</tbody></table></div>'+
       '<h4>Feed requirement as mothers move between phases</h4><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Reproductive phase</th><th>Maximum mothers</th><th>Average intake / mother / day</th><th>Total phase feed</th><th>Selected formula</th><th>Formula cost/kg</th><th>Phase feed cost</th></tr></thead><tbody>'+(phaseRows||'<tr><td colspan="7">No reproductive-phase feed has been scheduled yet.</td></tr>')+'</tbody></table></div></div>';
   }
@@ -1057,13 +1021,6 @@
         const grams=$('[data-breeding-curve-grams="'+section+':'+day+'"]',host);
         if(grams)grams.textContent=raw===""?"—":fmt(Number(raw)*1000)+" g";
       }
-    } else if (target.matches("[data-mother-farrow-date]") || target.matches("[data-mother-lactation-weeks]") || target.matches("[data-mother-litter-size]")) {
-      const id=String(target.dataset.motherFarrowDate||target.dataset.motherLactationWeeks||target.dataset.motherLitterSize);
-      const plan=scenario.motherPlans[id]||(scenario.motherPlans[id]={});
-      if(target.matches("[data-mother-farrow-date]"))plan.nextFarrowingDate=target.value;
-      else if(target.matches("[data-mother-lactation-weeks]"))plan.lactationWeeks=target.value;
-      else plan.pigletsPerLitter=target.value;
-      refreshMotherScheduleCells();
     } else if (target.matches("[data-planned-batch-row] input, [data-planned-batch-row] select")) {
       collectPlannedBatches();
     } else if (target.matches("[data-price-formula]")) {
@@ -1099,13 +1056,6 @@
         const grams=$('[data-breeding-curve-grams="'+section+':'+day+'"]',host);
         if(grams)grams.textContent=raw===""?"—":fmt(Number(raw)*1000)+" g";
       }
-    } else if (target.matches("[data-mother-farrow-date]") || target.matches("[data-mother-lactation-weeks]") || target.matches("[data-mother-litter-size]")) {
-      const id=String(target.dataset.motherFarrowDate||target.dataset.motherLactationWeeks||target.dataset.motherLitterSize);
-      const plan=scenario.motherPlans[id]||(scenario.motherPlans[id]={});
-      if(target.matches("[data-mother-farrow-date]"))plan.nextFarrowingDate=target.value;
-      else if(target.matches("[data-mother-lactation-weeks]"))plan.lactationWeeks=target.value;
-      else plan.pigletsPerLitter=target.value;
-      refreshMotherScheduleCells();
     } else if (target.matches("[data-planned-batch-row] input, [data-planned-batch-row] select")) {
       collectPlannedBatches();
     } else if (target.matches("[data-expense-row] input, [data-expense-row] select")) {
