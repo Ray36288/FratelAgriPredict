@@ -337,7 +337,10 @@ async function editSow(d){
  const sow=(b.sows||[]).find(x=>x.id===d.sowId);if(!sow)throw Error("Sow record not found.");
  const tag=d.tag.trim();if(!tag)throw Error("Enter a physical sow ID or ear tag.");
  if(batches.some(group=>(group.sows||[]).some(item=>String(item.tag).toLowerCase()===tag.toLowerCase()&&item.id!==sow.id)))throw Error("That sow ID already exists on this farm.");
- Object.assign(sow,{tag,name:d.name.trim()||tag,breed:d.breed.trim()||b.breed||"",birthDate:d.birthDate||null,parity:num(d.parity),status:d.status||"open",lastMatingDate:d.lastMatingDate||null,expectedFarrowingDate:d.expectedFarrowingDate||null,expectedFarrowingDateEstimated:false,gestationWeek:d.gestationWeek===""?null:Number(d.gestationWeek),notes:d.notes||"",dailyFeedKgPerDay:d.dailyFeedKgPerDay===""?null:Number(d.dailyFeedKgPerDay),feedCostPerKgUGX:d.feedCostPerKgUGX===""?null:Number(d.feedCostPerKgUGX),identityStatus:"confirmed",provisionalIdentity:false});
+ const nextExpectedFarrowingDate=d.expectedFarrowingDate||null;
+ const expectedFarrowingDateChanged=nextExpectedFarrowingDate!==String(sow.expectedFarrowingDate||"")&&nextExpectedFarrowingDate!==null;
+ const expectedDateIsEstimated=expectedFarrowingDateChanged?false:(sow.expectedFarrowingDateEstimated===true);
+ Object.assign(sow,{tag,name:d.name.trim()||tag,breed:d.breed.trim()||b.breed||"",birthDate:d.birthDate||null,parity:num(d.parity),status:d.status||"open",lastMatingDate:d.lastMatingDate||null,expectedFarrowingDate:nextExpectedFarrowingDate,expectedFarrowingDateEstimated:expectedDateIsEstimated,gestationWeek:d.gestationWeek===""?null:Number(d.gestationWeek),notes:d.notes||"",dailyFeedKgPerDay:d.dailyFeedKgPerDay===""?null:Number(d.dailyFeedKgPerDay),feedCostPerKgUGX:d.feedCostPerKgUGX===""?null:Number(d.feedCostPerKgUGX),identityStatus:"confirmed",provisionalIdentity:false});
  if(sow.status==="pregnant"&&!sow.expectedFarrowingDate&&sow.lastMatingDate){sow.expectedFarrowingDate=E.addDays(sow.lastMatingDate,114);sow.expectedFarrowingDateEstimated=true;}
  if(["open","lactating","dry"].includes(sow.status)){sow.expectedFarrowingDate=null;sow.expectedFarrowingDateEstimated=false;}
  await saveBatch(b);view=sow.status==="pregnant"?"pregnant":"breeding";render();notify("Sow "+tag+" updated.");
@@ -350,7 +353,7 @@ async function addLitter(d){
  const tag=d.sowTag.trim();if(!tag)throw Error("Enter the biological mother's ID.");
  let sow=(b.sows||[]).find(x=>String(x.tag).toLowerCase()===tag.toLowerCase());
  if(!sow){if((b.sows||[]).length>=live(b))throw Error("Register this sow only after correcting the number of live mothers in the batch.");sow={id:id("sow"),tag,name:tag,breed:b.breed||"",parity:0,status:"open"};b.sows.push(sow);}
- sow.parity=num(sow.parity)+1;sow.lastFarrowingDate=d.date;sow.status="lactating";sow.expectedFarrowingDate=null;
+ sow.parity=num(sow.parity)+1;sow.lastFarrowingDate=d.date;sow.status="lactating";sow.expectedFarrowingDate=null;sow.expectedFarrowingDateEstimated=false;
  const litterId=id("litter"),name="Litter "+tag+" · "+d.date;
  const child={id:id("pigbatch"),name,kind:"piglets",breed:b.breed||"",placementDate:d.date,initialBirds:alive,initialAgeWeeks:0,ageRecordedOn:d.date,status:"active",motherBatchId:b.id,motherBatchName:b.name,motherSowId:sow.id,motherSowTag:sow.tag,boarTag:d.boarTag.trim(),sourceBatchId:b.id,sourceBatchName:b.name,litterId,totalBorn:total,bornAlive:alive,stillborn:still,mummified:mum,farrowingDate:d.date,notes:d.notes||"",records:[]};
  b.records.push({id:id("pigrec"),type:"farrowing",date:d.date,quantity:0,totalBorn:total,bornAlive:alive,stillborn:still,mummified:mum,sowId:sow.id,sowTag:sow.tag,boarTag:child.boarTag,litterId,litterBatchName:name,description:"Farrowing recorded for "+sow.tag,notes:d.notes||""});
