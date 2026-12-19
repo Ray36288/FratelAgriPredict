@@ -271,7 +271,7 @@
   function motherScheduleRows() {
     return (scenario.mothers||[]).map((x,i)=>{
       const plan=scenario.motherPlans[String(x.id)]||{};
-      return '<tr><td><b>'+esc(x.name||"Breeding group "+(i+1))+'</b><small>'+fmt(x.count)+' mothers · '+esc(x.status||"status not recorded")+' · joined '+esc(x.entryDate||"not dated")+'</small></td>'+
+      return '<tr><td><b data-mother-batch-name="'+esc(x.id)+'">'+esc(x.name||"Breeding group "+(i+1))+'</b><small data-mother-batch-meta="'+esc(x.id)+'">'+fmt(x.count)+' mothers · '+esc(x.status||"status not recorded")+' · joined '+esc(x.entryDate||"not dated")+'</small></td>'+
         '<td><input type="date" data-mother-farrow-date="'+esc(x.id)+'" value="'+esc(plan.nextFarrowingDate||"")+'"></td>'+
         '<td><input type="number" min="1" step="1" data-mother-litter-size="'+esc(x.id)+'" value="'+esc(plan.pigletsPerLitter??"")+'"></td></tr>';
     }).join("");
@@ -290,6 +290,25 @@
       const costCell=$('[data-breeding-cost="'+key+'"]',host);
       if(dailyCell)dailyCell.textContent=dailyFeed===null?"Not entered":fmt(dailyFeed)+" kg/day";
       if(costCell)costCell.textContent=dailyFeed===null||cost===null?"Not priced":money(dailyFeed*cost);
+    });
+    const openingMothers=counts.openSows+counts.pregnantSows+counts.lactatingSows+counts.drySows+counts.unclassifiedSows;
+    const openingBreeding=counts.boars+counts.gilts;
+    const openingProduction=(scenario.openingBatches||[]).reduce((sum,row)=>sum+Math.max(0,Math.floor(number(row.liveCount))),0);
+    const metricValues={
+      "opening-animal-count":openingMothers+openingBreeding+openingProduction,
+      "opening-mother-count":openingMothers,
+      "opening-breeding-count":openingBreeding,
+      "opening-production-count":(scenario.openingBatches||[]).length
+    };
+    Object.entries(metricValues).forEach(([key,value])=>{
+      const target=$('[data-project-metric="'+key+'"]',host);
+      if(target)target.textContent=fmt(value);
+    });
+    (scenario.mothers||[]).forEach((row,index)=>{
+      const name=$('[data-mother-batch-name="'+CSS.escape(String(row.id))+'"]',host);
+      const meta=$('[data-mother-batch-meta="'+CSS.escape(String(row.id))+'"]',host);
+      if(name)name.textContent=row.name||("Breeding group "+(index+1));
+      if(meta)meta.textContent=fmt(row.count)+" mothers · "+(row.status||"status not recorded")+" · joined "+(row.entryDate||"not dated");
     });
   }
   function addProjectEntry(collection) {
@@ -378,8 +397,8 @@
       if (el) object[key] = el.value;
     });
   }
-  function metric(label, value, note) {
-    return '<article class="pig-project-metric"><small>' + esc(label) + '</small><strong>' + esc(value) + '</strong><span>' + esc(note || "") + '</span></article>';
+  function metric(label, value, note, key = "") {
+    return '<article class="pig-project-metric"><small>' + esc(label) + '</small><strong' + (key ? ' data-project-metric="' + esc(key) + '"' : '') + '>' + esc(value) + '</strong><span>' + esc(note || "") + '</span></article>';
   }
   function statusMessage(text, kind = "") {
     const status = $("#pigProjectStatus", host);
@@ -603,7 +622,7 @@
       '<label class="pig-form-field"><span>Sales already received (UGX)</span><input id="pcHistoricalRevenue" type="number" min="0" step="any" value="'+esc(scenario.settings.historicalFarmRevenueUGX)+'" placeholder="Enter total actual sales to date"></label>'+
       '</div><p class="pig-project-note">The farm operating date records when the business began. The projection start date is when the forward-looking budget begins. Historical spending and sales are entered here by the farmer, not imported from operational records.</p></section>'+
       '<section class="pig-panel"><h2>2. Enter animal batches present at the project start</h2><p>Enter groups of animals here rather than registering pigs one at a time. Split a group only when its stage, reproductive status, age or expected farrowing schedule differs. These entries are kept separate from Piggery Management records.</p>'+
-      '<div class="pig-project-stock-grid">'+metric("Animals at project start",fmt(liveAnimals),"From this project’s entries")+metric("Breeding mothers",fmt(counts.openSows+counts.pregnantSows+counts.lactatingSows+counts.drySows+counts.unclassifiedSows),"Entered as mother batches")+metric("Boars and replacement gilts",fmt(counts.boars+counts.gilts),"Entered as stock batches")+metric("Production batches",fmt((scenario.openingBatches||[]).length),"Manually entered batches")+'</div>'+
+      '<div class="pig-project-stock-grid">'+metric("Animals at project start",fmt(liveAnimals),"From this project’s entries","opening-animal-count")+metric("Breeding mothers",fmt(counts.openSows+counts.pregnantSows+counts.lactatingSows+counts.drySows+counts.unclassifiedSows),"Entered as mother batches","opening-mother-count")+metric("Boars and replacement gilts",fmt(counts.boars+counts.gilts),"Entered as stock batches","opening-breeding-count")+metric("Production batches",fmt((scenario.openingBatches||[]).length),"Manually entered batches","opening-production-count")+'</div>'+
       '<h3>Breeding mother batches</h3><p class="pig-project-note">Enter one group for mothers with the same reproductive status, approximate age and expected farrowing schedule. Create separate groups when these details differ.</p><div id="pigProjectMothers">'+projectEntryRows("mothers")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-project-entry="mothers">＋ Add breeding mother batch</button>'+
       '<h3>Boars and replacement gilt batches</h3><div id="pigProjectBreedingStock">'+projectEntryRows("breedingStock")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-project-entry="breedingStock">＋ Add breeding stock batch</button>'+
       '<h3>Existing piglet, weaner, grower and finisher batches</h3><div id="pigProjectOpeningBatches">'+projectEntryRows("openingBatches")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-project-entry="openingBatches">＋ Add existing production batch</button>'+
@@ -714,7 +733,7 @@
           '</div><div class="pig-project-inline-summary"><span>Farm established: <b>'+esc(scenario.farmEstablishedDate||"Not recorded")+'</b></span><span>Forecast finishes: <b>'+esc(result.projectEndDate)+'</b></span><span>Projected feed: <b>'+fmt(result.totalKnownFeedKg)+' kg</b></span><span>Funding gap: <b>'+money(result.additionalFundingRequiredUGX)+'</b></span></div>' +
           (result.mothersWithoutFarrowDate?'<p class="pig-project-note">'+fmt(result.mothersWithoutFarrowDate)+' mother(s) have no next-farrowing date. Their dates were not guessed, so their future litters are not yet included as dated batches.</p>':"")+
           (result.mothersWithoutLitterSize?'<p class="pig-project-note">'+fmt(result.mothersWithoutLitterSize)+' mother(s) still need an expected live-born piglet count per litter. Their offspring batches are not forecast until this is entered.</p>':"")+
-          (result.missingInputs.length ? '<p class="pig-project-note">Some information is still missing. The calculator has not filled blank ages, intake values, prices or dates with assumptions.</p>' : '<p class="pig-project-success">The entered farm and batch information is complete for this projection.</p>');
+          (result.missingInputs.length ? '<p class="pig-project-note">Complete these items to finish the estimate. The calculator has not filled missing values with assumptions.</p><ul class="pig-project-warning-list">'+result.missingInputs.map(item=>'<li>'+esc(item)+'</li>').join("")+'</ul>' : '<p class="pig-project-success">The entered farm and batch information is complete for this projection.</p>');
       }
       statusMessage(complete ? "The project estimate has been recalculated." : "Known figures recalculated; blank inputs remain unpriced.", complete ? "success" : "");
       if (showReport) renderReport(result, payload);
@@ -771,6 +790,7 @@
       return '<tr><td>Grow-out · Week '+week+'</td><td>'+esc(stage?.name||"Stage not assigned")+'</td><td>'+(n(value)==null?"Not entered":fmt(value)+" kg")+'</td><td>'+(n(value)==null?"—":fmt(Number(value)*1000)+" g")+'</td><td>'+esc(formula?.name||"Formula not assigned")+'</td><td>'+(detail?.costPerKg==null?"Not priced":money(detail.costPerKg)+"/kg")+'</td></tr>';
     }).join("");
     const breederIntakeRows=(result.breedingGroups||[]).map(row=>'<tr><td>'+esc(row.label)+'</td><td>'+fmt(row.count)+'</td><td>'+(row.intakeKgPerAnimalPerDay==null?"Not entered":fmt(row.intakeKgPerAnimalPerDay)+" kg")+'</td><td>'+(row.dailyFeedKg==null?"—":fmt(row.dailyFeedKg)+" kg")+'</td><td>'+esc(row.formulaName)+'</td><td>'+(row.formulaCostPerKg==null?"Not priced":money(row.formulaCostPerKg)+"/kg")+'</td></tr>').join("");
+    const missingInputRows=(result.missingInputs||[]).map(item=>'<li>'+esc(item)+'</li>').join("");
     report.hidden=false;
     report.innerHTML=
       '<section class="pig-panel pig-project-report-heading"><div><span class="pig-eyebrow">FRATELAGRIPREDICT · PIGGERY</span><h2>'+esc(scenario.name)+'</h2><p>Farm started '+esc(scenario.farmEstablishedDate||"date not recorded")+' · forecast '+esc(result.startDate)+' to '+esc(result.horizonEndDate)+' · final batch completion '+esc(result.projectEndDate)+'</p></div><button type="button" class="pig-btn pig-btn-outline" data-project-print>Print / PDF</button></section>'+
@@ -797,7 +817,8 @@
       '<section class="pig-panel"><h2>Ingredient procurement requirement</h2><p>Calculated using the grow-out and reproductive diets selected for this project.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Ingredient</th><th>Estimated quantity</th><th>Scenario price</th><th>Estimated cost</th></tr></thead><tbody>'+(ingredients||'<tr><td colspan="4">Ingredient requirements are not complete yet.</td></tr>')+'</tbody></table></div></section>'+
       '<section class="pig-panel"><h2>Formula cost comparison</h2><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Saved formula</th><th>Scenario cost/kg</th><th>Recipe weight</th><th>Price status</th></tr></thead><tbody>'+formulaRows+'</tbody></table></div></section>'+
       '<section class="pig-panel"><h2>Monthly cash requirement through final completion</h2><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Month</th><th>Feed cost</th><th>Animal purchases</th><th>Operating costs</th><th>Capital costs</th><th>Total spend</th></tr></thead><tbody>'+cash+'</tbody></table></div></section>'+
-      '<section class="pig-panel"><h2>Daily feed intake sheet · calculator copy</h2><p>This final schedule is the intake used by this report. Grow-out values are by age week; reproductive values are by animal group. Calculator changes do not update Feed Management Variables.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Animal group / age</th><th>Stage / group</th><th>Animals</th><th>Daily intake per animal</th><th>Total feed per day</th><th>Formula / diet</th><th>Formula cost/kg</th></tr></thead><tbody>'+growthIntakeRows+breederIntakeRows+'</tbody></table></div></section>';
+      '<section class="pig-panel"><h2>Daily feed intake sheet · calculator copy</h2><p>This final schedule is the intake used by this report. Grow-out values are by age week; reproductive values are by animal group. Calculator changes do not update Feed Management Variables.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Animal group / age</th><th>Stage / group</th><th>Animals</th><th>Daily intake per animal</th><th>Total feed per day</th><th>Formula / diet</th><th>Formula cost/kg</th></tr></thead><tbody>'+growthIntakeRows+breederIntakeRows+'</tbody></table></div></section>'+
+      '<section class="pig-panel"><h2>Information still required</h2>'+(missingInputRows?'<ul class="pig-project-warning-list">'+missingInputRows+'</ul>':'<p class="pig-project-success">No missing project inputs were identified.</p>')+'</section>';
   }
 
   function addExpense(kind) {
