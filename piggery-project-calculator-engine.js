@@ -631,6 +631,7 @@
       const status = motherStatus(mother);
       const count = motherCountOf(mother);
       const entryDate = String(mother.entryDate || startDate);
+      const ageBaselineDate = entryDate > startDate ? entryDate : startDate;
       const enteredAgeWeeks = finite(mother.ageWeeks) && Number(mother.ageWeeks) >= 0 ? Number(mother.ageWeeks) : null;
       const rawFarrowDate = motherFarrowDate(mother);
       const hasFarrowDate = !!parseDate(rawFarrowDate);
@@ -646,6 +647,17 @@
         breedingComplete = false;
         missing.push((mother.tag || "A breeding mother batch") + ": enter the planned lactation duration in whole weeks, counted from farrowing.");
       }
+      if (farrowDates.length > 1 && cycleDays !== null && gestationDays > 0 && lactationDays !== null &&
+          cycleDays < gestationDays + lactationDays) {
+        const overlapDays = Math.ceil(gestationDays + lactationDays - cycleDays);
+        breedingComplete = false;
+        missing.push((mother.tag || "A breeding mother batch") + ": the selected " +
+          String(cycleRate) + " litters per sow per year gives an estimated " +
+          String(Math.round(cycleDays)) + "-day farrowing interval, shorter than the " +
+          String(gestationDays) + " gestation days plus " + String(lactationDays) +
+          " planned lactation days. This overlaps by about " + String(overlapDays) +
+          " day(s); adjust the lactation duration or reproductive cycle rate.");
+      }
       if ((status === "pregnant" || status === "lactating") && !gestationDays) {
         breedingComplete = false;
         missing.push("The Gestation Variables curve is not available. Enter the daily gestation intake values in Feed Management Variables.");
@@ -653,7 +665,7 @@
 
       const getAgeAt = date => {
         if (enteredAgeWeeks === null) return null;
-        const elapsed = dateDifference(entryDate, date);
+        const elapsed = dateDifference(ageBaselineDate, date);
         return elapsed === null ? null : round(enteredAgeWeeks + elapsed / 7, 2);
       };
 
