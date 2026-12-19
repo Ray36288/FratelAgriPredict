@@ -101,6 +101,7 @@
     const groups = Array.isArray(p.breedingGroups) ? p.breedingGroups : [];
     const breedingIntake = p.breedingDailyIntake || {};
     const monthMap = new Map();
+    const dailySpendMap = new Map();
     const monthCount = Math.ceil(horizonDays / 30.4375);
     const monthCursor = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1));
     for (let i = 0; i < monthCount; i++) {
@@ -153,6 +154,7 @@
     }
     function addMonthlySpend(date, field, amount) {
       if (!(amount > 0) || date < startDate) return;
+      dailySpendMap.set(date, (dailySpendMap.get(date) || 0) + amount);
       const key=monthKey(date);
       let row=monthMap.get(key);
       if(!row){
@@ -438,10 +440,14 @@
       return dates;
     }
 
-    const eligibleMotherRecords = motherRecords.filter(mother => mother.includedInForecast);
+    const motherForecastStatuses=new Set(["open","served","uncertain","pregnant","lactating","dry"]);
+    const isMotherIncluded=mother=>mother.includedInForecast===undefined
+      ?motherForecastStatuses.has(motherStatus(mother))
+      :mother.includedInForecast===true;
+    const eligibleMotherRecords = motherRecords.filter(isMotherIncluded);
     for (const mother of motherRecords) {
       const status = motherStatus(mother);
-      const included = !!mother.includedInForecast;
+      const included = isMotherIncluded(mother);
       const rawFarrowDate = motherFarrowDate(mother);
       const id = String(mother.id || mother.tag || "");
       if (!included) continue;
@@ -515,7 +521,7 @@
     const lifecyclePhaseKeys = new Set(["openSows", "pregnantSows", "lactatingSows", "drySows"]);
     const groupByKey = new Map(groups.map(group => [group.key, group]));
     for (const group of groups) {
-      if (lifecyclePhaseKeys.has(group.key)) continue;
+      if (lifecyclePhaseKeys.has(group.key) && eligibleMotherRecords.length) continue;
       const startCount = positiveInt(group.count);
       const additions = (Array.isArray(group.additions) ? group.additions : [])
         .filter(row => parseDate(String(row.date || "")) && String(row.date) >= startDate && String(row.date) <= horizonEndDate)
@@ -568,25 +574,27 @@
         formulaCostPerKg: priced.cost,
         projectedFeedKg: projectedFeedKg === null ? null : round(projectedFeedKg, 3),
         projectedFeedCostUGX: projectedFeedCostUGX === null ? null : round(projectedFeedCostUGX),
-        feedCostPerAnimalUGX: animalDays > 0 && projectedFeedCostUGX !== null ? round(projectedFeedCostUGX / animalDays) : null,
+        feedCostPerAnimalUGX: (liveCount || startCount) > 0 && projectedFeedCostUGX !== null ? round(projectedFeedCostUGX / (liveCount || startCount)) : null,
         complete
       });
     }
 
     const reproductivePhaseSummaries = new Map();
-    for (const key of lifecyclePhaseKeys) {
-      const group = groupByKey.get(key) || { key, label: key };
-      const formulaId = group.formulaId || selections["group:" + key] || "";
-      reproductivePhaseSummaries.set(key, {
-        key, label: group.label || key, count: 0, maxCount: 0,
-        dailyFeedKg: 0, dailyFeedCostUGX: 0, dailyComplete: true,
-        projectedFeedKg: 0, projectedFeedCostUGX: 0,
-        feedKgComplete: true, feedCostComplete: true,
-        animalDays: 0, weightedIntakeKg: 0,
-        formulaId: formulaId || "", formulaName: "Formula not assigned",
-        formulaCostPerKg: null, formula: null,
-        complete: true
-      });
+    if (eligibleMotherRecords.length) {
+      for (const key of lifecyclePhaseKeys) {
+        const group = groupByKey.get(key) || { key, label: key };
+        const formulaId = group.formulaId || selections["group:" + key] || "";
+        reproductivePhaseSummaries.set(key, {
+          key, label: group.label || key, count: 0, maxCount: 0,
+          dailyFeedKg: 0, dailyFeedCostUGX: 0, dailyComplete: true,
+          projectedFeedKg: 0, projectedFeedCostUGX: 0,
+          feedKgComplete: true, feedCostComplete: true,
+          animalDays: 0, weightedIntakeKg: 0,
+          formulaId: formulaId || "", formulaName: "Formula not assigned",
+          formulaCostPerKg: null, formula: null,
+          complete: true
+        });
+      }
     }
 
     function phaseOnDate(date, farrowDates, initialStatus, lactationDays) {
@@ -609,7 +617,7 @@
       }
       if (hasCompletedFarrowing) return { key: "drySows", dayIndex: null };
       if (initialStatus === "dry") return { key: "drySows", dayIndex: null };
-      if (["open", "served", "uncertain", "pregnant"].includes(initialStatus)) {
+      if (["open", "served", "uncertain"].includes(initialStatus)) {
         return { key: "openSows", dayIndex: null };
       }
       return null;
@@ -784,8 +792,8 @@
         formulaCostPerKg: summary.formulaCostPerKg,
         projectedFeedKg: summary.feedKgComplete ? round(summary.projectedFeedKg, 3) : null,
         projectedFeedCostUGX: summary.feedCostComplete ? round(summary.projectedFeedCostUGX) : null,
-        feedCostPerAnimalUGX: summary.animalDays > 0 && summary.feedCostComplete
-          ? round(summary.projectedFeedCostUGX / summary.animalDays) : null,
+        feedCostPerAnimalUGX: summary.maxCount > 0 && summary.feedCostComplete
+          ? round(summary.projectedFeedCostUGX / summary.maxCount) : null,
         complete: summary.complete && summary.feedKgComplete && summary.feedCostComplete
       });
     }
@@ -794,13 +802,22 @@
     const eligibleStatuses=new Set(["open","served","uncertain","pregnant","lactating","dry"]);
     const projectMothers=Array.isArray(p.motherRecords)?p.motherRecords:[];
     const motherHeadcount=mother=>mother.count===undefined?1:positiveInt(mother.count);
+    const motherRecordsAreBatches=projectMothers.length>0&&projectMothers.every(mother=>mother.count!==undefined);
     const datedMotherCount=projectMothers.filter(m=>eligibleStatuses.has(String(m.status||"").toLowerCase())&&parseDate(String(m.entryDate||startDate))&&String(m.entryDate||startDate)<=horizonEndDate).reduce((sum,m)=>sum+motherHeadcount(m),0);
-    const productiveSowCount=projectMothers.length?datedMotherCount:groups.reduce((sum,g)=>sum+(reproductiveKeys.has(g.key)?positiveInt(g.count):0),0);
-    const totalMotherCount=projectMothers.length?projectMothers.filter(m=>parseDate(String(m.entryDate||startDate))&&String(m.entryDate||startDate)<=horizonEndDate).reduce((sum,m)=>sum+motherHeadcount(m),0):groups.reduce((sum,g)=>sum+(motherKeys.has(g.key)?positiveInt(g.count):0),0);
-    const unclassifiedMotherCount=projectMothers.length?projectMothers.filter(m=>String(m.status||"").toLowerCase()==="unclassified").reduce((sum,m)=>sum+motherHeadcount(m),0):groups.reduce((sum,g)=>sum+(g.key==="unclassifiedSows"?positiveInt(g.count):0),0);
+    const groupMotherCount=groups.reduce((sum,g)=>sum+(motherKeys.has(g.key)?positiveInt(g.count):0),0);
+    const groupProductiveCount=groups.reduce((sum,g)=>sum+(reproductiveKeys.has(g.key)?positiveInt(g.count):0),0);
+    const groupUnclassifiedCount=groups.reduce((sum,g)=>sum+(g.key==="unclassifiedSows"?positiveInt(g.count):0),0);
+    const productiveSowCount=motherRecordsAreBatches?datedMotherCount:Math.max(datedMotherCount,groupProductiveCount);
+    const totalMotherCount=motherRecordsAreBatches?datedMotherCount:Math.max(
+      projectMothers.filter(m=>parseDate(String(m.entryDate||startDate))&&String(m.entryDate||startDate)<=horizonEndDate).reduce((sum,m)=>sum+motherHeadcount(m),0),
+      groupMotherCount
+    );
+    const unclassifiedMotherCount=motherRecordsAreBatches
+      ?projectMothers.filter(m=>String(m.status||"").toLowerCase()==="unclassified").reduce((sum,m)=>sum+motherHeadcount(m),0)
+      :Math.max(projectMothers.filter(m=>String(m.status||"").toLowerCase()==="unclassified").reduce((sum,m)=>sum+motherHeadcount(m),0),groupUnclassifiedCount);
     const littersPerSowPerYear=cycleRate;
     const pigletsPerLitter=averagePiglets;
-    let expectedLitters=littersPerSowPerYear===null?null:round(projectMothers.length
+    let expectedLitters=littersPerSowPerYear===null?null:round(motherRecordsAreBatches
       ?projectMothers.filter(m=>eligibleStatuses.has(String(m.status||"").toLowerCase())).reduce((sum,m)=>{
         const joined=String(m.entryDate||startDate),from=joined>startDate?joined:startDate;
         const days=parseDate(from)&&parseDate(horizonEndDate)?Math.max(0,(parseDate(horizonEndDate)-parseDate(from))/DAY_MS+1):0;
@@ -912,7 +929,7 @@
     const totalKnownInvestment = knownFeedCost + plannedPurchaseCost + operatingCost + capitalCost;
     const investmentComplete = entryComplete && feedCostComplete && plannedPurchaseCostComplete && operatingComplete && capitalComplete;
     const totalInvestment = investmentComplete ? totalKnownInvestment : null;
-    const periodSpend = investmentComplete ? Array.from(monthMap.values()).filter(row=>row.month<=monthKey(horizonEndDate)).reduce((sum,row)=>sum+row.totalSpendUGX,0) : null;
+    const periodSpend = investmentComplete ? Array.from(dailySpendMap.entries()).filter(([date])=>date<=horizonEndDate).reduce((sum,[,amount])=>sum+amount,0) : null;
     const cashAvailable = finite(settings.cashAvailableUGX) ? Number(settings.cashAvailableUGX) : null;
     const fundingGap = totalInvestment === null || cashAvailable === null ? null : Math.max(0, totalInvestment - cashAvailable);
 
