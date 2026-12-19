@@ -328,7 +328,7 @@ async function addSow(d){
  const b=batches.find(x=>x.id===d.batchId),tag=d.tag.trim();if(!b||b.kind!=="mothers")throw Error("Choose a mother batch.");
  if(batches.some(group=>(group.sows||[]).some(item=>String(item.tag).toLowerCase()===tag.toLowerCase())))throw Error("That sow ID already exists on this farm.");
  if((b.sows||[]).length>=live(b))throw Error("Registering more sow profiles than live mothers requires updating the batch count first.");
- const sow={id:id("sow"),tag,name:d.name.trim()||tag,breed:d.breed.trim()||b.breed,birthDate:d.birthDate||null,parity:num(d.parity),status:d.status||"open",lastMatingDate:d.lastMatingDate||null,expectedFarrowingDate:d.expectedFarrowingDate||null,gestationWeek:d.gestationWeek===""?null:Number(d.gestationWeek),notes:d.notes||"",dailyFeedKgPerDay:d.dailyFeedKgPerDay===""?null:Number(d.dailyFeedKgPerDay),feedCostPerKgUGX:d.feedCostPerKgUGX===""?null:Number(d.feedCostPerKgUGX),identityStatus:"confirmed",provisionalIdentity:false};
+ const sow={id:id("sow"),tag,name:d.name.trim()||tag,breed:d.breed.trim()||b.breed,birthDate:d.birthDate||null,parity:num(d.parity),status:d.status||"open",lastMatingDate:d.lastMatingDate||null,expectedFarrowingDate:d.expectedFarrowingDate||null,expectedFarrowingDateEstimated:false,gestationWeek:d.gestationWeek===""?null:Number(d.gestationWeek),notes:d.notes||"",dailyFeedKgPerDay:d.dailyFeedKgPerDay===""?null:Number(d.dailyFeedKgPerDay),feedCostPerKgUGX:d.feedCostPerKgUGX===""?null:Number(d.feedCostPerKgUGX),identityStatus:"confirmed",provisionalIdentity:false};
  if(sow.status==="pregnant"&&!sow.expectedFarrowingDate&&sow.lastMatingDate){sow.expectedFarrowingDate=E.addDays(sow.lastMatingDate,114);sow.expectedFarrowingDateEstimated=true;}
  b.sows.push(sow);await saveBatch(b);view=sow.status==="pregnant"?"pregnant":"breeding";render();notify("Sow "+tag+" registered.");
 }
@@ -337,7 +337,7 @@ async function editSow(d){
  const sow=(b.sows||[]).find(x=>x.id===d.sowId);if(!sow)throw Error("Sow record not found.");
  const tag=d.tag.trim();if(!tag)throw Error("Enter a physical sow ID or ear tag.");
  if(batches.some(group=>(group.sows||[]).some(item=>String(item.tag).toLowerCase()===tag.toLowerCase()&&item.id!==sow.id)))throw Error("That sow ID already exists on this farm.");
- Object.assign(sow,{tag,name:d.name.trim()||tag,breed:d.breed.trim()||b.breed||"",birthDate:d.birthDate||null,parity:num(d.parity),status:d.status||"open",lastMatingDate:d.lastMatingDate||null,expectedFarrowingDate:d.expectedFarrowingDate||null,gestationWeek:d.gestationWeek===""?null:Number(d.gestationWeek),notes:d.notes||"",dailyFeedKgPerDay:d.dailyFeedKgPerDay===""?null:Number(d.dailyFeedKgPerDay),feedCostPerKgUGX:d.feedCostPerKgUGX===""?null:Number(d.feedCostPerKgUGX),identityStatus:"confirmed",provisionalIdentity:false});
+ Object.assign(sow,{tag,name:d.name.trim()||tag,breed:d.breed.trim()||b.breed||"",birthDate:d.birthDate||null,parity:num(d.parity),status:d.status||"open",lastMatingDate:d.lastMatingDate||null,expectedFarrowingDate:d.expectedFarrowingDate||null,expectedFarrowingDateEstimated:false,gestationWeek:d.gestationWeek===""?null:Number(d.gestationWeek),notes:d.notes||"",dailyFeedKgPerDay:d.dailyFeedKgPerDay===""?null:Number(d.dailyFeedKgPerDay),feedCostPerKgUGX:d.feedCostPerKgUGX===""?null:Number(d.feedCostPerKgUGX),identityStatus:"confirmed",provisionalIdentity:false});
  if(sow.status==="pregnant"&&!sow.expectedFarrowingDate&&sow.lastMatingDate){sow.expectedFarrowingDate=E.addDays(sow.lastMatingDate,114);sow.expectedFarrowingDateEstimated=true;}
  if(["open","lactating","dry"].includes(sow.status)){sow.expectedFarrowingDate=null;sow.expectedFarrowingDateEstimated=false;}
  await saveBatch(b);view=sow.status==="pregnant"?"pregnant":"breeding";render();notify("Sow "+tag+" updated.");
@@ -359,7 +359,7 @@ async function addLitter(d){
 async function mating(d){
  const b=batches.find(x=>x.id===d.motherBatchId),tag=d.sowTag.trim();if(!b||b.kind!=="mothers")throw Error("Choose a mother batch.");
  let sow=(b.sows||[]).find(x=>String(x.tag).toLowerCase()===tag.toLowerCase());if(!sow){if((b.sows||[]).length>=live(b))throw Error("Register this sow only after correcting the number of live mothers in the batch.");sow={id:id("sow"),tag,name:tag,breed:b.breed||"",parity:0};b.sows.push(sow);}
- sow.lastMatingDate=d.date;sow.expectedFarrowingDate=E.addDays(d.date,114);sow.boarTag=d.boarTag.trim();sow.status="served";
+ sow.lastMatingDate=d.date;sow.expectedFarrowingDate=E.addDays(d.date,114);sow.expectedFarrowingDateEstimated=true;sow.boarTag=d.boarTag.trim();sow.status="served";
  b.records.push({id:id("pigrec"),type:"breeding",date:d.date,quantity:0,sowId:sow.id,sowTag:tag,boarTag:sow.boarTag,expectedFarrowingDate:sow.expectedFarrowingDate,description:"Mating recorded for "+tag,notes:d.notes||""});
  await saveBatch(b);render();notify("Mating saved. Estimated farrowing date: "+date(sow.expectedFarrowingDate)+".");
 }
@@ -367,8 +367,8 @@ async function pregnancy(d){
  const b=batches.find(x=>x.id===d.motherBatchId),tag=d.sowTag.trim();if(!b)throw Error("Choose a mother batch.");
  const sow=(b.sows||[]).find(x=>String(x.tag).toLowerCase()===tag.toLowerCase());if(!sow)throw Error("Sow not found. Register her or record mating first.");
  sow.status=d.result==="pregnant"?"pregnant":d.result==="open"?"open":"uncertain";sow.lastPregnancyCheckDate=d.date;
- if(d.result==="open")sow.expectedFarrowingDate=null;
- if(d.result==="pregnant"&&!sow.expectedFarrowingDate&&sow.lastMatingDate)sow.expectedFarrowingDate=E.addDays(sow.lastMatingDate,114);
+ if(d.result==="open"){sow.expectedFarrowingDate=null;sow.expectedFarrowingDateEstimated=false;}
+ if(d.result==="pregnant"&&!sow.expectedFarrowingDate&&sow.lastMatingDate){sow.expectedFarrowingDate=E.addDays(sow.lastMatingDate,114);sow.expectedFarrowingDateEstimated=true;}
  b.records.push({id:id("pigrec"),type:"pregnancy_check",date:d.date,quantity:0,sowId:sow.id,sowTag:tag,result:d.result,description:"Pregnancy check: "+d.result,notes:d.notes||""});
  await saveBatch(b);render();notify("Pregnancy check saved for "+tag+".");
 }
