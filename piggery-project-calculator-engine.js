@@ -602,6 +602,13 @@
       for (const farrowDate of farrowDates) {
         const gestationStart = gestationDays > 0 ? addDays(farrowDate, -gestationDays) : farrowDate;
         if (date >= farrowDate) {
+          // The selected production period is the cut-off for new litters. If a
+          // next gestation began before that cut-off but its farrowing falls after
+          // it, budget gestation through the due date, then retain the mothers on
+          // the dry/resting ration; do not create an unbudgeted litter after cutoff.
+          if (farrowDate > horizonEndDate) {
+            return { key: "drySows", dayIndex: null, afterProductionCutoff: true };
+          }
           if (lactationDays === null) {
             return { key: "lactatingSows", dayIndex: dateDifference(farrowDate, date), durationUnknown: true };
           }
@@ -674,9 +681,12 @@
         if (farrowDate < startDate && !isCurrentLactation) return;
         if (farrowDate > horizonEndDate) return;
         const lactationEndDate = lactationDays === null ? "" : addDays(farrowDate, lactationDays);
-        const nextFarrowDate = farrowDates[index + 1] || "";
-        const nextGestationStart = nextFarrowDate && gestationDays
-          ? addDays(nextFarrowDate, -gestationDays) : "";
+        const nextFarrowCandidate = farrowDates[index + 1] || "";
+        const nextGestationCandidate = nextFarrowCandidate && gestationDays
+          ? addDays(nextFarrowCandidate, -gestationDays) : "";
+        const nextGestationStart = nextGestationCandidate && nextGestationCandidate <= horizonEndDate
+          ? nextGestationCandidate : "";
+        const nextFarrowDate = nextGestationStart ? nextFarrowCandidate : "";
         const gestationStartDate = gestationDays > 0 ? addDays(farrowDate, -gestationDays) : "";
         const phaseAtProjectStart = entryDate > startDate
           ? "notArrived"
@@ -702,11 +712,16 @@
             : ": gestation feed cannot be timed until the expected farrowing date is entered."));
       }
 
+      const phaseFarrowDates = farrowDates.filter(farrowDate => {
+        if (farrowDate <= horizonEndDate) return true;
+        if (!(gestationDays > 0)) return false;
+        return addDays(farrowDate, -gestationDays) <= horizonEndDate;
+      });
       const phasePricing = new Map();
       for (let day = 0; day < forecastDays; day++) {
         const date = addDays(startDate, day);
         if (date < entryDate || count <= 0) continue;
-        const phase = phaseOnDate(date, farrowDates, status, lactationDays);
+        const phase = phaseOnDate(date, phaseFarrowDates, status, lactationDays);
         if (!phase) {
           breedingComplete = false;
           continue;
