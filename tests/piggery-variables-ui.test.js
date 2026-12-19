@@ -112,6 +112,11 @@ test("Project Calculator has separate reproductive intake, cycle estimates and d
   assert.match(calculator, /Expected piglet production from each registered mother/);
   assert.match(calculator, /motherOutputs/);
   assert.match(calculator, /motherRecords/);
+  assert.match(calculator, /data-mother-lactation-weeks=/);
+  assert.match(calculator, /data-breeding-curve=/);
+  assert.match(calculator, /Mother reproductive lifecycle timeline/);
+  assert.match(calculator, /the original Variables remain unchanged/);
+  assert.match(calculator, /breedingCurves/);
   assert.match(calculator, /expectedPigletsPerMotherInPeriod/);
   assert.match(calculator, /Reproductive output and feed budget/);
   assert.match(calculator, /Feed cost \/ harvested pig/);
