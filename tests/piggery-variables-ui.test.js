@@ -106,8 +106,8 @@ test("Project Calculator has separate reproductive intake, cycle estimates and d
   assert.match(calculator, /value=\"2.2\"/);
   assert.match(calculator, /value=\"2.3\"/);
   assert.match(calculator, /value=\"2.5\"/);
-  assert.match(calculator, /pigletsPerLitter:\"13\"/);
-  assert.match(calculator, /Expected piglets born/);
+  assert.match(calculator, /pigletsPerLitter:""/);
+  assert.match(calculator, /Expected piglets in period/);
   assert.match(calculator, /Piglets per sow in period/);
   assert.match(calculator, /Expected piglet production from each registered mother/);
   assert.match(calculator, /motherOutputs/);
@@ -139,7 +139,7 @@ test("Variables are cloud-backed and the refreshed calculator scripts are loaded
   assert.doesNotMatch(cloud, /Complete the current farm assessment before saving feed settings/);
   assert.ok(cloud.includes("former assessment-linked location"));
   assert.ok(html.includes("cloud-data.js?v=20261217-1"));
-  assert.match(html, /piggery-feed-ui\.js\?v=20261217-1/);
+  assert.match(html, /piggery-feed-ui\.js\?v=20261218-1/);
   assert.match(html, /piggery-project-calculator-engine\.js\?v=20261217-3/);
   assert.match(html, /piggery-project-calculator\.js\?v=20261217-4/);
 });
