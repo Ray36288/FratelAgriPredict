@@ -630,7 +630,7 @@
       '<section class="pig-panel"><div class="pig-project-heading-row"><div><h2>3. Daily feed intake · calculator copy</h2><p>Copied from Feed Management → Variables. Edits here apply only to this project and do not change the original intake list.</p></div><button type="button" class="pig-btn pig-btn-outline" data-project-reload-intake>Reload intake from Variables</button></div><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Age</th><th>Feed stage</th><th>Daily intake (kg/pig)</th><th>Equivalent (g/pig/day)</th></tr></thead><tbody>'+intakeRows()+'</tbody></table></div><p class="pig-project-note">Blank weeks stay blank. Missing intake is shown in the results; it is never filled with an assumed value.</p></section>'+
       '<section class="pig-panel"><h2>4. Feed formulas by stage</h2><p>Stage ranges and saved formulas come from Feed Management Variables. The calculator uses a private price copy for project testing.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Grow-out stage</th><th>Age range</th><th>Saved formula</th></tr></thead><tbody>'+stageRows()+'</tbody></table></div></section>'+
       '<section class="pig-panel"><h2>5. Breeding herd and expected litters</h2><p>Feed is calculated from the total headcount in each reproductive group. Keep pregnant and lactating mothers separate because their feed requirements differ. Split mother batches when their farrowing dates or litter sizes differ.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Mother group</th><th>Live animals</th><th>Daily intake (kg/animal)</th><th>Feed/day</th><th>Formula</th><th>Cost/kg</th><th>Feed cost/day</th></tr></thead><tbody>'+breedingRows()+'</tbody></table></div>'+
-      '<h3>Next expected litters by mother batch</h3><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Mother batch</th><th>Group details</th><th>Next expected farrowing</th><th>Live-born piglets per mother</th></tr></thead><tbody>'+(motherScheduleRows()||'<tr><td colspan="4">No breeding mother batches entered yet. Add a group in Section 2 to schedule litters.</td></tr>')+'</tbody></table></div>'+
+      '<h3>Next expected litters by mother batch</h3><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Mother batch</th><th>Group details</th><th>Next expected farrowing</th><th>Expected live-born piglets per mother</th></tr></thead><tbody>'+(motherScheduleRows()||'<tr><td colspan="4">No breeding mother batches entered yet. Add a group in Section 2 to schedule litters.</td></tr>')+'</tbody></table></div>'+
       '<p class="pig-project-note">Enter one next-farrowing date and live-born litter size for each group. Each scheduled farrowing creates one projected piglet batch whose piglet count includes every mother in that group. Later cycles use the farmer-entered reproduction rate.</p></section>'+
       '<section class="pig-panel"><h2>6. Ingredient price testing</h2><p>Change a price here to test this project only. The saved ingredient catalogue and feed formulas are not changed.</p><div id="pigProjectFormulaPrices">'+formulaPriceRows()+'</div><p id="pigProjectPriceStatus" class="pig-project-note" aria-live="polite">Only formulas selected above are shown here.</p></section>'+
       '<section class="pig-panel"><h2>7. New batches to purchase during this project</h2><p>Add one row per planned delivery or group of pigs. Enter the expected arrival date, number in the batch, age on arrival and quoted cost per pig. The calculator will not invent a repeating batch interval.</p><div id="pigProjectPlannedBatches">'+plannedBatchRows()+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-planned-batch>＋ Add a planned purchase batch</button>'+
@@ -929,6 +929,7 @@
     } else {
       syncSettingsFromInputs();
     }
+    refreshBreedingGroupCells();
     scheduleSave();
     recalculate(false);
   }
@@ -952,6 +953,7 @@
     } else {
       syncSettingsFromInputs();
     }
+    refreshBreedingGroupCells();
     scheduleSave();
     recalculate(false);
   }
