@@ -677,14 +677,21 @@
         const nextFarrowDate = farrowDates[index + 1] || "";
         const nextGestationStart = nextFarrowDate && gestationDays
           ? addDays(nextFarrowDate, -gestationDays) : "";
+        const gestationStartDate = gestationDays > 0 ? addDays(farrowDate, -gestationDays) : "";
+        const phaseAtProjectStart = entryDate > startDate
+          ? "notArrived"
+          : (phaseOnDate(startDate, farrowDates, status, lactationDays)?.key || "notScheduled");
         motherLifecycle.push({
           motherId: id, batchName: String(mother.tag || "Mother batch"), count,
-          status, farrowingDate: farrowDate, lactationWeeks,
+          status, phaseAtProjectStart, farrowingDate: farrowDate, lactationWeeks,
+          gestationStartDate: gestationStartDate || null,
           lactationEndDate: lactationEndDate || null,
           nextFarrowingDate: nextFarrowDate || null,
           nextGestationStart: nextGestationStart || null,
           motherAgeAtFarrowWeeks: getAgeAt(farrowDate),
-          motherAgeAtWeaningWeeks: lactationEndDate ? getAgeAt(lactationEndDate) : null
+          motherAgeAtWeaningWeeks: lactationEndDate ? getAgeAt(lactationEndDate) : null,
+          motherAgeAtNextGestationWeeks: nextGestationStart ? getAgeAt(nextGestationStart) : null,
+          motherAgeAtProjectEndWeeks: getAgeAt(forecastEndDate)
         });
       });
 
