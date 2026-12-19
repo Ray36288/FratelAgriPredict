@@ -229,3 +229,95 @@ test("blank mortality is not silently treated as zero", () => {
   assert.equal(result.totalInvestmentUGX, null);
   assert.ok(result.missingInputs.some(value => value.includes("mortality")));
 });
+
+
+test("mother batches follow a duration-based lactation lifecycle and age forward", () => {
+  const input=baseInput({
+    startDate:"2027-01-01",
+    periodValue:"365",
+    mortalityPercent:"0",
+    littersPerSowPerYear:"2.2",
+    pigletsPerLitter:"10"
+  });
+  input.formulas=[formula];
+  input.formulaSelections={
+    "stage:grow":"f1",
+    "group:openSows":"f1",
+    "group:pregnantSows":"f1",
+    "group:lactatingSows":"f1",
+    "group:drySows":"f1"
+  };
+  input.stages=[{id:"grow",name:"Grower",startWeek:1,endWeek:30,formulaId:"f1"}];
+  input.growOutIntake=Array(30).fill(0.5);
+  input.breedingGroups=[
+    {key:"openSows",label:"Open / served sows",count:2,formulaId:"f1"},
+    {key:"pregnantSows",label:"Pregnant sows",count:0,formulaId:"f1"},
+    {key:"lactatingSows",label:"Lactating sows",count:0,formulaId:"f1"},
+    {key:"drySows",label:"Dry / resting sows",count:0,formulaId:"f1"}
+  ];
+  input.breedingDailyIntake={openSows:0.5,drySows:0.4};
+  input.breedingCurves={
+    gestation:Array(115).fill(0.2),
+    lactation:Array(35).fill(0.3)
+  };
+  input.motherRecords=[{
+    id:"mother-batch-1",tag:"Sow group A",batchName:"Sow group A",
+    count:2,status:"open",includedInForecast:true,entryDate:"2027-01-01",
+    ageWeeks:100,nextFarrowingDate:"2027-07-20",lactationWeeks:5,
+    expectedPigletsPerLitter:10
+  }];
+  const result=Engine.calculateProject(input);
+  const lifecycle=result.motherLifecycle.find(row=>row.farrowingDate==="2027-07-20");
+  assert.equal(lifecycle.lactationWeeks,5);
+  assert.equal(lifecycle.lactationEndDate,"2027-08-24");
+  assert.ok(lifecycle.motherAgeAtWeaningWeeks>lifecycle.motherAgeAtFarrowWeeks);
+  assert.equal(result.projectedLitters[0].expectedPiglets,20);
+  assert.ok(result.breedingGroups.find(row=>row.key==="lactatingSows").projectedFeedKg>0);
+  assert.ok(result.breedingGroups.find(row=>row.key==="drySows").projectedFeedKg>0);
+  assert.ok(result.breedingGroups.find(row=>row.key==="pregnantSows").projectedFeedKg>0);
+  assert.equal(result.costComplete,true);
+});
+
+test("mother lifecycle never assumes intake beyond the saved lactation curve", () => {
+  const input=baseInput({
+    startDate:"2027-01-01",
+    periodValue:"365",
+    mortalityPercent:"0",
+    littersPerSowPerYear:"2.2",
+    pigletsPerLitter:"10"
+  });
+  input.formulas=[formula];
+  input.formulaSelections={
+    "stage:grow":"f1",
+    "group:openSows":"f1",
+    "group:pregnantSows":"f1",
+    "group:lactatingSows":"f1",
+    "group:drySows":"f1"
+  };
+  input.stages=[{id:"grow",name:"Grower",startWeek:1,endWeek:30,formulaId:"f1"}];
+  input.growOutIntake=Array(30).fill(0.5);
+  input.breedingGroups=[
+    {key:"openSows",label:"Open / served sows",count:2,formulaId:"f1"},
+    {key:"pregnantSows",label:"Pregnant sows",count:0,formulaId:"f1"},
+    {key:"lactatingSows",label:"Lactating sows",count:0,formulaId:"f1"},
+    {key:"drySows",label:"Dry / resting sows",count:0,formulaId:"f1"}
+  ];
+  input.breedingDailyIntake={openSows:0.5,drySows:0.4};
+  input.breedingCurves={
+    gestation:Array(115).fill(0.2),
+    lactation:Array(35).fill(0.3)
+  };
+  input.motherRecords=[{
+    id:"mother-batch-1",tag:"Sow group A",batchName:"Sow group A",
+    count:2,status:"open",includedInForecast:true,entryDate:"2027-01-01",
+    ageWeeks:100,nextFarrowingDate:"2027-07-20",lactationWeeks:6,
+    expectedPigletsPerLitter:10
+  }];
+  const result=Engine.calculateProject(input);
+  const missingLactationDays=result.missingInputs.filter(value=>value.includes("lactation intake is missing"));
+  assert.equal(missingLactationDays.length,7);
+  assert.equal(result.breedingGroups.find(row=>row.key==="lactatingSows").projectedFeedKg,null);
+  assert.equal(result.breedingGroups.find(row=>row.key==="lactatingSows").projectedFeedCostUGX,null);
+  assert.equal(result.costComplete,false);
+  assert.equal(result.totalInvestmentUGX,null);
+});
