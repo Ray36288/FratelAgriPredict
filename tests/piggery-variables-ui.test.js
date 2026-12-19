@@ -112,7 +112,10 @@ test("Project Calculator has separate reproductive intake, cycle estimates and d
   assert.match(calculator, /Expected piglet production by breeding group/);
   assert.match(calculator, /motherOutputs/);
   assert.match(calculator, /motherRecords/);
-  assert.match(calculator, /data-mother-lactation-weeks=/);
+  assert.doesNotMatch(calculator, /Farrowing and lactation plan by mother batch/);
+  assert.doesNotMatch(calculator, /data-mother-farrow-date=|data-mother-lactation-weeks=|data-mother-litter-size=/);
+  assert.match(calculator, /Mother reproductive events are not yet connected to this calculator as farm records/);
+  assert.match(calculator, /nextFarrowingDate:"",lactationWeeks:null,expectedPigletsPerLitter:null/);
   assert.match(calculator, /data-breeding-curve=/);
   assert.match(calculator, /data-extend-lactation-week/);
   assert.match(calculator, /Mother reproductive lifecycle timeline/);
@@ -142,7 +145,7 @@ test("Variables are cloud-backed and the refreshed calculator scripts are loaded
   assert.ok(html.includes("cloud-data.js?v=20261217-1"));
   assert.match(html, /piggery-feed-ui\.js\?v=20261218-1/);
   assert.match(html, /piggery-project-calculator-engine\.js\?v=20261219-5/);
-  assert.match(html, /piggery-project-calculator\.js\?v=20261219-6/);
+  assert.match(html, /piggery-project-calculator\.js\?v=20261219-7/);
 });
 
 test("Feed Management Variables render helpers are defined and notifications use the correct helper", () => {
