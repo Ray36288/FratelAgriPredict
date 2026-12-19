@@ -70,3 +70,38 @@
 .pig-project-planned-batch .pig-project-remove{justify-self:start}
 @media(max-width:800px){.pig-project-planned-batch{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:540px){.pig-project-planned-batch{grid-template-columns:1fr}.pig-project-planned-batch .pig-project-remove{width:100%}}
+
+/* Project farm entries are animal batches, not individual animal forms. */
+.pig-project-expense-row[data-project-entry-row="mothers"],
+.pig-project-expense-row[data-project-entry-row="breedingStock"]{
+  grid-template-columns:repeat(3,minmax(135px,1fr)) auto;
+  align-items:end;
+  padding:12px;
+  border:1px solid var(--pig-line);
+  border-radius:11px;
+  background:#fbfdfb;
+}
+.pig-project-expense-row[data-project-entry-row="openingBatches"]{
+  grid-template-columns:repeat(4,minmax(125px,1fr)) auto;
+  align-items:end;
+  padding:12px;
+  border:1px solid var(--pig-line);
+  border-radius:11px;
+  background:#fbfdfb;
+}
+.pig-project-expense-row[data-project-entry-row] .pig-form-field{min-width:0}
+@media(max-width:900px){
+  .pig-project-expense-row[data-project-entry-row="mothers"],
+  .pig-project-expense-row[data-project-entry-row="breedingStock"],
+  .pig-project-expense-row[data-project-entry-row="openingBatches"]{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+}
+@media(max-width:620px){
+  .pig-project-expense-row[data-project-entry-row="mothers"],
+  .pig-project-expense-row[data-project-entry-row="breedingStock"],
+  .pig-project-expense-row[data-project-entry-row="openingBatches"]{
+    grid-template-columns:1fr;
+  }
+  .pig-project-expense-row[data-project-entry-row] .pig-project-remove{justify-self:end}
+}
