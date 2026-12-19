@@ -109,7 +109,7 @@ test("Project Calculator has separate reproductive intake, cycle estimates and d
   assert.match(calculator, /pigletsPerLitter:""/);
   assert.match(calculator, /Expected piglets in period/);
   assert.match(calculator, /Piglets per sow in period/);
-  assert.match(calculator, /Expected piglet production from each registered mother/);
+  assert.match(calculator, /Expected piglet production by breeding group/);
   assert.match(calculator, /motherOutputs/);
   assert.match(calculator, /motherRecords/);
   assert.match(calculator, /data-mother-lactation-weeks=/);
@@ -119,8 +119,8 @@ test("Project Calculator has separate reproductive intake, cycle estimates and d
   assert.match(calculator, /breedingCurves/);
   assert.match(calculator, /expectedPigletsPerMotherInPeriod/);
   assert.match(calculator, /Reproductive output and feed budget/);
-  assert.match(calculator, /Feed cost \/ harvested pig/);
-  assert.match(calculator, /Batch cost \/ pig/);
+  assert.match(calculator, /Stage cost \/ harvested pig/);
+  assert.match(calculator, /Direct cost \/ pig sold/);
   assert.match(calculator, /Total mothers on farm/);
   assert.match(calculator, /Grow-out feed expenditure by batch and stage/);
   assert.ok(calculator.indexOf("Daily feed intake sheet · calculator copy") > calculator.indexOf("Monthly cash requirement"));
@@ -140,7 +140,7 @@ test("Variables are cloud-backed and the refreshed calculator scripts are loaded
   assert.ok(cloud.includes("former assessment-linked location"));
   assert.ok(html.includes("cloud-data.js?v=20261217-1"));
   assert.match(html, /piggery-feed-ui\.js\?v=20261218-1/);
-  assert.match(html, /piggery-project-calculator-engine\.js\?v=20261217-3/);
+  assert.match(html, /piggery-project-calculator-engine\.js\?v=20261219-3/);
   assert.match(html, /piggery-project-calculator\.js\?v=20261217-4/);
 });
 
