@@ -276,6 +276,22 @@
         '<td><input type="number" min="1" step="1" data-mother-litter-size="'+esc(x.id)+'" value="'+esc(plan.pigletsPerLitter??"")+'"></td></tr>';
     }).join("");
   }
+  function refreshBreedingGroupCells() {
+    const counts=calculateBreedingCounts();
+    BREEDING_GROUPS.forEach(([key])=>{
+      const count=counts[key]||0;
+      const countCell=$('[data-group-count="'+key+'"]',host);
+      if(countCell)countCell.textContent=fmt(count);
+      const intake=n(scenario.breedingDailyIntake?.[key]);
+      const dailyFeed=intake===null?null:intake*count;
+      const formula=formulaById(scenario.breedingGroups[key]?.formulaId);
+      const cost=formula?Engine.formulaCost(formulaSnapshot(formula),scenario.priceOverrides).costPerKg:null;
+      const dailyCell=$('[data-breeding-daily="'+key+'"]',host);
+      const costCell=$('[data-breeding-cost="'+key+'"]',host);
+      if(dailyCell)dailyCell.textContent=dailyFeed===null?"Not entered":fmt(dailyFeed)+" kg/day";
+      if(costCell)costCell.textContent=dailyFeed===null||cost===null?"Not priced":money(dailyFeed*cost);
+    });
+  }
   function addProjectEntry(collection) {
     const defaults={
       mothers:{id:"mother-batch-"+Date.now(),name:"Breeding group "+((scenario.mothers||[]).length+1),status:"open",count:"",ageWeeks:"",entryDate:scenario.settings.startDate,purchaseCostUGX:""},
@@ -287,6 +303,7 @@
     const ids={mothers:"Mothers",breedingStock:"BreedingStock",openingBatches:"OpeningBatches"};
     const target=$("#pigProject"+ids[collection],host);if(target)target.innerHTML=projectEntryRows(collection);
     if(collection==="mothers"){const sched=$("#pigProjectMotherSchedule",host);if(sched)sched.innerHTML=motherScheduleRows()||'<tr><td colspan="3">No mothers entered.</td></tr>';}
+    refreshBreedingGroupCells();
     scheduleSave();recalculate(false);
   }
   function removeProjectEntry(value) {
@@ -295,6 +312,7 @@
     const ids={mothers:"Mothers",breedingStock:"BreedingStock",openingBatches:"OpeningBatches"};
     const target=$("#pigProject"+ids[collection],host);if(target)target.innerHTML=projectEntryRows(collection);
     if(collection==="mothers"){const sched=$("#pigProjectMotherSchedule",host);if(sched)sched.innerHTML=motherScheduleRows()||'<tr><td colspan="3">No mothers entered.</td></tr>';}
+    refreshBreedingGroupCells();
     scheduleSave();recalculate(false);
   }
   function plannedBatchRows() {
@@ -849,6 +867,7 @@
     const target = event.target;
     if (target.matches("[data-project-entry-field]")) {
       collectProjectEntryRows();
+      refreshBreedingGroupCells();
     } else if (target.matches("[data-growout-intake]")) {
       const week = Number(target.dataset.growoutIntake);
       if (week >= 1 && week <= 30) {
@@ -896,6 +915,7 @@
     const target = event.target;
     if (target.matches("[data-project-entry-field]")) {
       collectProjectEntryRows();
+      refreshBreedingGroupCells();
     } else if (target.matches("[data-group-formula]")) {
       scenario.breedingGroups[target.dataset.groupFormula].formulaId = target.value;
       updateFormulaPriceSection();
