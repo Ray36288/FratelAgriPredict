@@ -111,6 +111,7 @@
     }
 
     const missing = Array.isArray(p.entryMissing) ? p.entryMissing.slice() : [];
+    const entryComplete = p.entryComplete !== false;
     const ingredientTotals = new Map();
     const cohorts = [];
     let knownGrowOutFeedKg = 0, knownGrowOutFeedCost = 0, growOutFeedComplete = true;
@@ -625,7 +626,7 @@
     const feedCostComplete = growOutFeedComplete && breedingComplete;
     const feedCost = feedCostComplete ? knownFeedCost : null;
     const totalKnownInvestment = knownFeedCost + plannedPurchaseCost + operatingCost + capitalCost;
-    const investmentComplete = feedCostComplete && plannedPurchaseCostComplete && operatingComplete && capitalComplete;
+    const investmentComplete = entryComplete && feedCostComplete && plannedPurchaseCostComplete && operatingComplete && capitalComplete;
     const totalInvestment = investmentComplete ? totalKnownInvestment : null;
     const periodSpend = investmentComplete ? Array.from(monthMap.values()).filter(row=>row.month<=monthKey(horizonEndDate)).reduce((sum,row)=>sum+row.totalSpendUGX,0) : null;
     const cashAvailable = finite(settings.cashAvailableUGX) ? Number(settings.cashAvailableUGX) : null;
@@ -635,7 +636,7 @@
       revenueComplete = false;
       missing.push("Enter expected sale weight per pig to calculate sales by kilogram.");
     }
-    const revenue = revenueComplete ? totalRevenue : null;
+    const revenue = revenueComplete && entryComplete ? totalRevenue : null;
     const totalProjectCost = totalInvestment===null ? null : historicalFarmCostUGX+totalInvestment;
     const totalProjectRevenue = revenue===null ? null : historicalFarmRevenueUGX+revenue;
     const profit = totalProjectRevenue!==null && totalProjectCost!==null ? totalProjectRevenue-totalProjectCost : null;
