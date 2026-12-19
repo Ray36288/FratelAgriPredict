@@ -114,7 +114,15 @@ test("Project Calculator has separate reproductive intake, cycle estimates and d
   assert.match(calculator, /motherRecords/);
   assert.doesNotMatch(calculator, /Farrowing and lactation plan by mother batch/);
   assert.doesNotMatch(calculator, /data-mother-farrow-date=|data-mother-lactation-weeks=|data-mother-litter-size=/);
-  assert.match(calculator, /Mother reproductive events are not yet connected to this calculator as farm records/);
+  assert.match(calculator, /feed\(\)\?\.state\?\.batches/);
+  assert.match(calculator, /batch\.sows/);
+  assert.match(calculator, /sourceFarmSowId/);
+  assert.match(calculator, /lastFarrowingDate/);
+  assert.match(calculator, /lastMatingDate/);
+  assert.match(calculator, /historicalAverageBornAlive/);
+  assert.match(calculator, /data-project-refresh-mothers/);
+  assert.match(calculator, /Farm record · read-only in the calculator/);
+  assert.match(calculator, /farrowingDate:validFarmDate/);
   assert.match(calculator, /nextFarrowingDate:"",lactationWeeks:null,expectedPigletsPerLitter:null/);
   assert.match(calculator, /data-breeding-curve=/);
   assert.match(calculator, /data-extend-lactation-week/);
@@ -145,7 +153,7 @@ test("Variables are cloud-backed and the refreshed calculator scripts are loaded
   assert.ok(html.includes("cloud-data.js?v=20261217-1"));
   assert.match(html, /piggery-feed-ui\.js\?v=20261218-1/);
   assert.match(html, /piggery-project-calculator-engine\.js\?v=20261219-5/);
-  assert.match(html, /piggery-project-calculator\.js\?v=20261219-7/);
+  assert.match(html, /piggery-project-calculator\.js\?v=20261219-8/);
 });
 
 test("Feed Management Variables render helpers are defined and notifications use the correct helper", () => {
