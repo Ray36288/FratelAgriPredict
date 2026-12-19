@@ -772,7 +772,7 @@
       mothers:(scenario.mothers||[]).map(x=>({...x})),motherPlans:{...scenario.motherPlans},breedingStock:(scenario.breedingStock||[]).map(x=>({...x})),
       openingBatches:(scenario.openingBatches||[]).map(x=>({...x})),breedingPurchases,
       historicalFarmCostUGX:number(scenario.settings.historicalFarmCostUGX),historicalFarmRevenueUGX:number(scenario.settings.historicalFarmRevenueUGX),
-      breedingDailyIntake:{...scenario.breedingDailyIntake},otherCosts:scenario.otherCosts.map(x=>({...x})),capitalCosts:scenario.capitalCosts.map(x=>({...x}))};
+      breedingDailyIntake:{ ...scenario.breedingDailyIntake },otherCosts:scenario.otherCosts.map(x=>({...x})),capitalCosts:scenario.capitalCosts.map(x=>({...x}))};
   }
   function recalculate(showReport = false) {
     if (!host || !scenario || !Engine) return;
