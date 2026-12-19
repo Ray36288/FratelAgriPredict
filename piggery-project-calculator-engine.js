@@ -698,6 +698,7 @@
           intakeKg = finite(raw) && Number(raw) > 0 ? Number(raw) : null;
           if (intakeKg === null) {
             summary.feedKgComplete = false;
+            summary.feedCostComplete = false;
             breedingComplete = false;
             missing.push((mother.tag || "Mother batch") + ": gestation intake is missing for day " +
               String((phase.dayIndex || 0) + 1) + " of the gestation Variables curve.");
@@ -707,6 +708,7 @@
           intakeKg = finite(raw) && Number(raw) > 0 ? Number(raw) : null;
           if (intakeKg === null) {
             summary.feedKgComplete = false;
+            summary.feedCostComplete = false;
             breedingComplete = false;
             missing.push((mother.tag || "Mother batch") + ": lactation intake is missing for day " +
               String((phase.dayIndex || 0) + 1) + ". The saved lactation curve contains " +
@@ -721,6 +723,7 @@
           intakeKg = finite(raw) && Number(raw) > 0 ? Number(raw) : null;
           if (intakeKg === null) {
             summary.feedKgComplete = false;
+            summary.feedCostComplete = false;
             breedingComplete = false;
             missing.push((mother.tag || "Mother batch") + ": enter the daily " +
               (phase.key === "drySows" ? "dry / resting" : "open sow") +
