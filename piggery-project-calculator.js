@@ -703,7 +703,7 @@
     ];
     return {settings:{...scenario.settings,planName:scenario.name},farmType:scenario.farmType,farmEstablishedDate:scenario.farmEstablishedDate,
       formulas,formulaSelections,priceOverrides:{...scenario.priceOverrides},stages:scenario.stages.map(x=>({...x})),growOutIntake:scenario.growOutIntake.slice(0,30),
-      currentBatches,breedingGroups:groups,motherRecords,entryMissing,plannedBatches:scenario.plannedBatches.map(x=>({...x})),
+      currentBatches,breedingGroups:groups,motherRecords,entryMissing,entryComplete:entryMissing.length===0,plannedBatches:scenario.plannedBatches.map(x=>({...x})),
       mothers:(scenario.mothers||[]).map(x=>({...x})),motherPlans:{...scenario.motherPlans},breedingStock:(scenario.breedingStock||[]).map(x=>({...x})),
       openingBatches:(scenario.openingBatches||[]).map(x=>({...x})),breedingPurchases,
       historicalFarmCostUGX:number(scenario.settings.historicalFarmCostUGX),historicalFarmRevenueUGX:number(scenario.settings.historicalFarmRevenueUGX),
