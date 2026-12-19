@@ -110,7 +110,7 @@
       monthMap.set(key, { month: key, feedCostUGX: 0, animalPurchaseUGX: 0, operatingCostUGX: 0, capitalCostUGX: 0, totalSpendUGX: 0 });
     }
 
-    const missing = [];
+    const missing = Array.isArray(p.entryMissing) ? p.entryMissing.slice() : [];
     const ingredientTotals = new Map();
     const cohorts = [];
     let knownGrowOutFeedKg = 0, knownGrowOutFeedCost = 0, growOutFeedComplete = true;
