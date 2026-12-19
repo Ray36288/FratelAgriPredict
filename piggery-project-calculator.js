@@ -83,6 +83,108 @@
     (scenario?.breedingStock||[]).forEach(x=>{const date=String(x.entryDate||"");if(date>scenario.settings.startDate)result[x.kind==="boars"?"boars":"gilts"].push({date,count:Math.max(0,Math.floor(number(x.count)))});});
     return result;
   }
+  function validFarmDate(value) {
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(value || ""))) return false;
+    const [y,m,d]=String(value).split("-").map(Number),x=new Date(Date.UTC(y,m-1,d));
+    return x.getUTCFullYear()===y&&x.getUTCMonth()===m-1&&x.getUTCDate()===d;
+  }
+  function ageWeeksFromBirthDate(birthDate,asOfDate) {
+    if(!validFarmDate(birthDate)||!validFarmDate(asOfDate)||birthDate>asOfDate)return "";
+    return Math.round((Date.parse(asOfDate+"T00:00:00Z")-Date.parse(birthDate+"T00:00:00Z"))/86400000/7*100)/100;
+  }
+  function farmBatchLiveCount(batch) {
+    const E=window.FratelPiggeryEngine;
+    if(E?.currentCount)return Math.max(0,Math.floor(Number(E.currentCount(batch))||0));
+    let count=Math.max(0,Math.floor(Number(batch?.initialBirds)||0));
+    (batch?.records||[]).forEach(r=>{const q=Math.max(0,Math.floor(Number(r.quantity)||0));if(["addition","transfer_in"].includes(r.type))count+=q;if(["mortality","sale","transfer_out"].includes(r.type))count-=q;if(r.type==="transfer"&&r.direction==="out")count-=q;});
+    return Math.max(0,count);
+  }
+  function farmBatchAgeAt(batch,date) {
+    const E=window.FratelPiggeryEngine;
+    if(E?.batchAgeWeeks){const age=E.batchAgeWeeks(batch,date);return age==null||!Number.isFinite(Number(age))?"":Math.round(Number(age)*100)/100;}
+    const age=n(batch?.initialAgeWeeks),recorded=String(batch?.ageRecordedOn||batch?.placementDate||"");
+    if(age===null||!validFarmDate(recorded)||!validFarmDate(date)||recorded>date)return "";
+    return Math.round((age+(Date.parse(date+"T00:00:00Z")-Date.parse(recorded+"T00:00:00Z"))/86400000/7)*100)/100;
+  }
+  function latestSowEvent(batch,sow,type) {
+    const id=String(sow?.id||""),tag=String(sow?.tag||sow?.name||"").trim().toLowerCase();
+    return (batch?.records||[]).filter(r=>r.type===type&&((id&&String(r.sowId||"")===id)||(tag&&String(r.sowTag||"").trim().toLowerCase()===tag)))
+      .slice().sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")))[0]||null;
+  }
+  function farmSowImportRow(batch,sow,index,asOfDate) {
+    const farrowings=(batch.records||[]).filter(r=>r.type==="farrowing"&&(String(r.sowId||"")===String(sow.id||"")||String(r.sowTag||"").trim().toLowerCase()===String(sow.tag||sow.name||"").trim().toLowerCase()));
+    const latestFarrow=farrowings.slice().sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")))[0]||null;
+    const matingEvent=latestSowEvent(batch,sow,"breeding"),birthDate=validFarmDate(sow.birthDate)?sow.birthDate:"";
+    const ageBirth=ageWeeksFromBirthDate(birthDate,asOfDate),ageGroup=farmBatchAgeAt(batch,asOfDate);
+    const mating=String(sow.lastMatingDate||matingEvent?.date||"");
+    const expected=String(sow.expectedFarrowingDate||matingEvent?.expectedFarrowingDate||"");
+    let expectedEstimated=sow.expectedFarrowingDateEstimated===true;
+    if(!expectedEstimated&&mating&&expected&&window.FratelPiggeryEngine?.addDays){try{expectedEstimated=window.FratelPiggeryEngine.addDays(mating,114)===expected;}catch(_){}}
+    const bornAlive=farrowings.reduce((sum,r)=>sum+Math.max(0,Number(r.bornAlive)||0),0);
+    const lastFarrow=String(sow.lastFarrowingDate||latestFarrow?.date||"");
+    const parity=sow.parity==null||sow.parity===""?farrowings.length:Number(sow.parity);
+    return {
+      id:"farm-sow-"+String(batch.id)+"-"+String(sow.id||index+1),name:String(sow.tag||sow.name||("Sow "+(index+1))),
+      status:String(sow.status||"unclassified").toLowerCase(),count:1,
+      ageWeeks:ageBirth!==""?ageBirth:ageGroup,entryDate:String(batch.placementDate||""),purchaseCostUGX:"",
+      sourceFarmKey:"sow:"+String(batch.id)+":"+String(sow.id||index+1),sourceFarmBatchId:String(batch.id),
+      sourceFarmSowId:String(sow.id||""),sourceFarmBatchName:String(batch.name||"Mother batch"),
+      breed:String(sow.breed||batch.breed||""),birthDate,
+      ageSource:ageBirth!==""?"Individual date of birth":(ageGroup!==""?"Mother batch's recorded starting age":"Age not recorded"),
+      parity:Number.isFinite(parity)?parity:"",lastMatingDate:validFarmDate(mating)?mating:"",
+      expectedFarrowingDate:validFarmDate(expected)?expected:"",expectedFarrowingDateEstimated:expectedEstimated,
+      lastFarrowingDate:validFarmDate(lastFarrow)?lastFarrow:"",gestationWeek:n(sow.gestationWeek)??"",
+      dailyFeedKgPerDay:n(sow.dailyFeedKgPerDay)??"",feedCostPerKgUGX:n(sow.feedCostPerKgUGX)??"",
+      historicalLitterCount:farrowings.length,historicalBornAlive:bornAlive,
+      historicalAverageBornAlive:farrowings.length?Math.round(bornAlive/farrowings.length*100)/100:"",
+      identityStatus:sow.identityStatus||"confirmed"
+    };
+  }
+  function buildFarmMotherImport() {
+    const sourceBatches=(feed()?.state?.batches||[]).filter(b=>b&&b.kind==="mothers");
+    const asOf=String(scenario?.settings?.startDate||today()),rows=[],warnings=[];
+    let live=0,planned=0,registered=0,unprofiled=0,batchCount=0;
+    sourceBatches.forEach(batch=>{
+      if(["closed","completed"].includes(String(batch.status||"active").toLowerCase()))return;
+      const count=farmBatchLiveCount(batch);if(!count)return;
+      batchCount++;if(batch.placementDate&&batch.placementDate>asOf)planned+=count;else live+=count;
+      const sows=Array.isArray(batch.sows)?batch.sows:[],batchAge=farmBatchAgeAt(batch,asOf);
+      if(sows.length>count){
+        warnings.push(String(batch.name||"A mother batch")+" has "+sows.length+" individual sow profiles but only "+count+" live animals in its batch count. The calculator keeps the live total unclassified until those records are reconciled.");
+        rows.push({id:"farm-batch-"+batch.id+"-reconcile",name:String(batch.name||"Mother batch")+" · reconcile sow register",status:"unclassified",count,ageWeeks:batchAge,entryDate:String(batch.placementDate||""),purchaseCostUGX:"",sourceFarmKey:"batch:"+batch.id+":reconcile",sourceFarmBatchId:String(batch.id),sourceFarmBatchName:String(batch.name||"Mother batch"),breed:String(batch.breed||""),registeredSowTags:sows.map(s=>s.tag||s.name||"Unlabelled").join(", ")});
+        return;
+      }
+      sows.forEach((s,i)=>{rows.push(farmSowImportRow(batch,s,i,asOf));registered++;});
+      const residual=Math.max(0,count-sows.length);
+      if(residual){unprofiled+=residual;rows.push({id:"farm-batch-"+batch.id+"-unprofiled",name:"Unregistered mothers · "+String(batch.name||"Mother batch"),status:"unclassified",count:residual,ageWeeks:batchAge,entryDate:String(batch.placementDate||""),purchaseCostUGX:"",sourceFarmKey:"batch:"+batch.id+":unprofiled",sourceFarmBatchId:String(batch.id),sourceFarmBatchName:String(batch.name||"Mother batch"),breed:String(batch.breed||"")});}
+    });
+    return {
+      rows,summary:{source:"Piggery Management",motherBatchCount:batchCount,liveMotherCount:live,plannedMotherCount:planned,individuallyRegistered:registered,unprofiledMotherCount:unprofiled,warnings},
+      fingerprint:JSON.stringify({farmType:scenario?.farmType||"",asOf,batches:sourceBatches.map(b=>({id:b.id,name:b.name,status:b.status,placementDate:b.placementDate,initialBirds:b.initialBirds,initialAgeWeeks:b.initialAgeWeeks,ageRecordedOn:b.ageRecordedOn,breed:b.breed,sows:b.sows||[],records:b.records||[]})).sort((a,b)=>String(a.id).localeCompare(String(b.id)))})
+    };
+  }
+  function syncExistingMothersFromFarmRecords(force=false) {
+    if(!scenario||!Array.isArray(feed()?.state?.batches))return false;
+    const imported=buildFarmMotherImport();
+    if(!force&&String(scenario.farmMotherSourceFingerprint||"")===imported.fingerprint)return false;
+    const previous=Array.isArray(scenario.mothers)?scenario.mothers:[];
+    const hadImported=previous.some(row=>!!row.sourceFarmKey);
+    const hasFarmBatches=(feed().state.batches||[]).some(b=>b?.kind==="mothers");
+    const futureManual=row=>!row.sourceFarmKey&&row.entryDate&&String(row.entryDate)>String(scenario.settings.startDate||"");
+    if(scenario.farmType!=="new"&&hasFarmBatches)scenario.mothers=[...imported.rows,...previous.filter(futureManual)];
+    else if(hadImported)scenario.mothers=previous.filter(row=>!row.sourceFarmKey);
+    scenario.farmMotherSourceFingerprint=imported.fingerprint;
+    scenario.farmMotherSourceSummary={...imported.summary,hasFarmMotherBatches:hasFarmBatches,newFarmMode:scenario.farmType==="new",syncedAt:new Date().toISOString()};
+    scheduleSave();return true;
+  }
+  function farmMotherSourceSummaryHtml() {
+    const s=scenario?.farmMotherSourceSummary;if(!s)return '<p class="pig-project-note">Checking the existing breeding-mother register…</p>';
+    if(s.newFarmMode)return '<p class="pig-project-note">New-farm plan selected. Existing Piggery Management mother records are not included in this new-farm opening position.</p>';
+    if(!s.hasFarmMotherBatches)return '<p class="pig-project-note">No mother batches are recorded in Piggery Management yet. Project-only mother entries are kept separate until the farm register is updated.</p>';
+    const warning=(s.warnings||[]).map(x=>'<p class="pig-project-note" role="status">'+esc(x)+'</p>').join("");
+    return '<div class="pig-project-source-summary"><b>Imported from Piggery Management</b><span>'+fmt(s.liveMotherCount)+' current mothers · '+fmt(s.plannedMotherCount)+' planned arrivals · '+fmt(s.motherBatchCount)+' mother batches</span><small>'+esc(s.individuallyRegistered+' individually registered · '+s.unprofiledMotherCount+' not individually profiled')+'</small><button type="button" class="pig-btn pig-btn-outline" data-project-refresh-mothers>Refresh breeding records</button></div>'+warning;
+  }
+
   function defaultScenario() {
     const saved=profile(),grow=saved.growOut||{};
     const stages=Array.isArray(grow.stages)&&grow.stages.length
@@ -244,15 +346,29 @@
   function projectEntryRows(collection) {
     const rows=scenario[collection]||[],fields=projectEntryConfig[collection]||[];
     if(!rows.length)return '<p class="pig-project-empty">No entries yet. Use the button below to add one.</p>';
-    return rows.map((row,index)=>'<div class="pig-project-expense-row" data-project-entry-row="'+collection+'" data-project-entry-index="'+index+'">'+
-      fields.map(([field,label,type,options])=>{
-        const value=esc(row[field]??"");
-        if(type==="select")return '<label class="pig-form-field"><span>'+label+'</span><select data-project-entry-field="'+field+'">'+(options||[]).map(option=>{const [v,t]=option.split(":");return '<option value="'+v+'" '+(String(row[field]||"")===v?"selected":"")+'>'+t+'</option>';}).join("")+'</select></label>';
+    return rows.map((row,index)=>{
+      const imported=!!row.sourceFarmKey;
+      const controls=fields.map(([field,label,type,options])=>{
+        const value=esc(row[field]??""),locked=imported?" disabled":"";
+        if(type==="select")return '<label class="pig-form-field"><span>'+label+'</span><select data-project-entry-field="'+field+'"'+locked+'>'+(options||[]).map(option=>{const [v,t]=option.split(":");return '<option value="'+v+'" '+(String(row[field]||"")===v?"selected":"")+'>'+t+'</option>';}).join("")+'</select></label>';
         const numeric=type==="number",step=field==="count"?"1":"any",minimum=field==="count"?"1":"0";
-        return '<label class="pig-form-field"><span>'+label+'</span><input type="'+type+'" '+(numeric?'min="'+minimum+'" step="'+step+'"':'')+' data-project-entry-field="'+field+'" value="'+value+'"></label>';
-      }).join("")+
-      '<button type="button" class="pig-project-remove" data-remove-project-entry="'+collection+':'+index+'">Remove</button></div>'
-    ).join("");
+        return '<label class="pig-form-field"><span>'+label+'</span><input type="'+type+'" '+(numeric?'min="'+minimum+'" step="'+step+'"':'')+' data-project-entry-field="'+field+'" value="'+value+'"'+locked+'></label>';
+      }).join("");
+      const details=imported?[
+        row.sourceFarmBatchName?"Source batch: "+row.sourceFarmBatchName:"",row.breed?"Breed: "+row.breed:"",
+        row.birthDate?"Date of birth: "+row.birthDate:"",row.parity!==""&&row.parity!==undefined?"Previous litters: "+row.parity:"",
+        row.lastMatingDate?"Last mating: "+row.lastMatingDate:"",
+        row.expectedFarrowingDate?"Expected farrowing: "+row.expectedFarrowingDate+(row.expectedFarrowingDateEstimated?" (estimated)":" (recorded)"):"",
+        row.lastFarrowingDate?"Last farrowing: "+row.lastFarrowingDate:"",
+        row.gestationWeek!==""&&row.gestationWeek!==undefined?"Pregnancy week: "+row.gestationWeek:"",
+        row.dailyFeedKgPerDay!==""&&row.dailyFeedKgPerDay!==undefined?"Individual feed allocation: "+row.dailyFeedKgPerDay+" kg/day":"",
+        row.feedCostPerKgUGX!==""&&row.feedCostPerKgUGX!==undefined?"Recorded individual feed cost: UGX "+row.feedCostPerKgUGX+"/kg":"",
+        row.historicalLitterCount?"Recorded litters: "+row.historicalLitterCount:"",
+        row.historicalAverageBornAlive!==""&&row.historicalAverageBornAlive!==undefined?"Historical average live-born: "+row.historicalAverageBornAlive:""
+      ].filter(Boolean).map(v=>'<span>'+esc(v)+'</span>').join(" · "):"";
+      const sourceNote=imported?'<p class="pig-project-note" style="grid-column:1/-1">Farm record · read-only in the calculator. Update the original sow under Breeding & reproduction, then refresh this section.'+(details?'<br>'+details:'')+'</p>':'<button type="button" class="pig-project-remove" data-remove-project-entry="'+collection+':'+index+'">Remove</button>';
+      return '<div class="pig-project-expense-row" data-project-entry-row="'+collection+'" data-project-entry-index="'+index+'">'+controls+sourceNote+'</div>';
+    }).join("");
   }
   function collectProjectEntryRows() {
     for(const collection of Object.keys(projectEntryConfig)){
@@ -644,10 +760,10 @@
       '<label class="pig-form-field"><span>Cash available for this project (UGX)</span><input id="pcCashAvailable" type="number" min="0" step="any" value="'+esc(scenario.settings.cashAvailableUGX)+'" placeholder="Leave blank if not known"></label>'+
       '<label class="pig-form-field"><span>Total spending already incurred (UGX)</span><input id="pcHistoricalCost" type="number" min="0" step="any" value="'+esc(scenario.settings.historicalFarmCostUGX)+'" placeholder="Enter total actual spending to date"></label>'+
       '<label class="pig-form-field"><span>Sales already received (UGX)</span><input id="pcHistoricalRevenue" type="number" min="0" step="any" value="'+esc(scenario.settings.historicalFarmRevenueUGX)+'" placeholder="Enter total actual sales to date"></label>'+
-      '</div><p class="pig-project-note">The farm operating date records when the business began. The projection start date is when the forward-looking budget begins. Historical spending and sales are entered here by the farmer, not imported from operational records.</p></section>'+
+      '</div><p class="pig-project-note">The farm operating date records when the business began. The projection start date is when the forward-looking budget begins. Existing breeding mothers are copied from Piggery Management; other historical financial totals remain farmer-entered until connected to recorded transactions.</p></section>'+
       '<section class="pig-panel"><h2>2. Enter animal batches present at the project start</h2><p>Enter groups of animals here rather than registering pigs one at a time. Split a group only when its stage, reproductive status, age or expected farrowing schedule differs. These entries are kept separate from Piggery Management records.</p>'+
       '<div class="pig-project-stock-grid">'+metric("Animals at project start",fmt(liveAnimals),"From this project’s entries","opening-animal-count")+metric("Breeding mothers",fmt(counts.openSows+counts.pregnantSows+counts.lactatingSows+counts.drySows+counts.unclassifiedSows),"Entered as mother batches","opening-mother-count")+metric("Boars and replacement gilts",fmt(counts.boars+counts.gilts),"Entered as stock batches","opening-breeding-count")+metric("Production batches",fmt((scenario.openingBatches||[]).length),"Manually entered batches","opening-production-count")+'</div>'+
-      '<h3>Breeding mother batches</h3><p class="pig-project-note">Enter one group for mothers with the same reproductive status, approximate age and expected farrowing schedule. Create separate groups when these details differ.</p><div id="pigProjectMothers">'+projectEntryRows("mothers")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-project-entry="mothers">＋ Add breeding mother batch</button>'+
+      '<h3>Breeding mothers from the farm register</h3><div id="pigProjectMotherSourceSummary">'+farmMotherSourceSummaryHtml()+'</div><p class="pig-project-note">Existing mother groups and registered sows are imported from Piggery Management. Individual sow records retain identity, status, age source, parity, mating and farrowing details. Mothers without individual profiles remain visible as an unclassified group; no identities or ages are invented.</p><div id="pigProjectMothers">'+projectEntryRows("mothers")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-project-entry="mothers">＋ Add project-only mother group</button>'+
       '<h3>Boars and replacement gilt batches</h3><div id="pigProjectBreedingStock">'+projectEntryRows("breedingStock")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-project-entry="breedingStock">＋ Add breeding stock batch</button>'+
       '<h3>Existing piglet, weaner, grower and finisher batches</h3><div id="pigProjectOpeningBatches">'+projectEntryRows("openingBatches")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-project-entry="openingBatches">＋ Add existing production batch</button>'+
       '<p class="pig-project-note">For operating farms, enter every opening group’s original and live numbers, age, origin and acquisition cost. Enter historical total spending and sales in Section 1; do not count these amounts twice.</p></section>'+
@@ -726,10 +842,17 @@
     const groups=BREEDING_GROUPS.map(([key,label])=>({key,label,count:counts[key],additions:additions[key],formulaId:scenario.breedingGroups[key]?.formulaId||""}));
     const motherRecords=(scenario.mothers||[]).map((x,index)=>{
       const status=String(x.status||"unclassified").toLowerCase();
-      return {id:String(x.id||("mother-batch-"+(index+1))),tag:String(x.name||("Breeding group "+(index+1))),batchName:String(x.name||"Project breeding herd"),
+      const recordedFarrowingDate = status==="lactating" ? String(x.lastFarrowingDate||"") :
+        (["pregnant","served"].includes(status)&&!x.expectedFarrowingDateEstimated ? String(x.expectedFarrowingDate||"") :
+        (["open","dry"].includes(status) ? String(x.lastFarrowingDate||"") : ""));
+      return {id:String(x.sourceFarmSowId||x.sourceFarmKey||x.id||("mother-batch-"+(index+1))),
+        tag:String(x.name||("Breeding group "+(index+1))),batchName:String(x.sourceFarmBatchName||x.name||"Project breeding herd"),
         count:n(x.count),status,includedInForecast:["open","served","uncertain","pregnant","lactating","dry"].includes(status),
         entryDate:String(x.entryDate||scenario.settings.startDate||""),ageWeeks:n(x.ageWeeks),purchaseCostUGX:n(x.purchaseCostUGX),
-        nextFarrowingDate:"",lactationWeeks:null,expectedPigletsPerLitter:null};
+        farrowingDate:validFarmDate(recordedFarrowingDate)?recordedFarrowingDate:"",
+        lastMatingDate:String(x.lastMatingDate||""),expectedFarrowingDate:String(x.expectedFarrowingDate||""),
+        expectedFarrowingDateEstimated:x.expectedFarrowingDateEstimated===true,lastFarrowingDate:String(x.lastFarrowingDate||""),
+        gestationWeek:n(x.gestationWeek),lactationWeeks:null,expectedPigletsPerLitter:null};
     });
     const formulas=formulaList().map(formulaSnapshot),formulaSelections={...scenario.formulaSelections};
     BREEDING_GROUPS.forEach(([key])=>{formulaSelections["group:"+key]=scenario.breedingGroups[key]?.formulaId||"";});
@@ -1070,7 +1193,12 @@
   async function handleClick(event) {
     const button = event.target.closest("button");
     if (!button) return;
-    if (button.hasAttribute("data-add-project-entry")) addProjectEntry(button.dataset.addProjectEntry);
+    if (button.hasAttribute("data-project-refresh-mothers")) {
+      syncExistingMothersFromFarmRecords(true);
+      render();
+      statusMessage("Breeding mothers refreshed from the current Piggery Management register. Imported records remain read-only here.", "success");
+    }
+    else if (button.hasAttribute("data-add-project-entry")) addProjectEntry(button.dataset.addProjectEntry);
     else if (button.hasAttribute("data-remove-project-entry")) removeProjectEntry(button.dataset.removeProjectEntry);
     else if (button.hasAttribute("data-project-calculate")) { collectExpenseRows(); recalculate(true); }
     else if (button.hasAttribute("data-save-project")) await saveCurrentPlan();
@@ -1119,6 +1247,7 @@
         scheduleSave();
       }
     }
+    syncExistingMothersFromFarmRecords();
     if (!bound) {
       host.addEventListener("input", handleInput);
       host.addEventListener("change", handleChange);
