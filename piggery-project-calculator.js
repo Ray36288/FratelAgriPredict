@@ -356,6 +356,8 @@
       }).join("");
       const details=imported?[
         row.sourceFarmBatchName?"Source batch: "+row.sourceFarmBatchName:"",row.breed?"Breed: "+row.breed:"",
+        row.ageSource?"Age source: "+row.ageSource:"",row.identityStatus?"Identity status: "+row.identityStatus:"",
+        row.registeredSowTags?"Registered sow profiles: "+row.registeredSowTags:"",
         row.birthDate?"Date of birth: "+row.birthDate:"",row.parity!==""&&row.parity!==undefined?"Previous litters: "+row.parity:"",
         row.lastMatingDate?"Last mating: "+row.lastMatingDate:"",
         row.expectedFarrowingDate?"Expected farrowing: "+row.expectedFarrowingDate+(row.expectedFarrowingDateEstimated?" (estimated)":" (recorded)"):"",
@@ -812,12 +814,6 @@
       if(n(row.ageWeeks)===null||Number(row.ageWeeks)<0)entryMissing.push(label+": enter the average age at project start or arrival (weeks) so mother age can be followed through the project.");
       if(row.entryDate>scenario.settings.startDate&&n(row.purchaseCostUGX)===null)entryMissing.push(label+": enter the total acquisition cost for this future arrival.");
     });
-    const recordedReproductiveMothers=(scenario.mothers||[]).filter(row=>
-      ["open","served","uncertain","pregnant","lactating","dry"].includes(String(row.status||"").toLowerCase())
-    );
-    if(recordedReproductiveMothers.length){
-      entryMissing.push("Mother reproductive events are not yet connected to this calculator as farm records. No farrowing, weaning or litter dates are being assumed; mother lifecycle and litter-level projections remain incomplete.");
-    }
     (scenario.breedingStock||[]).forEach((row,index)=>{
       if(!validCount(row.count))entryMissing.push((row.name||("Breeding stock batch "+(index+1)))+": enter a whole number of animals (at least 1).");
       if(row.entryDate>scenario.settings.startDate&&n(row.purchaseCostUGX)===null)entryMissing.push((row.name||"Breeding stock batch")+": enter the total acquisition cost for this future arrival.");
