@@ -504,6 +504,15 @@
     }).join("");
   }
 
+  function breedingCurveRows(section) {
+    const values=Array.isArray(scenario.breedingCurves?.[section])?scenario.breedingCurves[section]:[];
+    if(!values.length)return '<tr><td colspan="3">No daily intake days are available in the copied Variables curve.</td></tr>';
+    return values.map((value,index)=>{
+      const day=index+1,kg=n(value);
+      return '<tr><td>Day '+day+'</td><td><input type="number" min="0.001" step="0.001" inputmode="decimal" data-breeding-curve="'+section+'" data-breeding-curve-day="'+day+'" value="'+(kg===null?"":esc(kg))+'" aria-label="'+section+' day '+day+' intake per animal in kg"></td><td data-breeding-curve-grams="'+section+':'+day+'">'+(kg===null?"—":fmt(kg*1000)+" g")+'</td></tr>';
+    }).join("");
+  }
+
   function expenseRows(list, kind) {
     const isCapex = kind === "capital";
     if (!list.length) return '<p class="pig-project-empty">No ' + (isCapex ? "capital items" : "other costs") + ' added yet.</p>';
@@ -673,6 +682,9 @@
       '<section class="pig-panel"><div class="pig-project-heading-row"><div><h2>3. Daily feed intake · calculator copy</h2><p>Copied from Feed Management → Variables. Edits here apply only to this project and do not change the original intake list.</p></div><button type="button" class="pig-btn pig-btn-outline" data-project-reload-intake>Reload intake from Variables</button></div><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Age</th><th>Feed stage</th><th>Daily intake (kg/pig)</th><th>Equivalent (g/pig/day)</th></tr></thead><tbody>'+intakeRows()+'</tbody></table></div><p class="pig-project-note">Blank weeks stay blank. Missing intake is shown in the results; it is never filled with an assumed value.</p></section>'+
       '<section class="pig-panel"><h2>4. Feed formulas by stage</h2><p>Stage ranges and saved formulas come from Feed Management Variables. The calculator uses a private price copy for project testing.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Grow-out stage</th><th>Age range</th><th>Saved formula</th></tr></thead><tbody>'+stageRows()+'</tbody></table></div></section>'+
       '<section class="pig-panel"><h2>5. Breeding herd and mother lifecycle</h2><p>Mother batches are read from Section 2. Their number, status and age are followed through the forecast. Pregnant and lactating feeding follows the daily Variables curves; open and dry feeding uses the intake entered here.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Mother group</th><th>Opening mothers</th><th>Feed-intake setup</th><th>Feed/day</th><th>Formula</th><th>Cost/kg</th><th>Feed cost/day</th></tr></thead><tbody>'+breedingRows()+'</tbody></table></div>'+
+      '<h3>Daily reproductive feed intake · project copy</h3><p class="pig-project-note">These day-by-day values are copied from Feed Management Variables. Edit them here to test this project; the original Variables remain unchanged. Empty days are not filled automatically.</p>'+
+      '<details class="pig-project-details"><summary>Gestation intake curve · '+fmt(scenario.breedingCurves.gestation.length)+' days</summary><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Gestation age</th><th>Daily intake (kg/animal)</th><th>Equivalent</th></tr></thead><tbody>'+breedingCurveRows("gestation")+'</tbody></table></div></details>'+
+      '<details class="pig-project-details"><summary>Lactation intake curve · '+fmt(scenario.breedingCurves.lactation.length)+' days</summary><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Lactation age</th><th>Daily intake (kg/animal)</th><th>Equivalent</th></tr></thead><tbody>'+breedingCurveRows("lactation")+'</tbody></table></div></details>'+
       '<h3>Farrowing and lactation plan by mother batch</h3><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Mother batch details</th><th>Farrowing date (last if lactating)</th><th>Planned lactation (weeks)</th><th>Calculated weaning date</th><th>Live-born piglets per mother</th></tr></thead><tbody>'+(motherScheduleRows()||'<tr><td colspan="5">No breeding mother batches entered yet. Add a group in Section 2 to schedule its lifecycle.</td></tr>')+'</tbody></table></div>'+
       '<p class="pig-project-note">For a currently lactating batch, enter its last farrowing date. For other mother batches, enter the next expected farrowing date. The calculator adds the chosen number of weeks to the farrowing date to calculate weaning. It then moves the same mothers through dry/resting and the next gestation phase without double-counting them. Gestation and lactation intake is taken day by day from the copied Variables curves.</p></section>'+
       '<section class="pig-panel"><h2>6. Ingredient price testing</h2><p>Change a price here to test this project only. The saved ingredient catalogue and feed formulas are not changed.</p><div id="pigProjectFormulaPrices">'+formulaPriceRows()+'</div><p id="pigProjectPriceStatus" class="pig-project-note" aria-live="polite">Only formulas selected above are shown here.</p></section>'+
@@ -966,6 +978,15 @@
         if(dailyCell)dailyCell.textContent=daily===null?"Not entered":fmt(daily)+" kg/day";
         if(costCell)costCell.textContent=daily===null||cost==null?"Not priced":money(daily*cost);
       }
+    } else if (target.matches("[data-breeding-curve]")) {
+      const section=String(target.dataset.breedingCurve||"");
+      const day=Number(target.dataset.breedingCurveDay);
+      if(["gestation","lactation"].includes(section)&&Number.isInteger(day)&&day>=1&&Array.isArray(scenario.breedingCurves?.[section])&&day<=scenario.breedingCurves[section].length){
+        const raw=String(target.value||"").trim();
+        scenario.breedingCurves[section][day-1]=raw===""?"":Number(raw);
+        const grams=$('[data-breeding-curve-grams="'+section+':'+day+'"]',host);
+        if(grams)grams.textContent=raw===""?"—":fmt(Number(raw)*1000)+" g";
+      }
     } else if (target.matches("[data-mother-farrow-date]") || target.matches("[data-mother-lactation-weeks]") || target.matches("[data-mother-litter-size]")) {
       const id=String(target.dataset.motherFarrowDate||target.dataset.motherLactationWeeks||target.dataset.motherLitterSize);
       const plan=scenario.motherPlans[id]||(scenario.motherPlans[id]={});
@@ -999,6 +1020,15 @@
     } else if (target.matches("[data-group-formula]")) {
       scenario.breedingGroups[target.dataset.groupFormula].formulaId = target.value;
       updateFormulaPriceSection();
+    } else if (target.matches("[data-breeding-curve]")) {
+      const section=String(target.dataset.breedingCurve||"");
+      const day=Number(target.dataset.breedingCurveDay);
+      if(["gestation","lactation"].includes(section)&&Number.isInteger(day)&&day>=1&&Array.isArray(scenario.breedingCurves?.[section])&&day<=scenario.breedingCurves[section].length){
+        const raw=String(target.value||"").trim();
+        scenario.breedingCurves[section][day-1]=raw===""?"":Number(raw);
+        const grams=$('[data-breeding-curve-grams="'+section+':'+day+'"]',host);
+        if(grams)grams.textContent=raw===""?"—":fmt(Number(raw)*1000)+" g";
+      }
     } else if (target.matches("[data-mother-farrow-date]") || target.matches("[data-mother-lactation-weeks]") || target.matches("[data-mother-litter-size]")) {
       const id=String(target.dataset.motherFarrowDate||target.dataset.motherLactationWeeks||target.dataset.motherLitterSize);
       const plan=scenario.motherPlans[id]||(scenario.motherPlans[id]={});
