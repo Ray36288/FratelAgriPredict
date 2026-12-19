@@ -6,13 +6,13 @@
   <meta name="description" content="FratelAgriPredict farmer dashboard. Manage agricultural enterprises, monitor whole-farm inventory and expenses, and explore data-led forecasts.">
   <meta name="theme-color" content="#22C55E">
   <title>Farmer Dashboard | FratelAgriPredict</title>
-  <link rel="stylesheet" href="dashboard-fresh.css">
+  <link rel="stylesheet" href="dashboard-fresh.css?v=20261219-profile-edit-1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="supabase-config.js" defer></script>
   <script src="cloud-data.js" defer></script>
   <script src="farm-portfolio.js?v=20261204-1" defer></script>
   <script src="farm-dashboard-charts.js?v=20261204-1" defer></script>
-  <script src="app.js?v=project-enrollment-controls-1" defer></script>
+  <script src="app.js?v=20261219-profile-edit-1" defer></script>
   <link rel="icon" type="image/svg+xml" href="images/fratel-favicon.svg">
   <link rel="stylesheet" href="fratel-brand.css">
 </head>
@@ -179,8 +179,39 @@
 
       <!-- PROFILE -->
       <section id="profile" class="dashboard-section" aria-labelledby="profileHeading">
-        <div class="page-section-header"><div><span class="section-eyebrow">ACCOUNT INFORMATION</span><h1 id="profileHeading">My Profile</h1><p>Manage your personal information and farmer account details.</p></div></div>
-        <div class="profile-container"><div class="profile-picture-section"><div class="profile-avatar" id="profileAvatar"><img id="profileImage" src="" alt="Your profile picture" hidden><span id="profileAvatarInitial">U</span></div><div class="profile-picture-info"><h3>Profile Picture</h3><p>Add a picture to personalise your farmer account.</p><label for="profilePictureUpload" class="profile-upload-button">Upload Picture</label><input type="file" id="profilePictureUpload" accept="image/png,image/jpeg,image/webp" hidden></div></div><div class="profile-details"><div class="profile-field"><label>Full Name</label><p id="profileFullName">Not available</p></div><div class="profile-field"><label>Username</label><p id="profileUsername">Not available</p></div><div class="profile-field"><label>Email Address</label><p id="profileEmail">Not available</p></div><div class="profile-field"><label>Phone Number</label><p id="profilePhone">Not available</p></div><div class="profile-field"><label>Account Type</label><p>Farmer</p></div></div></div>
+        <div class="page-section-header"><div><span class="section-eyebrow">ACCOUNT INFORMATION</span><h1 id="profileHeading">My Profile</h1><p>View and update your personal information and farmer account details.</p></div></div>
+        <div class="profile-container">
+          <div class="profile-picture-section">
+            <div class="profile-avatar" id="profileAvatar"><img id="profileImage" src="" alt="Your profile picture" hidden><span id="profileAvatarInitial">U</span></div>
+            <div class="profile-picture-info"><h3>Profile Picture</h3><p>Add a picture to personalise your farmer account.</p><label for="profilePictureUpload" class="profile-upload-button">Upload Picture</label><input type="file" id="profilePictureUpload" accept="image/png,image/jpeg,image/webp" hidden></div>
+          </div>
+          <div class="profile-details">
+            <div class="profile-details-heading">
+              <div><h3>Personal details</h3><p>These details are used on your FratelAgriPredict account.</p></div>
+              <button type="button" id="editProfileButton" class="profile-edit-button" aria-controls="profileEditForm">Edit details</button>
+            </div>
+            <div class="profile-summary-grid" id="profileSummary">
+              <div class="profile-field"><label>Full Name</label><p id="profileFullName">Not available</p></div>
+              <div class="profile-field"><label>Username</label><p id="profileUsername">Not available</p></div>
+              <div class="profile-field"><label>Email Address</label><p id="profileEmail">Not available</p></div>
+              <div class="profile-field"><label>Phone Number</label><p id="profilePhone">Not available</p></div>
+              <div class="profile-field"><label>Account Type</label><p>Farmer</p></div>
+            </div>
+            <form id="profileEditForm" class="profile-edit-form" hidden>
+              <div class="profile-edit-grid">
+                <label class="profile-edit-field" for="editProfileFullName"><span>Full name</span><input id="editProfileFullName" name="full_name" type="text" minlength="2" maxlength="120" autocomplete="name" required></label>
+                <label class="profile-edit-field" for="editProfileUsername"><span>Username</span><input id="editProfileUsername" name="username" type="text" minlength="3" maxlength="30" pattern="[A-Za-z0-9_]{3,30}" autocomplete="username" autocapitalize="none" required><small>3–30 letters, numbers or underscores.</small></label>
+                <label class="profile-edit-field" for="editProfileEmail"><span>Email address</span><input id="editProfileEmail" name="email" type="email" maxlength="254" autocomplete="email" required><small>A changed email address must be confirmed before it becomes your sign-in email.</small></label>
+                <label class="profile-edit-field" for="editProfilePhone"><span>Phone number</span><input id="editProfilePhone" name="phone" type="tel" maxlength="16" pattern="\+[1-9][0-9]{7,14}" autocomplete="tel" placeholder="+256700000000" required><small>Include the country code, for example +256.</small></label>
+              </div>
+              <div class="profile-edit-actions">
+                <button type="button" id="cancelProfileEdit" class="profile-cancel-button">Cancel</button>
+                <button type="submit" id="saveProfileButton" class="profile-save-button">Save changes</button>
+              </div>
+            </form>
+            <p id="profileEditStatus" class="profile-edit-status" role="status" aria-live="polite" hidden></p>
+          </div>
+        </div>
       </section>
     </div>
     <footer class="dashboard-footer"><p>&copy; <span id="dashboardYear"></span> FratelAgriPredict. All rights reserved.</p><span>Empowering smarter agriculture.</span></footer>
