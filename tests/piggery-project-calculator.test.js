@@ -401,3 +401,20 @@ test("an extended private lactation curve supports a six-week plan when all 42 d
   assert.equal(result.breedingGroups.find(row=>row.key==="lactatingSows").projectedFeedKg,25.2);
   assert.equal(result.costComplete,true);
 });
+
+ 
+test("mother lifecycle does not schedule litters when no farrowing event is recorded", () => {
+  const input=baseInput({
+    periodValue:"1", periodUnit:"years",
+    littersPerSowPerYear:"2.3", pigletsPerLitter:"13"
+  });
+  input.motherRecords=[{
+    id:"mother-1",tag:"Sow 001",count:1,status:"open",
+    includedInForecast:true,entryDate:"2026-12-16",ageWeeks:80,
+    nextFarrowingDate:"",lactationWeeks:null,expectedPigletsPerLitter:null
+  }];
+  const result=Engine.calculateProject(input);
+  assert.equal(result.projectedLitters.length,0);
+  assert.ok(result.missingInputs.some(value=>value.includes("next expected farrowing date")));
+  assert.equal(result.costComplete,false);
+});
