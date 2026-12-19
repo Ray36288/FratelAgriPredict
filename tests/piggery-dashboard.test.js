@@ -444,3 +444,10 @@ test("deleting a batch removes its normalized activity rows and linked feed use 
   assert.ok(deletion.includes('remove("feed_consumption"'));
   assert.ok(deletion.includes('remove("feed_allocations"'));
 });
+
+test("estimated mating-based expected farrowing dates remain estimates when other sow details are edited", () => {
+  const source = readFileSync(new URL("../piggery-dashboard.js", import.meta.url), "utf8");
+  assert.match(source, /const expectedDateIsEstimated=expectedFarrowingDateChanged\?false:\(sow\.expectedFarrowingDateEstimated===true\)/);
+  assert.match(source, /sow\.expectedFarrowingDateEstimated=true;sow\.boarTag/);
+  assert.match(source, /sow\.expectedFarrowingDate=null;sow\.expectedFarrowingDateEstimated=false/);
+});
