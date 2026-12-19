@@ -156,6 +156,7 @@ test("Variables are cloud-backed and the refreshed calculator scripts are loaded
   assert.match(html, /piggery-feed-ui\.js\?v=20261218-1/);
   assert.match(html, /piggery-project-calculator-engine\.js\?v=20261219-5/);
   assert.match(html, /piggery-project-calculator\.js\?v=20261219-8/);
+  assert.match(html, /piggery-dashboard\.js\?v=20261219-4/);
 });
 
 test("Feed Management Variables render helpers are defined and notifications use the correct helper", () => {
