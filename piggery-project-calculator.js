@@ -84,7 +84,7 @@
     return result;
   }
   function validFarmDate(value) {
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(value || ""))) return false;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ""))) return false;
     const [y,m,d]=String(value).split("-").map(Number),x=new Date(Date.UTC(y,m-1,d));
     return x.getUTCFullYear()===y&&x.getUTCMonth()===m-1&&x.getUTCDate()===d;
   }
@@ -845,7 +845,7 @@
       const recordedFarrowingDate = status==="lactating" ? String(x.lastFarrowingDate||"") :
         (["pregnant","served"].includes(status)&&!x.expectedFarrowingDateEstimated ? String(x.expectedFarrowingDate||"") :
         (["open","dry"].includes(status) ? String(x.lastFarrowingDate||"") : ""));
-      return {id:String(x.sourceFarmSowId||x.sourceFarmKey||x.id||("mother-batch-"+(index+1))),
+      return {id:String(x.sourceFarmKey||x.sourceFarmSowId||x.id||("mother-batch-"+(index+1))),
         tag:String(x.name||("Breeding group "+(index+1))),batchName:String(x.sourceFarmBatchName||x.name||"Project breeding herd"),
         count:n(x.count),status,includedInForecast:["open","served","uncertain","pregnant","lactating","dry"].includes(status),
         entryDate:String(x.entryDate||scenario.settings.startDate||""),ageWeeks:n(x.ageWeeks),purchaseCostUGX:n(x.purchaseCostUGX),
