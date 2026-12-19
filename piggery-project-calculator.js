@@ -684,7 +684,7 @@
       '<section class="pig-panel"><h2>5. Breeding herd and mother lifecycle</h2><p>Mother batches are read from Section 2. Their number, status and age are followed through the forecast. Pregnant and lactating feeding follows the daily Variables curves; open and dry feeding uses the intake entered here.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Mother group</th><th>Opening mothers</th><th>Feed-intake setup</th><th>Feed/day</th><th>Formula</th><th>Cost/kg</th><th>Feed cost/day</th></tr></thead><tbody>'+breedingRows()+'</tbody></table></div>'+
       '<h3>Daily reproductive feed intake · project copy</h3><p class="pig-project-note">These day-by-day values are copied from Feed Management Variables. Edit them here to test this project; the original Variables remain unchanged. Empty days are not filled automatically.</p>'+
       '<details class="pig-project-details"><summary>Gestation intake curve · '+fmt(scenario.breedingCurves.gestation.length)+' days</summary><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Gestation age</th><th>Daily intake (kg/animal)</th><th>Equivalent</th></tr></thead><tbody>'+breedingCurveRows("gestation")+'</tbody></table></div></details>'+
-      '<details class="pig-project-details"><summary>Lactation intake curve · '+fmt(scenario.breedingCurves.lactation.length)+' days</summary><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Lactation age</th><th>Daily intake (kg/animal)</th><th>Equivalent</th></tr></thead><tbody>'+breedingCurveRows("lactation")+'</tbody></table></div></details>'+
+      '<details class="pig-project-details"><summary>Lactation intake curve · <span data-lactation-curve-count>'+fmt(scenario.breedingCurves.lactation.length)+'</span> days</summary><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Lactation age</th><th>Daily intake (kg/animal)</th><th>Equivalent</th></tr></thead><tbody data-lactation-curve-body>'+breedingCurveRows("lactation")+'</tbody></table></div><button type="button" class="pig-project-secondary" data-extend-lactation-week>Add 7 lactation days</button></details>'+
       '<h3>Farrowing and lactation plan by mother batch</h3><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Mother batch details</th><th>Farrowing date (last if lactating)</th><th>Planned lactation (weeks)</th><th>Calculated weaning date</th><th>Live-born piglets per mother</th></tr></thead><tbody>'+(motherScheduleRows()||'<tr><td colspan="5">No breeding mother batches entered yet. Add a group in Section 2 to schedule its lifecycle.</td></tr>')+'</tbody></table></div>'+
       '<p class="pig-project-note">For a currently lactating batch, enter its last farrowing date. For other mother batches, enter the next expected farrowing date. The calculator adds the chosen number of weeks to the farrowing date to calculate weaning. It then moves the same mothers through dry/resting and the next gestation phase without double-counting them. Gestation and lactation intake is taken day by day from the copied Variables curves.</p></section>'+
       '<section class="pig-panel"><h2>6. Ingredient price testing</h2><p>Change a price here to test this project only. The saved ingredient catalogue and feed formulas are not changed.</p><div id="pigProjectFormulaPrices">'+formulaPriceRows()+'</div><p id="pigProjectPriceStatus" class="pig-project-note" aria-live="polite">Only formulas selected above are shown here.</p></section>'+
@@ -1081,6 +1081,16 @@
     else if (button.hasAttribute("data-remove-expense")) removeExpense(button.dataset.removeExpense);
     else if (button.hasAttribute("data-add-planned-batch")) addPlannedBatch();
     else if (button.hasAttribute("data-remove-planned-batch")) removePlannedBatch(Number(button.dataset.removePlannedBatch));
+    else if (button.hasAttribute("data-extend-lactation-week")) {
+      if (!Array.isArray(scenario.breedingCurves.lactation)) scenario.breedingCurves.lactation = [];
+      scenario.breedingCurves.lactation.push(...Array(7).fill(""));
+      const body=$("[data-lactation-curve-body]",host);
+      const count=$("[data-lactation-curve-count]",host);
+      if(body)body.innerHTML=breedingCurveRows("lactation");
+      if(count)count.textContent=String(scenario.breedingCurves.lactation.length);
+      saveScenario();
+      recalculate(false);
+    }
   }
   function renderInto(target) {
     host = target || $("#pigContent");
