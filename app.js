@@ -763,6 +763,11 @@
                 user
             );
 
+            initializeProfileEditor(
+                supabase,
+                user
+            );
+
         } catch (error) {
             console.error(
                 "Dashboard initialization error:",
@@ -1027,6 +1032,25 @@
                 `Your farmer account is currently ${profile.account_status || "not active"}. Please contact the administrator.`
             );
             return false;
+        }
+
+        // Keep the public profile email aligned with the email currently
+        // verified by Supabase Auth (for example, after a confirmed email change).
+        const authenticatedEmail = String(user.email || "").trim();
+        if (
+            authenticatedEmail &&
+            authenticatedEmail.toLowerCase() !== String(profile.email || "").trim().toLowerCase()
+        ) {
+            const { error: emailSyncError } = await supabase
+                .from("profiles")
+                .update({ email: authenticatedEmail })
+                .eq("id", user.id);
+
+            if (emailSyncError) {
+                console.warn("Could not synchronize the verified account email:", emailSyncError);
+            } else {
+                profile.email = authenticatedEmail;
+            }
         }
 
         const fullName = profile.full_name || profile.username || user.email || "Farmer";
@@ -1682,7 +1706,245 @@ function openFarmerProject(project) {
 
 
     /* =====================================================
-       21. PROFILE PICTURE UPLOAD
+       21. EDIT PERSONAL PROFILE DETAILS
+    ===================================================== */
+
+    function initializeProfileEditor(supabase, user) {
+        const form = document.getElementById("profileEditForm");
+        const editButton = document.getElementById("editProfileButton");
+        const cancelButton = document.getElementById("cancelProfileEdit");
+        const saveButton = document.getElementById("saveProfileButton");
+        const summary = document.getElementById("profileSummary");
+        const status = document.getElementById("profileEditStatus");
+
+        if (!form || !editButton || !cancelButton || !saveButton || !summary) {
+            return;
+        }
+
+        const fullNameInput = document.getElementById("editProfileFullName");
+        const usernameInput = document.getElementById("editProfileUsername");
+        const emailInput = document.getElementById("editProfileEmail");
+        const phoneInput = document.getElementById("editProfilePhone");
+
+        if (!fullNameInput || !usernameInput || !emailInput || !phoneInput) {
+            console.warn("Profile editor fields are incomplete.");
+            return;
+        }
+
+        let currentUsername = String(
+            document.getElementById("profileUsername")?.textContent || ""
+        ).trim();
+        let currentEmail = String(
+            user?.email ||
+            document.getElementById("profileEmail")?.textContent ||
+            ""
+        ).trim();
+
+        function setProfileStatus(message, type = "success") {
+            if (!status) return;
+
+            status.textContent = message || "";
+            status.className = message
+                ? `profile-edit-status is-${type}`
+                : "profile-edit-status";
+            status.hidden = !message;
+        }
+
+        function setEditMode(editing) {
+            summary.hidden = editing;
+            form.hidden = !editing;
+            editButton.hidden = editing;
+
+            if (editing) {
+                fullNameInput.value =
+                    document.getElementById("profileFullName")?.textContent.trim() || "";
+                usernameInput.value =
+                    document.getElementById("profileUsername")?.textContent.trim() || "";
+                emailInput.value =
+                    document.getElementById("profileEmail")?.textContent.trim() || currentEmail;
+                phoneInput.value =
+                    document.getElementById("profilePhone")?.textContent.trim() || "";
+
+                fullNameInput.focus();
+            }
+        }
+
+        editButton.addEventListener("click", () => {
+            setProfileStatus("");
+            setEditMode(true);
+        });
+
+        cancelButton.addEventListener("click", () => {
+            form.reset();
+            setProfileStatus("");
+            setEditMode(false);
+        });
+
+        form.addEventListener("submit", async event => {
+            event.preventDefault();
+            setProfileStatus("");
+
+            if (!form.reportValidity()) return;
+
+            const fullName = fullNameInput.value.trim();
+            const username = usernameInput.value.trim().toLowerCase();
+            const email = emailInput.value.trim();
+            const phone = phoneInput.value.trim();
+
+            if (fullName.length < 2 || fullName.length > 120) {
+                setProfileStatus("Enter a full name between 2 and 120 characters.", "error");
+                fullNameInput.focus();
+                return;
+            }
+
+            if (!/^[a-zA-Z0-9_]{3,30}$/.test(username)) {
+                setProfileStatus(
+                    "Username must contain 3–30 letters, numbers or underscores.",
+                    "error"
+                );
+                usernameInput.focus();
+                return;
+            }
+
+            if (!/^\+[1-9]\d{7,14}$/.test(phone)) {
+                setProfileStatus(
+                    "Enter a valid phone number with its country code, for example +256700000000.",
+                    "error"
+                );
+                phoneInput.focus();
+                return;
+            }
+
+            const usernameChanged =
+                username !== currentUsername.trim().toLowerCase();
+
+            setButtonLoading(saveButton, true, "Saving changes...");
+
+            try {
+                if (usernameChanged) {
+                    const {
+                        data: usernameAvailable,
+                        error: usernameError
+                    } = await supabase.rpc("is_username_available", {
+                        candidate_username: username
+                    });
+
+                    if (usernameError) throw usernameError;
+
+                    if (usernameAvailable !== true) {
+                        setProfileStatus(
+                            "That username is already in use. Choose another username.",
+                            "error"
+                        );
+                        usernameInput.focus();
+                        return;
+                    }
+                }
+
+                const { data: updatedProfile, error: profileError } = await supabase
+                    .from("profiles")
+                    .update({
+                        full_name: fullName,
+                        username,
+                        phone
+                    })
+                    .eq("id", user.id)
+                    .select("id")
+                    .maybeSingle();
+
+                if (profileError) throw profileError;
+
+                if (!updatedProfile) {
+                    throw new Error(
+                        "Your profile was not updated. Refresh the page and try again."
+                    );
+                }
+
+                // profiles is the source of truth for farmer details.
+                // Keep the initial Auth metadata in sync when possible, but do not
+                // undo a saved profile if this secondary metadata refresh fails.
+                const { error: metadataError } = await supabase.auth.updateUser({
+                    data: {
+                        full_name: fullName,
+                        username,
+                        phone
+                    }
+                });
+
+                if (metadataError) {
+                    console.warn("Profile saved, but Auth metadata did not refresh:", metadataError);
+                }
+
+                setText("profileFullName", fullName);
+                setText("profileUsername", username);
+                setText("profilePhone", phone);
+                setText("welcomeUsername", fullName);
+                setText("sidebarUsername", fullName);
+
+                const initial = fullName.trim().charAt(0).toUpperCase() || "F";
+                setText("sidebarAvatarInitial", initial);
+                setText("topbarAvatarInitial", initial);
+                setText("profileAvatarInitial", initial);
+                currentUsername = username;
+
+                let resultMessage = "Your personal details have been saved.";
+                let resultType = "success";
+
+                if (email.toLowerCase() !== currentEmail.toLowerCase()) {
+                    const { data: emailUpdate, error: emailError } =
+                        await supabase.auth.updateUser({ email });
+
+                    if (emailError) {
+                        resultMessage =
+                            `Your name, username and phone were saved, but the email address could not be changed: ${getErrorMessage(emailError, "Please try again.")}`;
+                        resultType = "error";
+                    } else {
+                        const confirmedEmail = String(emailUpdate?.user?.email || "").trim();
+
+                        if (confirmedEmail.toLowerCase() === email.toLowerCase()) {
+                            const { error: emailSyncError } = await supabase
+                                .from("profiles")
+                                .update({ email })
+                                .eq("id", user.id);
+
+                            if (emailSyncError) {
+                                console.warn("Auth email changed but profile email could not sync:", emailSyncError);
+                                resultMessage =
+                                    "Your email was updated in sign-in settings, but the profile display could not be synchronized. Refresh the page to retry.";
+                                resultType = "warning";
+                            } else {
+                                setText("profileEmail", email);
+                                currentEmail = email;
+                            }
+                        } else {
+                            resultMessage =
+                                `Your name, username and phone were saved. To finish changing your email, open the confirmation email sent to ${email}. Your current email stays active until you confirm the change.`;
+                            resultType = "pending";
+                        }
+                    }
+                }
+
+                setEditMode(false);
+                setProfileStatus(resultMessage, resultType);
+
+            } catch (error) {
+                console.error("Profile update error:", error);
+                setProfileStatus(
+                    getErrorMessage(
+                        error,
+                        "Unable to save your personal details. Please try again."
+                    ),
+                    "error"
+                );
+            } finally {
+                setButtonLoading(saveButton, false, "Save changes");
+            }
+        });
+    }
+
+
+    /* =====================================================
+       22. PROFILE PICTURE UPLOAD
     ===================================================== */
 
     function initializeProfilePictureUpload(supabase, user) {
