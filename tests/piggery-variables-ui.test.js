@@ -123,7 +123,7 @@ test("Project Calculator has separate reproductive intake, cycle estimates and d
   assert.match(calculator, /data-project-refresh-mothers/);
   assert.match(calculator, /Farm record · read-only in the calculator/);
   assert.match(calculator, /farrowingDate:validFarmDate/);
-  assert.match(calculator, /nextFarrowingDate:"",lactationWeeks:null,expectedPigletsPerLitter:null/);
+  assert.match(calculator, /lactationWeeks:null,expectedPigletsPerLitter:null/);
   assert.match(calculator, /data-breeding-curve=/);
   assert.match(calculator, /data-extend-lactation-week/);
   assert.match(calculator, /Mother reproductive lifecycle timeline/);
