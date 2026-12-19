@@ -439,13 +439,11 @@
     }
 
     const eligibleMotherRecords = motherRecords.filter(mother => mother.includedInForecast);
-    const motherScheduleSeeds = new Map();
     for (const mother of motherRecords) {
       const status = motherStatus(mother);
       const included = !!mother.includedInForecast;
       const rawFarrowDate = motherFarrowDate(mother);
       const id = String(mother.id || mother.tag || "");
-      motherScheduleSeeds.set(id, { rawFarrowDate, status });
       if (!included) continue;
 
       const motherCount = motherCountOf(mother);
@@ -579,15 +577,14 @@
     for (const key of lifecyclePhaseKeys) {
       const group = groupByKey.get(key) || { key, label: key };
       const formulaId = group.formulaId || selections["group:" + key] || "";
-      const priced = selectedFormulaCost(formulaId, eligibleMotherRecords.length ? group.label : "");
       reproductivePhaseSummaries.set(key, {
         key, label: group.label || key, count: 0, maxCount: 0,
         dailyFeedKg: 0, dailyFeedCostUGX: 0, dailyComplete: true,
         projectedFeedKg: 0, projectedFeedCostUGX: 0,
         feedKgComplete: true, feedCostComplete: true,
         animalDays: 0, weightedIntakeKg: 0,
-        formulaId: formulaId || "", formulaName: priced.formula?.name || "Formula not assigned",
-        formulaCostPerKg: priced.cost, formula: priced.formula,
+        formulaId: formulaId || "", formulaName: "Formula not assigned",
+        formulaCostPerKg: null, formula: null,
         complete: true
       });
     }
@@ -596,9 +593,6 @@
       let hasCompletedFarrowing = false;
       for (const farrowDate of farrowDates) {
         const gestationStart = gestationDays > 0 ? addDays(farrowDate, -gestationDays) : farrowDate;
-        if (date >= gestationStart && date < farrowDate) {
-          return { key: "pregnantSows", dayIndex: dateDifference(gestationStart, date) };
-        }
         if (date >= farrowDate) {
           if (lactationDays === null) {
             return { key: "lactatingSows", dayIndex: dateDifference(farrowDate, date), durationUnknown: true };
@@ -608,6 +602,9 @@
             return { key: "lactatingSows", dayIndex: dateDifference(farrowDate, date) };
           }
           hasCompletedFarrowing = true;
+        }
+        if (date >= gestationStart && date < farrowDate) {
+          return { key: "pregnantSows", dayIndex: dateDifference(gestationStart, date) };
         }
       }
       if (hasCompletedFarrowing) return { key: "drySows", dayIndex: null };
