@@ -418,3 +418,29 @@ test("mother lifecycle does not schedule litters when no farrowing event is reco
   assert.ok(result.missingInputs.some(value=>value.includes("next expected farrowing date")));
   assert.equal(result.costComplete,false);
 });
+
+
+test("recorded lactating-sow farrowing dates are used without inventing weaning dates", () => {
+  const input=baseInput({startDate:"2027-01-01",periodValue:"7",mortalityPercent:"0"});
+  input.breedingGroups=[
+    {key:"openSows",label:"Open / served sows",count:0,formulaId:"f1"},
+    {key:"pregnantSows",label:"Pregnant sows",count:0,formulaId:"f1"},
+    {key:"lactatingSows",label:"Lactating sows",count:0,formulaId:"f1"},
+    {key:"drySows",label:"Dry / resting sows",count:0,formulaId:"f1"}
+  ];
+  input.breedingDailyIntake={openSows:0.5,drySows:0.4};
+  input.breedingCurves={gestation:Array(115).fill(0.2),lactation:Array(35).fill(0.3)};
+  input.motherRecords=[{
+    id:"sow-001",tag:"SOW-001",batchName:"Mother batch A",count:1,status:"lactating",
+    includedInForecast:true,entryDate:"2026-06-01",ageWeeks:100,
+    farrowingDate:"2026-12-28",lastFarrowingDate:"2026-12-28",
+    lactationWeeks:null,expectedPigletsPerLitter:null
+  }];
+  const result=Engine.calculateProject(input);
+  const lifecycle=result.motherLifecycle.find(row=>row.motherId==="sow-001");
+  assert.ok(lifecycle);
+  assert.equal(lifecycle.farrowingDate,"2026-12-28");
+  assert.equal(lifecycle.lactationEndDate,null);
+  assert.equal(result.projectedLitters.length,0);
+  assert.equal(result.costComplete,false);
+});
