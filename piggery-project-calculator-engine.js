@@ -380,131 +380,415 @@
       }
     }
 
-    // Mothers are entered as groups. One scheduled farrowing creates one offspring batch
-    // whose piglet count is the per-mother litter size multiplied by the group headcount.
+    // Mother batches follow a dated reproductive lifecycle. A farrowing event starts
+    // the lactation curve; the farmer-entered lactation duration moves that same group
+    // into the dry phase. The next gestation starts from the saved gestation curve length.
     const motherRecords = Array.isArray(p.motherRecords) ? p.motherRecords : [];
     const projectedLitters = [];
     const cycleRate = [2.2,2.3,2.5].includes(Number(settings.littersPerSowPerYear))
       ? Number(settings.littersPerSowPerYear) : null;
+    const cycleDays = cycleRate === null ? null : 365.25 / cycleRate;
     const averagePiglets = finite(settings.pigletsPerLitter) && Number(settings.pigletsPerLitter)>0
       ? Number(settings.pigletsPerLitter) : null;
+    const breedingCurves = p.breedingCurves || {};
+    const gestationCurve = Array.isArray(breedingCurves.gestation) ? breedingCurves.gestation : [];
+    const lactationCurve = Array.isArray(breedingCurves.lactation) ? breedingCurves.lactation : [];
+    const gestationDays = gestationCurve.length;
     let mothersWithoutFarrowDate = 0, mothersWithoutLitterSize = 0, projectedLitterPiglets = 0;
-    const eligibleMotherRecords=motherRecords.filter(mother=>mother.includedInForecast);
-    if (cycleRate !== null) {
-      const cycleDays = 365.25 / cycleRate;
-      motherRecords.forEach(mother => {
-        if (!mother.includedInForecast) return;
-        const motherCount=mother.count===undefined?1:positiveInt(mother.count);
-        if(!motherCount){
-          missing.push((mother.tag||"A breeding mother batch")+": enter the number of mothers in this group.");
-          return;
+
+    const dateDifference = (fromDate, toDate) => {
+      const from = parseDate(fromDate), to = parseDate(toDate);
+      return from && to ? Math.round((to.getTime() - from.getTime()) / DAY_MS) : null;
+    };
+    const dateAfter = (date, days) => addDays(date, Math.round(days));
+    const motherCountOf = mother => mother.count === undefined ? 1 : positiveInt(mother.count);
+    const motherFarrowDate = mother => String(mother.farrowingDate || mother.nextFarrowingDate || "");
+    const motherStatus = mother => String(mother.status || "unclassified").toLowerCase();
+
+    function motherFarrowingDates(mother, throughDate) {
+      const rawDate = motherFarrowDate(mother);
+      if (!parseDate(rawDate)) return [];
+      const status = motherStatus(mother);
+      const isCurrentlyLactating = status === "lactating";
+      const entryDate = String(mother.entryDate || startDate);
+      let firstCycleIndex = 0;
+      if (!isCurrentlyLactating) {
+        const lowerBound = entryDate > startDate ? entryDate : startDate;
+        if (rawDate < lowerBound) {
+          if (cycleDays === null) return [];
+          let found = false;
+          for (let i = 1; i <= 500; i++) {
+            const candidate = dateAfter(rawDate, cycleDays * i);
+            if (candidate >= lowerBound) {
+              firstCycleIndex = i;
+              found = true;
+              break;
+            }
+          }
+          if (!found) return [];
         }
-        const motherPigletSize=finite(mother.expectedPigletsPerLitter)&&Number(mother.expectedPigletsPerLitter)>0
-          ?Number(mother.expectedPigletsPerLitter):averagePiglets;
-        if(motherPigletSize===null){
-          mothersWithoutLitterSize+=motherCount;
-          missing.push((mother.tag||"A breeding mother batch")+": enter expected live-born piglets per mother per litter.");
-          return;
+      }
+      const dates = [];
+      for (let i = firstCycleIndex; i < firstCycleIndex + 500; i++) {
+        const candidate = dateAfter(rawDate, cycleDays === null ? 0 : cycleDays * i);
+        if (candidate > throughDate) break;
+        dates.push(candidate);
+        if (cycleDays === null) break;
+      }
+      return dates;
+    }
+
+    const eligibleMotherRecords = motherRecords.filter(mother => mother.includedInForecast);
+    const motherScheduleSeeds = new Map();
+    for (const mother of motherRecords) {
+      const status = motherStatus(mother);
+      const included = !!mother.includedInForecast;
+      const rawFarrowDate = motherFarrowDate(mother);
+      const id = String(mother.id || mother.tag || "");
+      motherScheduleSeeds.set(id, { rawFarrowDate, status });
+      if (!included) continue;
+
+      const motherCount = motherCountOf(mother);
+      if (!motherCount) {
+        missing.push((mother.tag || "A breeding mother batch") + ": enter the number of mothers in this group.");
+        continue;
+      }
+      if (!parseDate(rawFarrowDate)) {
+        mothersWithoutFarrowDate += motherCount;
+        if (status === "pregnant" || status === "lactating") {
+          missing.push((mother.tag || "A breeding mother batch") +
+            (status === "lactating"
+              ? ": enter the last farrowing date to calculate its lactation period."
+              : ": enter the expected farrowing date to calculate gestation feeding."));
+        } else if (cycleRate !== null) {
+          missing.push((mother.tag || "A breeding mother batch") + ": enter the next expected farrowing date to project future litters.");
         }
-        const enteredStart=String(mother.entryDate||startDate);
-        const firstDateRaw=String(mother.nextFarrowingDate||"");
-        if (!parseDate(firstDateRaw)) { mothersWithoutFarrowDate+=motherCount; return; }
-        let firstDate=firstDateRaw;
-        if(firstDate<enteredStart){
-          const entered=parseDate(enteredStart),first=parseDate(firstDate);
-          if(!entered||!first)return;
-          while(first<entered)first.setUTCDate(first.getUTCDate()+Math.round(cycleDays));
-          firstDate=dateText(first);
-        }
-        let litterNumber=0;
-        for (let date=firstDate; date<=horizonEndDate; date=addDays(date,cycleDays)) {
-          if (date<startDate || date<enteredStart) continue;
-          litterNumber++;
-          const piglets = Math.round(motherPigletSize*motherCount);
-          const litterName = "Projected litter · " + String(mother.tag || "Mother batch") + " · " + date;
-          projectedLitters.push({
-            id:String(mother.id || "")+"::"+date, name:litterName, sowId:String(mother.id || ""),
-            sowTag:String(mother.tag || ""), sowCount:motherCount, date, litterNumber,
-            expectedPigletsPerMother:Math.round(motherPigletSize), expectedPiglets:piglets
-          });
-          projectedLitterPiglets += piglets;
-          projectedLitterBatchCount++;
-          numberOfNewBatches++;
-          processCohort({
-            name:litterName,kind:"piglets",source:"Farm-produced litter",
-            liveCount:piglets,originalCount:piglets,ageWeeks:0,
-            forecastStartDate:date,purchaseCostUGX:0,
-            historicalCostUGX:0,historicalRevenueUGX:0,
-            motherSowId:mother.id,motherSowTag:mother.tag,litterDate:date
-          });
-        }
+      }
+
+      const motherPigletSize = finite(mother.expectedPigletsPerLitter) && Number(mother.expectedPigletsPerLitter) > 0
+        ? Number(mother.expectedPigletsPerLitter) : averagePiglets;
+      if (motherPigletSize === null) {
+        mothersWithoutLitterSize += motherCount;
+        missing.push((mother.tag || "A breeding mother batch") + ": enter expected live-born piglets per mother per litter.");
+      }
+
+      if (cycleRate === null) continue;
+      if (!parseDate(rawFarrowDate) || motherPigletSize === null) continue;
+      const dates = motherFarrowingDates(mother, horizonEndDate);
+      dates.forEach((date, index) => {
+        if (date < startDate || date > horizonEndDate) return;
+        const piglets = Math.round(motherPigletSize * motherCount);
+        const litterName = "Projected litter · " + String(mother.tag || "Mother batch") + " · " + date;
+        projectedLitters.push({
+          id: id + "::" + date, name: litterName, sowId: id,
+          sowTag: String(mother.tag || ""), sowCount: motherCount, date,
+          litterNumber: index + 1,
+          expectedPigletsPerMother: Math.round(motherPigletSize), expectedPiglets: piglets
+        });
+        projectedLitterPiglets += piglets;
+        projectedLitterBatchCount++;
+        numberOfNewBatches++;
+        processCohort({
+          name: litterName, kind: "piglets", source: "Farm-produced litter",
+          liveCount: piglets, originalCount: piglets, ageWeeks: 0,
+          forecastStartDate: date, purchaseCostUGX: 0,
+          historicalCostUGX: 0, historicalRevenueUGX: 0,
+          motherSowId: mother.id, motherSowTag: mother.tag, litterDate: date
+        });
       });
-    } else if (eligibleMotherRecords.length || groups.some(group=>["openSows","pregnantSows","lactatingSows","drySows"].includes(group.key)&&positiveInt(group.count)>0)) {
+    }
+    if (cycleRate === null && eligibleMotherRecords.length) {
       missing.push("Select litters per sow per year before scheduling future farm-produced litters.");
     }
-    // The full project continues until the last current or projected batch reaches target age.
-    const finalCompletionDate=parseDate(latestHarvestDate);
-    const projectDurationDays=finalCompletionDate
-      ?Math.max(horizonDays,(finalCompletionDate.getTime()-start.getTime())/DAY_MS+1)
-      :horizonDays;
-    const forecastDays=Math.ceil(projectDurationDays);
 
-    // Breeding stock has its own calculator-only daily intake per animal and group-specific formula.
-    // This prevents reproductive rations from being forced through the grow-out age/week curve.
+    // The full project continues until the last current or projected batch reaches target age.
+    const finalCompletionDate = parseDate(latestHarvestDate);
+    const projectDurationDays = finalCompletionDate
+      ? Math.max(horizonDays, (finalCompletionDate.getTime() - start.getTime()) / DAY_MS + 1)
+      : horizonDays;
+    const forecastDays = Math.ceil(projectDurationDays);
+    const forecastEndDate = addDays(startDate, Math.max(0, forecastDays - 1));
+
+    // Fixed breeding-stock groups retain their own daily intake. Reproductive mother
+    // groups are costed below from each batch's changing phase, so headcounts cannot
+    // be duplicated when a sow moves from open -> pregnant -> lactating -> dry.
     let breedingFeedKg = 0, breedingFeedCost = 0, breedingComplete = true;
     const breedingGroupSummaries = [];
+    const lifecyclePhaseKeys = new Set(["openSows", "pregnantSows", "lactatingSows", "drySows"]);
+    const groupByKey = new Map(groups.map(group => [group.key, group]));
     for (const group of groups) {
-      const startCount=positiveInt(group.count);
-      const additions=(Array.isArray(group.additions)?group.additions:[])
-        .filter(row=>parseDate(String(row.date||""))&&String(row.date)>=startDate&&String(row.date)<=horizonEndDate)
-        .map(row=>({date:String(row.date),count:positiveInt(row.count)})).filter(row=>row.count>0)
-        .sort((a,b)=>a.date.localeCompare(b.date));
-      const hasAnimals=startCount>0||additions.length>0;
-      const intakeRaw=breedingIntake[group.key];
-      const intakeKg=finite(intakeRaw)&&Number(intakeRaw)>0?Number(intakeRaw):null;
-      const formulaId=group.formulaId||selections["group:"+group.key]||"";
-      const priced=selectedFormulaCost(formulaId,hasAnimals?group.label:"");
-      const dailyFeedKg=intakeKg===null?null:startCount*intakeKg;
-      const dailyFeedCostUGX=dailyFeedKg===null||priced.cost===null?null:dailyFeedKg*priced.cost;
-      let projectedFeedKg=hasAnimals&&intakeKg===null?null:0;
-      let projectedFeedCostUGX=hasAnimals&&(intakeKg===null||priced.cost===null)?null:0;
-      let liveCount=startCount,additionIndex=0,animalDays=0,complete=!hasAnimals||(intakeKg!==null&&priced.cost!==null);
-      if(hasAnimals&&intakeKg===null){
-        breedingComplete=false;
-        missing.push(group.label+": enter its daily feed intake per animal in the Project Calculator.");
+      if (lifecyclePhaseKeys.has(group.key)) continue;
+      const startCount = positiveInt(group.count);
+      const additions = (Array.isArray(group.additions) ? group.additions : [])
+        .filter(row => parseDate(String(row.date || "")) && String(row.date) >= startDate && String(row.date) <= horizonEndDate)
+        .map(row => ({ date: String(row.date), count: positiveInt(row.count) }))
+        .filter(row => row.count > 0)
+        .sort((a, b) => a.date.localeCompare(b.date));
+      const hasAnimals = startCount > 0 || additions.length > 0;
+      const intakeRaw = breedingIntake[group.key];
+      const intakeKg = finite(intakeRaw) && Number(intakeRaw) > 0 ? Number(intakeRaw) : null;
+      const formulaId = group.formulaId || selections["group:" + group.key] || "";
+      const priced = selectedFormulaCost(formulaId, hasAnimals ? group.label : "");
+      const dailyFeedKg = intakeKg === null ? null : startCount * intakeKg;
+      const dailyFeedCostUGX = dailyFeedKg === null || priced.cost === null ? null : dailyFeedKg * priced.cost;
+      let projectedFeedKg = hasAnimals && intakeKg === null ? null : 0;
+      let projectedFeedCostUGX = hasAnimals && (intakeKg === null || priced.cost === null) ? null : 0;
+      let liveCount = startCount, additionIndex = 0, animalDays = 0;
+      let complete = !hasAnimals || (intakeKg !== null && priced.cost !== null);
+      if (hasAnimals && intakeKg === null) {
+        breedingComplete = false;
+        missing.push(group.label + ": enter its daily feed intake per animal in the Project Calculator.");
       }
-      if(hasAnimals&&intakeKg!==null&&priced.cost===null)breedingComplete=false;
-      for(let day=0;day<forecastDays;day++){
-        const date=addDays(startDate,day);
-        while(additionIndex<additions.length&&additions[additionIndex].date<=date){liveCount+=additions[additionIndex].count;additionIndex++;}
-        const portion=Math.min(1,Math.max(0,projectDurationDays-day));
-        if(!portion||liveCount<=0)continue;
-        animalDays+=liveCount*portion;
-        if(intakeKg===null){complete=false;continue;}
-        const feedForDay=liveCount*intakeKg*portion;
-        if(projectedFeedKg!==null)projectedFeedKg+=feedForDay;
-        if(priced.cost===null){complete=false;continue;}
-        const costForDay=feedForDay*priced.cost;
-        if(projectedFeedCostUGX!==null)projectedFeedCostUGX+=costForDay;
-        breedingFeedKg+=feedForDay;breedingFeedCost+=costForDay;
-        addMonthlySpend(date,"feedCostUGX",costForDay);
-        addIngredientUsage(priced.formula,feedForDay,date);
+      if (hasAnimals && intakeKg !== null && priced.cost === null) breedingComplete = false;
+      for (let day = 0; day < forecastDays; day++) {
+        const date = addDays(startDate, day);
+        while (additionIndex < additions.length && additions[additionIndex].date <= date) {
+          liveCount += additions[additionIndex].count;
+          additionIndex++;
+        }
+        const portion = Math.min(1, Math.max(0, projectDurationDays - day));
+        if (!portion || liveCount <= 0) continue;
+        animalDays += liveCount * portion;
+        if (intakeKg === null) { complete = false; continue; }
+        const feedForDay = liveCount * intakeKg * portion;
+        if (projectedFeedKg !== null) projectedFeedKg += feedForDay;
+        breedingFeedKg += feedForDay;
+        if (priced.cost === null) { complete = false; continue; }
+        const costForDay = feedForDay * priced.cost;
+        if (projectedFeedCostUGX !== null) projectedFeedCostUGX += costForDay;
+        breedingFeedCost += costForDay;
+        addMonthlySpend(date, "feedCostUGX", costForDay);
+        addIngredientUsage(priced.formula, feedForDay, date);
       }
-      if(!complete)breedingComplete=false;
+      if (!complete) breedingComplete = false;
       breedingGroupSummaries.push({
-        key:group.key,label:group.label,count:startCount,projectedAnimalCount:liveCount,
-        intakeKgPerAnimalPerDay:intakeKg,
-        dailyFeedKg:dailyFeedKg===null?null:round(dailyFeedKg,3),
-        dailyFeedCostUGX:dailyFeedCostUGX===null?null:round(dailyFeedCostUGX),
-        formulaId:formulaId||"",formulaName:priced.formula?.name||"Formula not assigned",
-        formulaCostPerKg:priced.cost,
-        projectedFeedKg:projectedFeedKg===null?null:round(projectedFeedKg,3),
-        projectedFeedCostUGX:projectedFeedCostUGX===null?null:round(projectedFeedCostUGX),
-        feedCostPerAnimalUGX:animalDays>0&&projectedFeedCostUGX!==null?round(projectedFeedCostUGX/animalDays*projectDurationDays):null,
+        key: group.key, label: group.label, count: startCount, projectedAnimalCount: liveCount,
+        intakeKgPerAnimalPerDay: intakeKg,
+        dailyFeedKg: dailyFeedKg === null ? null : round(dailyFeedKg, 3),
+        dailyFeedCostUGX: dailyFeedCostUGX === null ? null : round(dailyFeedCostUGX),
+        formulaId: formulaId || "", formulaName: priced.formula?.name || "Formula not assigned",
+        formulaCostPerKg: priced.cost,
+        projectedFeedKg: projectedFeedKg === null ? null : round(projectedFeedKg, 3),
+        projectedFeedCostUGX: projectedFeedCostUGX === null ? null : round(projectedFeedCostUGX),
+        feedCostPerAnimalUGX: animalDays > 0 && projectedFeedCostUGX !== null ? round(projectedFeedCostUGX / animalDays) : null,
         complete
       });
     }
 
+    const reproductivePhaseSummaries = new Map();
+    for (const key of lifecyclePhaseKeys) {
+      const group = groupByKey.get(key) || { key, label: key };
+      const formulaId = group.formulaId || selections["group:" + key] || "";
+      const priced = selectedFormulaCost(formulaId, eligibleMotherRecords.length ? group.label : "");
+      reproductivePhaseSummaries.set(key, {
+        key, label: group.label || key, count: 0, maxCount: 0,
+        dailyFeedKg: 0, dailyFeedCostUGX: 0, dailyComplete: true,
+        projectedFeedKg: 0, projectedFeedCostUGX: 0,
+        feedKgComplete: true, feedCostComplete: true,
+        animalDays: 0, weightedIntakeKg: 0,
+        formulaId: formulaId || "", formulaName: priced.formula?.name || "Formula not assigned",
+        formulaCostPerKg: priced.cost, formula: priced.formula,
+        complete: true
+      });
+    }
+
+    function phaseOnDate(date, farrowDates, initialStatus, lactationDays) {
+      let hasCompletedFarrowing = false;
+      for (const farrowDate of farrowDates) {
+        const gestationStart = gestationDays > 0 ? addDays(farrowDate, -gestationDays) : farrowDate;
+        if (date >= gestationStart && date < farrowDate) {
+          return { key: "pregnantSows", dayIndex: dateDifference(gestationStart, date) };
+        }
+        if (date >= farrowDate) {
+          if (lactationDays === null) {
+            return { key: "lactatingSows", dayIndex: dateDifference(farrowDate, date), durationUnknown: true };
+          }
+          const lactationEnd = addDays(farrowDate, lactationDays);
+          if (date < lactationEnd) {
+            return { key: "lactatingSows", dayIndex: dateDifference(farrowDate, date) };
+          }
+          hasCompletedFarrowing = true;
+        }
+      }
+      if (hasCompletedFarrowing) return { key: "drySows", dayIndex: null };
+      if (initialStatus === "dry") return { key: "drySows", dayIndex: null };
+      if (["open", "served", "uncertain", "pregnant"].includes(initialStatus)) {
+        return { key: "openSows", dayIndex: null };
+      }
+      return null;
+    }
+
+    const motherLifecycle = [];
+    const gestationExtension = gestationDays > 0 ? gestationDays : 0;
+    const lifecycleThroughDate = dateAfter(forecastEndDate, gestationExtension);
+    for (const mother of eligibleMotherRecords) {
+      const id = String(mother.id || mother.tag || "");
+      const status = motherStatus(mother);
+      const count = motherCountOf(mother);
+      const entryDate = String(mother.entryDate || startDate);
+      const enteredAgeWeeks = finite(mother.ageWeeks) && Number(mother.ageWeeks) >= 0 ? Number(mother.ageWeeks) : null;
+      const rawFarrowDate = motherFarrowDate(mother);
+      const hasFarrowDate = !!parseDate(rawFarrowDate);
+      const lactationWeeks = finite(mother.lactationWeeks) && Number(mother.lactationWeeks) > 0 &&
+        Number.isInteger(Number(mother.lactationWeeks)) ? Number(mother.lactationWeeks) : null;
+      const lactationDays = lactationWeeks === null ? null : lactationWeeks * 7;
+      const farrowDates = motherFarrowingDates(mother, lifecycleThroughDate);
+
+      if ((status === "pregnant" || status === "lactating") && !hasFarrowDate) {
+        breedingComplete = false;
+      }
+      if (farrowDates.length && lactationDays === null) {
+        breedingComplete = false;
+        missing.push((mother.tag || "A breeding mother batch") + ": enter the planned lactation duration in whole weeks, counted from farrowing.");
+      }
+      if ((status === "pregnant" || status === "lactating") && !gestationDays) {
+        breedingComplete = false;
+        missing.push("The Gestation Variables curve is not available. Enter the daily gestation intake values in Feed Management Variables.");
+      }
+
+      const getAgeAt = date => {
+        if (enteredAgeWeeks === null) return null;
+        const elapsed = dateDifference(entryDate, date);
+        return elapsed === null ? null : round(enteredAgeWeeks + elapsed / 7, 2);
+      };
+
+      farrowDates.forEach((farrowDate, index) => {
+        const isCurrentLactation = status === "lactating" && index === 0 && farrowDate <= startDate;
+        if (farrowDate < startDate && !isCurrentLactation) return;
+        if (farrowDate > horizonEndDate) return;
+        const lactationEndDate = lactationDays === null ? "" : addDays(farrowDate, lactationDays);
+        const nextFarrowDate = farrowDates[index + 1] || "";
+        const nextGestationStart = nextFarrowDate && gestationDays
+          ? addDays(nextFarrowDate, -gestationDays) : "";
+        motherLifecycle.push({
+          motherId: id, batchName: String(mother.tag || "Mother batch"), count,
+          status, farrowingDate: farrowDate, lactationWeeks,
+          lactationEndDate: lactationEndDate || null,
+          nextFarrowingDate: nextFarrowDate || null,
+          nextGestationStart: nextGestationStart || null,
+          motherAgeAtFarrowWeeks: getAgeAt(farrowDate),
+          motherAgeAtWeaningWeeks: lactationEndDate ? getAgeAt(lactationEndDate) : null
+        });
+      });
+
+      if (!farrowDates.length && (status === "pregnant" || status === "lactating")) {
+        missing.push((mother.tag || "A breeding mother batch") +
+          (status === "lactating"
+            ? ": its lactation feed cannot be timed until the last farrowing date is entered."
+            : ": gestation feed cannot be timed until the expected farrowing date is entered."));
+      }
+
+      const phasePricing = new Map();
+      for (let day = 0; day < forecastDays; day++) {
+        const date = addDays(startDate, day);
+        if (date < entryDate || count <= 0) continue;
+        const phase = phaseOnDate(date, farrowDates, status, lactationDays);
+        if (!phase) {
+          breedingComplete = false;
+          continue;
+        }
+        const summary = reproductivePhaseSummaries.get(phase.key);
+        if (!summary) continue;
+        const portion = Math.min(1, Math.max(0, projectDurationDays - day));
+        if (!portion) continue;
+        if (day === 0) summary.count += count;
+        summary.maxCount = Math.max(summary.maxCount, count);
+        summary.animalDays += count * portion;
+
+        let intakeKg = null;
+        if (phase.key === "pregnantSows") {
+          const raw = gestationCurve[phase.dayIndex];
+          intakeKg = finite(raw) && Number(raw) > 0 ? Number(raw) : null;
+          if (intakeKg === null) {
+            summary.feedKgComplete = false;
+            breedingComplete = false;
+            missing.push((mother.tag || "Mother batch") + ": gestation intake is missing for day " +
+              String((phase.dayIndex || 0) + 1) + " of the gestation Variables curve.");
+          }
+        } else if (phase.key === "lactatingSows") {
+          const raw = lactationCurve[phase.dayIndex];
+          intakeKg = finite(raw) && Number(raw) > 0 ? Number(raw) : null;
+          if (intakeKg === null) {
+            summary.feedKgComplete = false;
+            breedingComplete = false;
+            missing.push((mother.tag || "Mother batch") + ": lactation intake is missing for day " +
+              String((phase.dayIndex || 0) + 1) + ". The saved lactation curve contains " +
+              String(lactationCurve.length) + " day(s); no value has been assumed beyond it.");
+          }
+          if (phase.durationUnknown) {
+            summary.complete = false;
+            breedingComplete = false;
+          }
+        } else {
+          const raw = breedingIntake[phase.key];
+          intakeKg = finite(raw) && Number(raw) > 0 ? Number(raw) : null;
+          if (intakeKg === null) {
+            summary.feedKgComplete = false;
+            breedingComplete = false;
+            missing.push((mother.tag || "Mother batch") + ": enter the daily " +
+              (phase.key === "drySows" ? "dry / resting" : "open sow") +
+              " intake per animal in the Project Calculator.");
+          }
+        }
+
+        if (intakeKg === null) {
+          if (day === 0) summary.dailyComplete = false;
+          continue;
+        }
+        const feedForDay = count * intakeKg * portion;
+        if (day === 0) {
+          summary.dailyFeedKg += count * intakeKg;
+          summary.weightedIntakeKg += count * intakeKg;
+        }
+        summary.projectedFeedKg += feedForDay;
+        breedingFeedKg += feedForDay;
+
+        let priced = phasePricing.get(phase.key);
+        if (!priced) {
+          const group = groupByKey.get(phase.key) || { key: phase.key, label: summary.label };
+          const formulaId = group.formulaId || selections["group:" + phase.key] || "";
+          priced = selectedFormulaCost(formulaId, summary.label);
+          phasePricing.set(phase.key, priced);
+          summary.formulaId = formulaId;
+          summary.formulaName = priced.formula?.name || "Formula not assigned";
+          summary.formulaCostPerKg = priced.cost;
+          summary.formula = priced.formula;
+        }
+        if (priced.cost === null) {
+          summary.feedCostComplete = false;
+          summary.complete = false;
+          breedingComplete = false;
+          if (day === 0) summary.dailyComplete = false;
+          continue;
+        }
+        const costForDay = feedForDay * priced.cost;
+        if (day === 0) summary.dailyFeedCostUGX += count * intakeKg * priced.cost;
+        summary.projectedFeedCostUGX += costForDay;
+        breedingFeedCost += costForDay;
+        addMonthlySpend(date, "feedCostUGX", costForDay);
+        addIngredientUsage(priced.formula, feedForDay, date);
+      }
+    }
+
+    for (const [key, summary] of reproductivePhaseSummaries) {
+      const averageIntake = summary.animalDays > 0
+        ? summary.projectedFeedKg / summary.animalDays : null;
+      breedingGroupSummaries.push({
+        key, label: summary.label, count: summary.count,
+        projectedAnimalCount: summary.maxCount,
+        intakeKgPerAnimalPerDay: averageIntake === null ? null : round(averageIntake, 3),
+        dailyFeedKg: summary.dailyComplete ? round(summary.dailyFeedKg, 3) : null,
+        dailyFeedCostUGX: summary.dailyComplete ? round(summary.dailyFeedCostUGX) : null,
+        formulaId: summary.formulaId,
+        formulaName: summary.formulaName,
+        formulaCostPerKg: summary.formulaCostPerKg,
+        projectedFeedKg: summary.feedKgComplete ? round(summary.projectedFeedKg, 3) : null,
+        projectedFeedCostUGX: summary.feedCostComplete ? round(summary.projectedFeedCostUGX) : null,
+        feedCostPerAnimalUGX: summary.animalDays > 0 && summary.feedCostComplete
+          ? round(summary.projectedFeedCostUGX / summary.animalDays) : null,
+        complete: summary.complete && summary.feedKgComplete && summary.feedCostComplete
+      });
+    }
     const reproductiveKeys=new Set(["openSows","pregnantSows","lactatingSows","drySows"]);
     const motherKeys=new Set([...reproductiveKeys,"unclassifiedSows"]);
     const eligibleStatuses=new Set(["open","served","uncertain","pregnant","lactating","dry"]);
@@ -663,6 +947,7 @@
       mothersWithoutFarrowDate,
       mothersWithoutLitterSize,
       projectedLitters,
+      motherLifecycle,
       projectedGrowOutBatchCount: (p.currentBatches || []).length + numberOfNewBatches,
       cohorts,
       productiveSowCount,
