@@ -856,6 +856,20 @@
       return '<tr><td>Grow-out · Week '+week+'</td><td>'+esc(stage?.name||"Stage not assigned")+'</td><td>'+(n(value)==null?"Not entered":fmt(value)+" kg")+'</td><td>'+(n(value)==null?"—":fmt(Number(value)*1000)+" g")+'</td><td>'+esc(formula?.name||"Formula not assigned")+'</td><td>'+(detail?.costPerKg==null?"Not priced":money(detail.costPerKg)+"/kg")+'</td></tr>';
     }).join("");
     const breederIntakeRows=(result.breedingGroups||[]).map(row=>'<tr><td>'+esc(row.label)+'</td><td>'+fmt(row.projectedAnimalCount||row.count)+'</td><td>'+(row.intakeKgPerAnimalPerDay==null?"Not entered":fmt(row.intakeKgPerAnimalPerDay)+" kg")+'</td><td>'+(row.count>0&&row.dailyFeedKg!=null?fmt(row.dailyFeedKg)+" kg":"—")+'</td><td>'+esc(row.formulaName)+'</td><td>'+(row.formulaCostPerKg==null?"Not priced":money(row.formulaCostPerKg)+"/kg")+'</td></tr>').join("");
+    const reproductiveCurveRows=["gestation","lactation"].map(section=>{
+      const phaseKey=section==="gestation"?"pregnantSows":"lactatingSows";
+      const phase=(payload.breedingGroups||[]).find(row=>row.key===phaseKey);
+      const formulaId=phase?.formulaId||payload.formulaSelections?.["group:"+phaseKey]||"";
+      const formula=formulaById(formulaId);
+      const detail=formula?Engine.formulaCost(formulaSnapshot(formula),payload.priceOverrides||{}):null;
+      const formulaName=formula?.name||"Formula not assigned";
+      const cost=detail?.costPerKg==null?"Not priced":money(detail.costPerKg)+"/kg";
+      return (payload.breedingCurves?.[section]||[]).map((value,index)=>{
+        const day=index+1,kg=n(value);
+        const phaseLabel=section==="gestation"?"Gestation":"Lactation";
+        return '<tr><td>'+phaseLabel+' · Day '+day+'</td><td>'+phaseLabel+'</td><td>Changes by date</td><td>'+(kg===null?"Not entered":fmt(kg)+" kg")+'</td><td>Uses phase headcount</td><td>'+esc(formulaName)+'</td><td>'+cost+'</td></tr>';
+      }).join("");
+    }).join("");
     const missingInputRows=(result.missingInputs||[]).map(item=>'<li>'+esc(item)+'</li>').join("");
     report.hidden=false;
     report.innerHTML=
@@ -884,7 +898,7 @@
       '<section class="pig-panel"><h2>Ingredient procurement requirement</h2><p>Calculated using the grow-out and reproductive diets selected for this project.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Ingredient</th><th>Estimated quantity</th><th>Scenario price</th><th>Estimated cost</th></tr></thead><tbody>'+(ingredients||'<tr><td colspan="4">Ingredient requirements are not complete yet.</td></tr>')+'</tbody></table></div></section>'+
       '<section class="pig-panel"><h2>Formula cost comparison</h2><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Saved formula</th><th>Scenario cost/kg</th><th>Recipe weight</th><th>Price status</th></tr></thead><tbody>'+formulaRows+'</tbody></table></div></section>'+
       '<section class="pig-panel"><h2>Monthly cash requirement through final completion</h2><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Month</th><th>Feed cost</th><th>Animal purchases</th><th>Operating costs</th><th>Capital costs</th><th>Total spend</th></tr></thead><tbody>'+cash+'</tbody></table></div></section>'+
-      '<section class="pig-panel"><h2>Daily feed intake sheet · calculator copy</h2><p>This final schedule is the intake used by this report. Grow-out values follow pig age by week; mother feed follows open, gestation, lactation and dry phases. Calculator changes do not update Feed Management Variables.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Animal group / age</th><th>Stage / group</th><th>Animals</th><th>Daily intake per animal</th><th>Total feed per day</th><th>Formula / diet</th><th>Formula cost/kg</th></tr></thead><tbody>'+growthIntakeRows+breederIntakeRows+'</tbody></table></div></section>'+
+      '<section class="pig-panel"><h2>Daily feed intake sheet · calculator copy</h2><p>This final schedule is the intake used by this report. Grow-out values follow pig age by week; mother feed follows open, gestation, lactation and dry phases. Calculator changes do not update Feed Management Variables.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Animal group / age</th><th>Stage / group</th><th>Animals</th><th>Daily intake per animal</th><th>Total feed per day</th><th>Formula / diet</th><th>Formula cost/kg</th></tr></thead><tbody>'+growthIntakeRows+breederIntakeRows+reproductiveCurveRows+'</tbody></table></div></section>'+
       '<section class="pig-panel"><h2>Information still required</h2>'+(missingInputRows?'<ul class="pig-project-warning-list">'+missingInputRows+'</ul>':'<p class="pig-project-success">No missing project inputs were identified.</p>')+'</section>';
   }
 
