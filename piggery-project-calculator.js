@@ -73,13 +73,13 @@
   }
   function calculateBreedingCounts(asOfDate=scenario?.settings?.startDate||today()) {
     const c={boars:0,gilts:0,openSows:0,pregnantSows:0,lactatingSows:0,drySows:0,unclassifiedSows:0};
-    (scenario?.mothers||[]).forEach(x=>{if(!x.entryDate||x.entryDate<=asOfDate)c[sowGroup(x.status)]++;});
+    (scenario?.mothers||[]).forEach(x=>{if(!x.entryDate||x.entryDate<=asOfDate)c[sowGroup(x.status)]+=Math.max(0,Math.floor(x.count===undefined?1:number(x.count)));});
     (scenario?.breedingStock||[]).forEach(x=>{if(!x.entryDate||x.entryDate<=asOfDate)c[x.kind==="boars"?"boars":"gilts"]+=Math.max(0,Math.floor(number(x.count)));});
     return c;
   }
   function breedingAdditionsByGroup() {
     const result=Object.fromEntries(BREEDING_GROUPS.map(([k])=>[k,[]]));
-    (scenario?.mothers||[]).forEach(x=>{const date=String(x.entryDate||"");if(date>scenario.settings.startDate)result[sowGroup(x.status)].push({date,count:1});});
+    (scenario?.mothers||[]).forEach(x=>{const date=String(x.entryDate||"");if(date>scenario.settings.startDate)result[sowGroup(x.status)].push({date,count:Math.max(0,Math.floor(x.count===undefined?1:number(x.count)))});});
     (scenario?.breedingStock||[]).forEach(x=>{const date=String(x.entryDate||"");if(date>scenario.settings.startDate)result[x.kind==="boars"?"boars":"gilts"].push({date,count:Math.max(0,Math.floor(number(x.count)))});});
     return result;
   }
@@ -168,6 +168,38 @@
       };
     } catch (_) { scenario = fresh; }
   }
+  function normalizeMotherBatches() {
+    if(!scenario)return;
+    const rows=Array.isArray(scenario.mothers)?scenario.mothers:[];
+    if(!rows.length || rows.every(row=>row.count!==undefined && row.name!==undefined))return;
+    const grouped=new Map(),nextPlans={};
+    rows.forEach((row,index)=>{
+      const oldId=String(row.id||("legacy-mother-"+(index+1)));
+      const plan=scenario.motherPlans?.[oldId]||{};
+      const status=String(row.status||"unclassified").toLowerCase();
+      const ageWeeks=row.ageWeeks??"";
+      const entryDate=String(row.entryDate||scenario.settings.startDate||"");
+      const nextFarrowingDate=String(plan.nextFarrowingDate||"");
+      const pigletsPerLitter=plan.pigletsPerLitter??"";
+      const key=JSON.stringify([status,ageWeeks,entryDate,nextFarrowingDate,pigletsPerLitter]);
+      let batch=grouped.get(key);
+      if(!batch){
+        batch={id:"mother-batch-"+(grouped.size+1),name:String(row.name||row.tag||("Breeding group "+(grouped.size+1))),
+          status,count:0,ageWeeks,entryDate,purchaseCostUGX:"",_costTotal:0,_costComplete:true,
+          nextFarrowingDate,pigletsPerLitter};
+        grouped.set(key,batch);
+      }
+      batch.count+=Math.max(0,Math.floor(row.count===undefined?1:number(row.count)));
+      if(n(row.purchaseCostUGX)===null)batch._costComplete=false;
+      else batch._costTotal+=Number(row.purchaseCostUGX);
+    });
+    scenario.mothers=Array.from(grouped.values()).map(batch=>{
+      nextPlans[batch.id]={nextFarrowingDate:batch.nextFarrowingDate,pigletsPerLitter:batch.pigletsPerLitter};
+      return {id:batch.id,name:batch.name,status:batch.status,count:batch.count,ageWeeks:batch.ageWeeks,
+        entryDate:batch.entryDate,purchaseCostUGX:batch._costComplete?batch._costTotal:""};
+    });
+    scenario.motherPlans=nextPlans;
+  }
   function saveScenario() {
     if (!ownerId || !scenarioKey()) return;
     try {
@@ -187,17 +219,17 @@
   }
   const projectEntryConfig={
     mothers:[
-      ["tag","Mother ID / tag","text"],["status","Reproductive status","select",["open:Open / ready","served:Served / awaiting confirmation","pregnant:Pregnant","lactating:Lactating","dry:Dry / resting","unclassified:Unclassified"]],
-      ["ageWeeks","Age at entry (weeks)","number"],["entryDate","Date joined / planned arrival","date"],["purchaseCostUGX","Acquisition cost (UGX)","number"]
+      ["name","Breeding group name / reference","text"],["status","Reproductive status","select",["open:Open / ready","served:Served / awaiting confirmation","pregnant:Pregnant","lactating:Lactating","dry:Dry / resting","unclassified:Status not recorded"]],
+      ["count","Number of mothers in this group","number"],["ageWeeks","Average age (weeks)","number"],["entryDate","Date joined / planned arrival","date"],["purchaseCostUGX","Total acquisition cost (UGX)","number"]
     ],
     breedingStock:[
-      ["kind","Animal category","select",["boars:Breeding boars","gilts:Replacement gilts"]],["count","Number of animals","number"],["ageWeeks","Age (weeks)","number"],["entryDate","Date joined / planned arrival","date"],["purchaseCostUGX","Total acquisition cost (UGX)","number"]
+      ["name","Batch name / reference","text"],["kind","Animal category","select",["boars:Breeding boars","gilts:Replacement gilts"]],["count","Number of animals","number"],["ageWeeks","Average age (weeks)","number"],["entryDate","Date joined / planned arrival","date"],["purchaseCostUGX","Total acquisition cost (UGX)","number"]
     ],
     openingBatches:[
       ["name","Batch name / reference","text"],["kind","Animal stage","select",["piglets:Piglets","weaners:Weaners","growers:Growers","finishers:Finishers"]],
       ["source","Origin","select",["purchased:Purchased","farm-born:Born on farm","transferred:Transferred"]],
       ["originalCount","Original number of animals","number"],["liveCount","Live animals at project start","number"],["ageWeeks","Current age (weeks)","number"],
-      ["date","Date started / entered stage","date"],["purchaseCostUGX","Original animal purchase cost (UGX)","number"],
+      ["date","Date started / entered stage","date"],["parentBreedingBatch","Parent breeding batch (if farm-born)","text"],["purchaseCostUGX","Original animal purchase cost (UGX)","number"],
       ["historicalCostUGX","Other historical batch costs (UGX)","number"],["historicalRevenueUGX","Sales already received (UGX)","number"],["historicalSoldCount","Animals already sold","number"]
     ]
   };
@@ -208,7 +240,8 @@
       fields.map(([field,label,type,options])=>{
         const value=esc(row[field]??"");
         if(type==="select")return '<label class="pig-form-field"><span>'+label+'</span><select data-project-entry-field="'+field+'">'+(options||[]).map(option=>{const [v,t]=option.split(":");return '<option value="'+v+'" '+(String(row[field]||"")===v?"selected":"")+'>'+t+'</option>';}).join("")+'</select></label>';
-        return '<label class="pig-form-field"><span>'+label+'</span><input type="'+type+'" '+(type==="number"?'min="0" step="any"':'')+' data-project-entry-field="'+field+'" value="'+value+'"></label>';
+        const numeric=type==="number",step=field==="count"?"1":"any",minimum=field==="count"?"1":"0";
+        return '<label class="pig-form-field"><span>'+label+'</span><input type="'+type+'" '+(numeric?'min="'+minimum+'" step="'+step+'"':'')+' data-project-entry-field="'+field+'" value="'+value+'"></label>';
       }).join("")+
       '<button type="button" class="pig-project-remove" data-remove-project-entry="'+collection+':'+index+'">Remove</button></div>'
     ).join("");
@@ -227,6 +260,7 @@
       id:String(x.id||x.name||"project-opening-batch"),name:String(x.name||"Unnamed batch"),kind:String(x.kind||"weaners"),
       liveCount:Math.max(0,Math.floor(number(x.liveCount))),originalCount:Math.max(0,Math.floor(number(x.originalCount||x.liveCount))),
       ageWeeks:n(x.ageWeeks),forecastStartDate:scenario.settings.startDate,source:x.source==="farm-born"?"Farm-born":x.source==="transferred"?"Transferred":"Purchased",
+      motherSowId:x.parentBreedingBatch?String(x.parentBreedingBatch):null,motherSowTag:String(x.parentBreedingBatch||""),
       purchaseCostUGX:n(x.purchaseCostUGX),requiresPurchaseCost:x.source==="purchased",
       historicalCostUGX:number(x.historicalCostUGX),historicalRevenueUGX:number(x.historicalRevenueUGX),historicalSoldCount:number(x.historicalSoldCount)
     }));
@@ -237,16 +271,16 @@
   function motherScheduleRows() {
     return (scenario.mothers||[]).map((x,i)=>{
       const plan=scenario.motherPlans[String(x.id)]||{};
-      return '<tr><td><b>'+esc(x.tag||"Mother "+(i+1))+'</b><small>'+esc(x.status||"")+' · joined '+esc(x.entryDate||"not dated")+'</small></td>'+
+      return '<tr><td><b>'+esc(x.name||"Breeding group "+(i+1))+'</b><small>'+fmt(x.count)+' mothers · '+esc(x.status||"status not recorded")+' · joined '+esc(x.entryDate||"not dated")+'</small></td>'+
         '<td><input type="date" data-mother-farrow-date="'+esc(x.id)+'" value="'+esc(plan.nextFarrowingDate||"")+'"></td>'+
         '<td><input type="number" min="1" step="1" data-mother-litter-size="'+esc(x.id)+'" value="'+esc(plan.pigletsPerLitter??"")+'"></td></tr>';
     }).join("");
   }
   function addProjectEntry(collection) {
     const defaults={
-      mothers:{id:"sow-"+Date.now(),tag:"SOW-"+String((scenario.mothers||[]).length+1).padStart(3,"0"),status:"open",ageWeeks:"",entryDate:scenario.settings.startDate,purchaseCostUGX:""},
-      breedingStock:{kind:"boars",count:"1",ageWeeks:"",entryDate:scenario.settings.startDate,purchaseCostUGX:""},
-      openingBatches:{id:"opening-"+Date.now(),name:"",kind:"weaners",source:"purchased",originalCount:"",liveCount:"",ageWeeks:"",date:scenario.settings.startDate,purchaseCostUGX:"",historicalCostUGX:"",historicalRevenueUGX:"",historicalSoldCount:""}
+      mothers:{id:"mother-batch-"+Date.now(),name:"Breeding group "+((scenario.mothers||[]).length+1),status:"open",count:"",ageWeeks:"",entryDate:scenario.settings.startDate,purchaseCostUGX:""},
+      breedingStock:{id:"breeding-batch-"+Date.now(),name:"Breeding stock group "+((scenario.breedingStock||[]).length+1),kind:"boars",count:"",ageWeeks:"",entryDate:scenario.settings.startDate,purchaseCostUGX:""},
+      openingBatches:{id:"opening-"+Date.now(),name:"",kind:"weaners",source:"purchased",originalCount:"",liveCount:"",ageWeeks:"",date:scenario.settings.startDate,parentBreedingBatch:"",purchaseCostUGX:"",historicalCostUGX:"",historicalRevenueUGX:"",historicalSoldCount:""}
     };
     if(!defaults[collection])return;
     collectProjectEntryRows();scenario[collection].push(defaults[collection]);
@@ -527,6 +561,7 @@
   }
   function render() {
     if (!host || !scenario) return;
+    normalizeMotherBatches();
     const counts=calculateBreedingCounts();
     const breedingTotal=Object.values(counts).reduce((sum,value)=>sum+value,0);
     const liveAnimals=(scenario.openingBatches||[]).reduce((sum,row)=>sum+Math.max(0,Math.floor(number(row.liveCount))),0)+breedingTotal;
