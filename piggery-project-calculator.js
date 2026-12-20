@@ -1087,6 +1087,37 @@
     return '<div class="pig-project-chart-scroll">'+svg+'</div><div class="pig-project-chart-legend">'+legend+'</div><p class="pig-project-note">Each vertical bar represents one month; coloured sections show kilograms of each ingredient required. The detailed table below gives quantities, price per kg and estimated cost. Smaller ingredients are combined as “Other ingredients” in the graph but remain separate in the table.</p>';
   }
 
+
+  function consultantFindingsHtml(result,payload) {
+    const notes=[];
+    const missing=Array.isArray(result.missingInputs)?result.missingInputs:[];
+    if(!result.costComplete||!result.revenueComplete) {
+      notes.push({type:"warning",title:"The forecast is not yet complete",body:"The investment conclusion is provisional because some production, feed-price, staffing or selling inputs are missing.",detail:missing.slice(0,7)});
+    } else if(Number(result.projectedProfitUGX)<0) {
+      notes.push({type:"warning",title:"The current assumptions produce a projected loss",body:"The modelled costs are higher than projected income. Review feed cost, production output, labour levels and selling price before committing funds."});
+    } else {
+      notes.push({type:"good",title:"The entered assumptions produce a positive projected result",body:"This is a model outcome, not a guarantee. Confirm the animal numbers, intake records, ingredient prices, staffing dates and buyer price before using it for financing."});
+    }
+    if(result.firstExpenseDate&&result.firstSalesDate&&result.firstSalesDate>result.firstExpenseDate) {
+      notes.push({type:"info",title:"The farm spends money before its first projected sale",body:"The first forecast expense is "+result.firstExpenseDate+" and the first projected sales receipt is "+result.firstSalesDate+". Cash must be available to cover this production period."});
+    }
+    if(Number(result.peakWorkingCapitalRequirementUGX)>0) {
+      const cash=result.cashAvailableUGX;
+      if(cash==null) {
+        notes.push({type:"info",title:"Working capital needs to be confirmed",body:"The highest cumulative cash deficit before receipts is "+money(result.peakWorkingCapitalRequirementUGX)+(result.peakWorkingCapitalDate?" on "+result.peakWorkingCapitalDate:"")+". Enter available project cash to calculate the extra amount to raise."});
+      } else if(Number(result.additionalWorkingCapitalRequiredUGX)>0) {
+        notes.push({type:"warning",title:"The entered cash does not cover the peak cash requirement",body:"The model estimates "+money(result.additionalWorkingCapitalRequiredUGX)+" of additional working capital above the cash entered. The peak requirement occurs "+(result.peakWorkingCapitalDate||"during the forecast")+". "});
+      } else {
+        notes.push({type:"good",title:"Entered cash covers the modelled peak working-capital requirement",body:"This assumes sales are received on the forecast sale dates. Delayed customer payments or unexpected costs may increase the cash needed."});
+      }
+    }
+    if(result.breakEvenSalePriceUGX!=null) {
+      notes.push({type:"info",title:"Break-even sale price",body:"The average sale price needed to cover the modelled project cost is "+money(result.breakEvenSalePriceUGX)+" "+(result.breakEvenSalePriceUnit||"per pig")+". It is calculated from total project cost and projected sale units."});
+    }
+    const itemHtml=notes.map(note=>'<article class="pig-project-finding pig-project-finding-'+note.type+'"><b>'+esc(note.title)+'</b><p>'+esc(note.body)+'</p>'+(note.detail&&note.detail.length?'<ul>'+note.detail.map(text=>'<li>'+esc(text)+'</li>').join("")+'</ul>':"")+'</article>').join("");
+    return itemHtml;
+  }
+
   function renderReport(result, payload) {
     const report=$("#pigProjectReport",host); if(!report)return;
     const openingMotherRows=(payload.mothers||[]).map(row=>'<tr><td>'+esc(row.name||"Breeding group")+'</td><td>'+esc(row.status||"Not entered")+'</td><td>'+fmt(row.count===undefined?1:row.count)+'</td><td>'+(row.ageWeeks==null?"Not entered":fmt(row.ageWeeks)+" weeks")+'</td><td>'+esc(row.entryDate||"Not entered")+'</td><td>'+money(row.purchaseCostUGX)+'</td></tr>').join("");
@@ -1157,13 +1188,18 @@
     report.hidden=false;
     report.innerHTML=
       '<section class="pig-panel pig-project-report-heading"><div><span class="pig-eyebrow">FRATELAGRIPREDICT · PIGGERY</span><h2>'+esc(scenario.name)+'</h2><p>Farm started '+esc(scenario.farmEstablishedDate||"date not recorded")+' · forecast '+esc(result.startDate)+' to '+esc(result.horizonEndDate)+' · final batch completion '+esc(result.projectEndDate)+'</p></div><button type="button" class="pig-btn pig-btn-outline" data-project-print>Print / PDF</button></section>'+
-      '<nav class="pig-project-report-nav" aria-label="Investment report sections"><a href="#pig-report-summary">Summary</a><a href="#pig-report-monthly">Monthly finances</a><a href="#pig-report-feed">Feed by month</a><a href="#pig-report-originals">Original batches</a><a href="#pig-report-offspring">Offspring batches</a><a href="#pig-report-labour">Labour</a></nav>'+
+      '<nav class="pig-project-report-nav" aria-label="Investment report sections"><a href="#pig-report-summary">Summary</a><a href="#pig-report-findings">Consultant review</a><a href="#pig-report-monthly">Monthly finances</a><a href="#pig-report-feed">Feed by month</a><a href="#pig-report-originals">Original batches</a><a href="#pig-report-offspring">Offspring batches</a><a href="#pig-report-labour">Labour</a></nav>'+
       '<section class="pig-panel" id="pig-report-summary"><h2>Investment decision summary</h2><p>Key financial outcomes from the farm-to-sale projection. These figures update when production, feeding, prices or staffing assumptions change.</p><div class="pig-project-metric-grid">'+
       metric("Total project cost",money(result.totalProjectCostUGX),"Recorded costs plus projected expenditure")+
       metric("Expected total income",money(result.totalProjectRevenueUGX),"Recorded sales plus projected batch sales")+
       metric("Expected profit / loss",money(result.projectedProfitUGX),"Expected income less project cost")+
-      metric("Additional funding needed",money(result.additionalFundingRequiredUGX),"Compared with the cash amount entered")+
+      metric("Full project funding gap",money(result.additionalFundingRequiredUGX),"Total investment less available project cash")+
+      metric("Projected ROI",result.returnOnInvestmentPercent==null?"Not complete":fmt(result.returnOnInvestmentPercent)+"%","Projected profit divided by total project cost")+
+      metric("Break-even sale price",money(result.breakEvenSalePriceUGX),result.breakEvenSalePriceUnit||"per pig")+
+      metric("Peak working capital",money(result.peakWorkingCapitalRequirementUGX),result.peakWorkingCapitalDate?"Highest cash deficit on "+result.peakWorkingCapitalDate:"Highest cumulative cash deficit before sales")+
+      metric("Extra working capital",money(result.additionalWorkingCapitalRequiredUGX),"Peak cash need less available project cash")+
       '</div></section>'+
+      '<section class="pig-panel" id="pig-report-findings"><h2>Consultant review and actions</h2><p>These findings are generated from the farm records and assumptions entered above. They are not generic industry promises or guaranteed results.</p><div class="pig-project-findings">'+consultantFindingsHtml(result,payload)+'</div></section>'+
       '<section class="pig-panel" id="pig-report-monthly"><h2>Monthly expenses vs income</h2><p>Every month has two separate vertical bars: one for total expenses and one for projected sale income.</p>'+monthlyIncomeExpenseChart(result.cashflow)+'</section>'+
       '<section class="pig-panel" id="pig-report-feed"><h2>Feed ingredients by month</h2><p>See how monthly ingredient requirements change as original batches produce offspring and those offspring grow towards sale age.</p>'+monthlyIngredientChart(result.monthlyIngredientUsage)+'</section>'+
       '<section class="pig-panel"><h2>Project results · from farm start to completion</h2><div class="pig-project-metric-grid">'+
