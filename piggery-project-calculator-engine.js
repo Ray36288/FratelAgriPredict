@@ -375,7 +375,7 @@
       let batchRevenueComplete = saleCount !== null;
       for (const sale of forecastSaleRows) {
         const basis = String(sale.sellingBasis || defaultBasis);
-        const price = finite(sale.sellingPrice) ? Number(sale.sellingPrice) : null;
+        const price = finite(sale.sellingPrice) ? Number(sale.sellingPrice) : defaultPrice;
         const weight = finite(sale.saleWeightKg) ? Number(sale.saleWeightKg) : defaultSaleWeight;
         const amount = saleRevenueFor(sale.quantity,basis,price,weight);
         if (amount === null) {
