@@ -183,6 +183,109 @@
     if(age===null||!validFarmDate(recorded)||!validFarmDate(date)||recorded>date)return "";
     return Math.round((age+(Date.parse(date+"T00:00:00Z")-Date.parse(recorded+"T00:00:00Z"))/86400000/7)*100)/100;
   }
+  function farmBatchLiveCountAt(batch,asOfDate) {
+    const source=Array.isArray(batch?.records)?batch.records:[];
+    const records=source.filter(record=>!validFarmDate(String(record.date||""))||String(record.date)<=asOfDate);
+    const snapshot={...batch,records};
+    return farmBatchLiveCount(snapshot);
+  }
+  function buildFarmOpeningImport() {
+    const sourceBatches=(feed()?.state?.batches||[]).filter(batch=>
+      batch&&["piglets","weaners","growers","finishers"].includes(String(batch.kind||""))&&
+      !["closed","completed","archived"].includes(String(batch.status||"active").toLowerCase()));
+    const asOf=String(scenario?.settings?.startDate||today()),rows=[],sales=[],warnings=[];
+    let liveAnimals=0,plannedAnimals=0,activeBatchCount=0;
+    const costTypes=new Set(["feed","expense","health","treatment","vaccination","purchase","other_cost"]);
+    sourceBatches.forEach(batch=>{
+      const entryDate=String(batch.placementDate||"");
+      if(!validFarmDate(entryDate)) {
+        warnings.push(String(batch.name||"A production batch")+" has no valid placement date and was not imported.");
+        return;
+      }
+      if(entryDate>asOf&&String(batch.status||"active").toLowerCase()!=="planned")return;
+      const snapshotDate=entryDate>asOf?entryDate:asOf;
+      const records=(batch.records||[]).filter(record=>!validFarmDate(String(record.date||""))||String(record.date)<=snapshotDate);
+      const live=farmBatchLiveCountAt(batch,snapshotDate);
+      if(live<1)return;
+      const original=Math.max(1,Math.floor(Number(batch.initialBirds)||live));
+      const age=farmBatchAgeAt(batch,snapshotDate);
+      const source=batch.motherBatchId||batch.sourceBatchId&&batch.litterId?"farm-born":
+        ((batch.records||[]).some(record=>record.type==="transfer"&&record.direction==="in")?"transferred":"purchased");
+      const parentId=String(batch.motherBatchId||batch.sourceBatchId||"");
+      const parentBatch=source==="farm-born"
+        ?(String(batch.motherBatchName||batch.sourceBatchName||"")||parentId):"";
+      const history=records.filter(record=>validFarmDate(String(record.date||""))&&String(record.date)<asOf);
+      const historicalCost=history.reduce((sum,record)=>{
+        const amount=n(record.amount??record.cost??record.totalCost);
+        return sum+(costTypes.has(String(record.type||""))&&amount!==null?Math.max(0,amount):0);
+      },0);
+      const historicalSales=history.filter(record=>record.type==="sale");
+      const historicalRevenue=historicalSales.reduce((sum,record)=>sum+Math.max(0,Number(record.amount??record.totalCost??0)||0),0);
+      const historicalSold=historicalSales.reduce((sum,record)=>sum+Math.max(0,Math.floor(Number(record.quantity)||0)),0);
+      const row={
+        id:"farm-production-"+String(batch.id),sourceFarmId:String(batch.id),
+        sourceFarmKey:"production:"+String(batch.id),name:String(batch.name||"Production batch"),
+        kind:String(batch.kind),source,originalCount:original,liveCount:live,
+        ageWeeks:age===""?"":age,date:entryDate,
+        parentBreedingBatch:parentId,parentBreedingBatchName:parentBatch,
+        purchaseCostUGX:history.filter(record=>record.type==="purchase").reduce((sum,record)=>sum+Math.max(0,Number(record.amount??record.totalCost??0)||0),0),
+        historicalCostUGX:historicalCost,historicalRevenueUGX:historicalRevenue,historicalSoldCount:historicalSold,
+        mortalityPercent:"",sellingBasis:"",sellingPrice:"",saleWeightKg:"",targetSaleAgeWeeks:""
+      };
+      rows.push(row);
+      if(entryDate>asOf)plannedAnimals+=live;else liveAnimals+=live;
+      activeBatchCount++;
+      historicalSales.forEach(record=>{
+        const quantity=Math.max(0,Math.floor(Number(record.quantity)||0));
+        if(quantity<1)return;
+        const amount=n(record.amount??record.totalCost);
+        sales.push({
+          id:"farm-sale-"+String(batch.id)+"-"+String(record.id||sales.length+1),
+          batchId:String(batch.id),batchName:String(batch.name||"Production batch"),
+          saleDate:String(record.date),status:"completed",quantity,
+          sellingBasis:"per_pig",sellingPrice:amount===null?"":amount/quantity,saleWeightKg:""
+        });
+      });
+    });
+    return {
+      rows,sales,
+      summary:{source:"Piggery Management",batchCount:activeBatchCount,liveAnimals,plannedAnimals,warnings},
+      fingerprint:JSON.stringify({asOf,batches:sourceBatches.map(batch=>({
+        id:batch.id,name:batch.name,kind:batch.kind,status:batch.status,placementDate:batch.placementDate,
+        initialBirds:batch.initialBirds,initialAgeWeeks:batch.initialAgeWeeks,ageRecordedOn:batch.ageRecordedOn,
+        motherBatchId:batch.motherBatchId,motherSowId:batch.motherSowId,records:batch.records||[]
+      })).sort((a,b)=>String(a.id).localeCompare(String(b.id)))})
+    };
+  }
+  function syncExistingProductionBatchesFromFarmRecords(force=false) {
+    if(!scenario||!Array.isArray(feed()?.state?.batches))return false;
+    const imported=buildFarmOpeningImport();
+    if(!force&&String(scenario.farmProductionSourceFingerprint||"")===imported.fingerprint)return false;
+    const previous=Array.isArray(scenario.openingBatches)?scenario.openingBatches:[];
+    const oldImported=new Map(previous.filter(row=>row.sourceFarmKey).map(row=>[String(row.sourceFarmKey),row]));
+    const projectFields=["mortalityPercent","sellingBasis","sellingPrice","saleWeightKg","targetSaleAgeWeeks"];
+    const merged=imported.rows.map(row=>{
+      const prior=oldImported.get(String(row.sourceFarmKey))||{};
+      const next={...row};
+      projectFields.forEach(field=>{if(prior[field]!==undefined&&prior[field]!=="")next[field]=prior[field];});
+      return next;
+    });
+    scenario.openingBatches=scenario.farmType==="new"
+      ?previous.filter(row=>!row.sourceFarmKey)
+      :[...merged,...previous.filter(row=>!row.sourceFarmKey)];
+    scenario.farmSalesSnapshot=scenario.farmType==="new"?[]:imported.sales;
+    scenario.farmProductionSourceFingerprint=imported.fingerprint;
+    scenario.farmProductionSourceSummary={...imported.summary,hasFarmProductionBatches:imported.summary.batchCount>0,newFarmMode:scenario.farmType==="new",syncedAt:new Date().toISOString()};
+    scheduleSave();return true;
+  }
+  function farmProductionSourceSummaryHtml() {
+    const s=scenario?.farmProductionSourceSummary;
+    if(!s)return '<p class="pig-project-note">Checking current production batches…</p>';
+    if(s.newFarmMode)return '<p class="pig-project-note">New-farm plan selected. Existing production batches are not included in this opening position.</p>';
+    if(!s.hasFarmProductionBatches)return '<p class="pig-project-note">No active piglet, weaner, grower or finisher batches were found in Piggery Management. Add a project-only batch below only when it is not already in farm records.</p>';
+    return '<div class="pig-project-source-summary"><b>Production batches imported from Piggery Management</b><span>'+fmt(s.liveAnimals)+' live pigs · '+fmt(s.plannedAnimals)+' planned arrivals · '+fmt(s.batchCount)+' batch records</span><small>Batch age, live count, origin, historical costs and completed sales are imported from dated farm records.</small><button type="button" class="pig-btn pig-btn-outline" data-project-refresh-production>Refresh production batches</button></div>'+
+      (s.warnings||[]).map(item=>'<p class="pig-project-note" role="status">'+esc(item)+'</p>').join("");
+  }
   function latestSowEvent(batch,sow,type) {
     const id=String(sow?.id||""),tag=String(sow?.tag||sow?.name||"").trim().toLowerCase();
     return (batch?.records||[]).filter(r=>r.type===type&&((id&&String(r.sowId||"")===id)||(tag&&String(r.sowTag||"").trim().toLowerCase()===tag)))
@@ -250,7 +353,7 @@
     const hadImported=previous.some(row=>!!row.sourceFarmKey);
     const hasFarmBatches=(feed().state.batches||[]).some(b=>b?.kind==="mothers");
     const futureManual=row=>!row.sourceFarmKey&&row.entryDate&&String(row.entryDate)>String(scenario.settings.startDate||"");
-    if(scenario.farmType!=="new"&&hasFarmBatches)scenario.mothers=[...imported.rows,...previous.filter(futureManual)];
+    if(scenario.farmType!=="new"&&hasFarmBatches)scenario.mothers=[...imported.rows,...previous.filter(row=>!row.sourceFarmKey)];
     else if(hadImported)scenario.mothers=previous.filter(row=>!row.sourceFarmKey);
     scenario.farmMotherSourceFingerprint=imported.fingerprint;
     scenario.farmMotherSourceSummary={...imported.summary,hasFarmMotherBatches:hasFarmBatches,newFarmMode:scenario.farmType==="new",syncedAt:new Date().toISOString()};
@@ -298,7 +401,9 @@
       farmType:"operating",
       farmEstablishedDate:today(),
       motherPlans:{},mothers:[],breedingStock:[],openingBatches:[],
-      plannedBatches:[],labourPlan:[],salesPlan:[],
+      plannedBatches:[],labourPlan:[],salesPlan:[],farmSalesSnapshot:[],
+      farmMotherSourceFingerprint:"",farmProductionSourceFingerprint:"",
+      farmMotherSourceSummary:null,farmProductionSourceSummary:null,
       settings:{
         startDate:today(),periodValue:"24",periodUnit:"months",targetWeeks:"30",
         mortalityPercent:"",newPigsPerBatch:"",firstBatchDate:today(),batchIntervalWeeks:"",
@@ -502,14 +607,17 @@
     }
   }
   function currentGrowOutBatches() {
-    return (scenario.openingBatches||[]).filter(x=>number(x.liveCount)>0).map(x=>({
-      id:String(x.id||x.name||"project-opening-batch"),name:String(x.name||"Unnamed batch"),kind:String(x.kind||"weaners"),
-      liveCount:Math.max(0,Math.floor(number(x.liveCount))),originalCount:Math.max(0,Math.floor(number(x.originalCount||x.liveCount))),
-      ageWeeks:n(x.ageWeeks),targetWeeks:n(x.targetSaleAgeWeeks),forecastStartDate:scenario.settings.startDate,source:x.source==="farm-born"?"Farm-born":x.source==="transferred"?"Transferred":"Purchased",
-      motherSowId:x.parentBreedingBatch?String(x.parentBreedingBatch):null,motherSowTag:String(x.parentBreedingBatch||""),
-      purchaseCostUGX:n(x.purchaseCostUGX),requiresPurchaseCost:x.source==="purchased",
-      mortalityPercent:n(x.mortalityPercent),sellingBasis:x.sellingBasis||"",sellingPrice:n(x.sellingPrice),saleWeightKg:n(x.saleWeightKg),allowHistoricalSales:true,
-      historicalCostUGX:number(x.historicalCostUGX),historicalRevenueUGX:number(x.historicalRevenueUGX),historicalSoldCount:number(x.historicalSoldCount)
+    return (scenario.openingBatches||[]).filter(row=>number(row.liveCount)>0).map(row=>({
+      id:String(row.sourceFarmId||row.id||row.name||"project-opening-batch"),name:String(row.name||"Unnamed batch"),kind:String(row.kind||"weaners"),
+      liveCount:Math.max(0,Math.floor(number(row.liveCount))),originalCount:Math.max(0,Math.floor(number(row.originalCount||row.liveCount))),
+      ageWeeks:n(row.ageWeeks),targetWeeks:n(row.targetSaleAgeWeeks),forecastStartDate:String(row.date||scenario.settings.startDate),
+      source:row.source==="farm-born"?"Farm-born":row.source==="transferred"?"Transferred":"Purchased",
+      motherBatchId:row.parentBreedingBatch?String(row.parentBreedingBatch):null,
+      motherSowId:row.motherSowId?String(row.motherSowId):null,
+      motherSowTag:String(row.parentBreedingBatchName||row.parentBreedingBatch||""),
+      purchaseCostUGX:n(row.purchaseCostUGX),requiresPurchaseCost:!row.sourceFarmKey&&row.source==="purchased",
+      mortalityPercent:n(row.mortalityPercent),sellingBasis:row.sellingBasis||"",sellingPrice:n(row.sellingPrice),saleWeightKg:n(row.saleWeightKg),allowHistoricalSales:true,
+      historicalCostUGX:number(row.historicalCostUGX),historicalRevenueUGX:number(row.historicalRevenueUGX),historicalSoldCount:number(row.historicalSoldCount)
     }));
   }
   function farmPositionRows() {
@@ -1722,6 +1830,7 @@
       }
     }
     syncExistingMothersFromFarmRecords();
+    syncExistingProductionBatchesFromFarmRecords();
     if (!bound) {
       host.addEventListener("input", handleInput);
       host.addEventListener("change", handleChange);
