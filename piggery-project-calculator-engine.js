@@ -556,6 +556,7 @@
     // into the dry phase. The next gestation starts from the saved gestation curve length.
     const motherRecords = Array.isArray(p.motherRecords) ? p.motherRecords : [];
     const projectedLitters = [];
+    let latestMotherFeedDate = "";
     const cycleRate = finite(settings.littersPerSowPerYear) &&
       Number(settings.littersPerSowPerYear) >= 1 && Number(settings.littersPerSowPerYear) <= 3
       ? Number(settings.littersPerSowPerYear) : null;
@@ -679,6 +680,12 @@
       }
       if (!parseDate(rawFarrowDate) || motherPigletSize === null) continue;
       const dates = motherFarrowingDates(mother, horizonEndDate);
+      if(lactationWeeks!==null&&repeatWeeks!==null){
+        dates.filter(date=>date<=horizonEndDate).forEach(date=>{
+          const motherCycleEnd=dateAfter(date,Math.max(lactationWeeks,repeatWeeks)*7);
+          if(!latestMotherFeedDate||motherCycleEnd>latestMotherFeedDate)latestMotherFeedDate=motherCycleEnd;
+        });
+      }
       dates.forEach((date, index) => {
         if (date < startDate || date > horizonEndDate) return;
         const piglets = Math.round(motherPigletSize * motherCount);
@@ -712,7 +719,8 @@
     }
 
     // The full project continues until the last current or projected batch reaches target age.
-    const finalCompletionDate = parseDate(latestHarvestDate);
+    const finalCompletionCandidate=[latestHarvestDate,latestMotherFeedDate].filter(Boolean).sort().slice(-1)[0]||latestHarvestDate;
+    const finalCompletionDate = parseDate(finalCompletionCandidate);
     const projectDurationDays = finalCompletionDate
       ? Math.max(horizonDays, (finalCompletionDate.getTime() - start.getTime()) / DAY_MS + 1)
       : horizonDays;
