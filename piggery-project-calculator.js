@@ -275,7 +275,7 @@
         mothers:Array.isArray(saved.scenario.mothers)?saved.scenario.mothers.map(row=>({...row})):[],
         breedingStock:Array.isArray(saved.scenario.breedingStock)?saved.scenario.breedingStock.map(row=>({...row})):[],
         openingBatches:Array.isArray(saved.scenario.openingBatches)?saved.scenario.openingBatches.map(row=>({...row})):[],
-        plannedBatches:Array.isArray(saved.scenario.plannedBatches)?saved.scenario.plannedBatches.map(row=>({...row})):[],
+        plannedBatches:Array.isArray(saved.scenario.plannedBatches)?saved.scenario.plannedBatches.map((row,index)=>({...row,id:row.id||("planned-batch-"+(index+1))})):[],
         labourPlan:Array.isArray(saved.scenario.labourPlan)?saved.scenario.labourPlan.map(row=>({...row})):[],
         salesPlan:Array.isArray(saved.scenario.salesPlan)?saved.scenario.salesPlan.map(row=>({...row})):[]
       };
@@ -511,24 +511,37 @@
       '<label class="pig-form-field"><span>Number of pigs</span><input type="number" min="1" step="1" data-planned-quantity value="'+esc(row.quantity??"")+'" placeholder="Enter count"></label>'+
       '<label class="pig-form-field"><span>Age on arrival (weeks)</span><input type="number" min="0" step="0.1" data-planned-age value="'+esc(row.ageWeeks??"")+'" placeholder="Actual age"></label>'+
       '<label class="pig-form-field"><span>Purchase cost per pig (UGX)</span><input type="number" min="0" step="any" data-planned-cost value="'+esc(row.unitCostUGX??"")+'" placeholder="Supplier price"></label>'+
-      '<button type="button" class="pig-project-remove" data-remove-planned-batch="'+index+'">Remove batch</button></div>'
+      '<details class="pig-project-sales-defaults"><summary>Sales assumptions for this batch</summary><div class="pig-project-sales-default-grid">'+
+      '<label class="pig-form-field"><span>Mortality (%)</span><input type="number" min="0" max="100" step="any" data-planned-mortality value="'+esc(row.mortalityPercent??"")+'" placeholder="Use default"></label>'+
+      '<label class="pig-form-field"><span>Sale price basis</span><select data-planned-basis><option value="">Use default</option><option value="per_pig" '+(row.sellingBasis==="per_pig"?"selected":"")+'>Per pig</option><option value="per_kg" '+(row.sellingBasis==="per_kg"?"selected":"")+'>Per kilogram</option></select></label>'+
+      '<label class="pig-form-field"><span>Expected sale price (UGX)</span><input type="number" min="0" step="any" data-planned-price value="'+esc(row.sellingPrice??"")+'" placeholder="Use default"></label>'+
+      '<label class="pig-form-field"><span>Sale weight per pig (kg)</span><input type="number" min="0.001" step="0.01" data-planned-weight value="'+esc(row.saleWeightKg??"")+'" placeholder="Use default"></label>'+
+      '</div></details><button type="button" class="pig-project-remove" data-remove-planned-batch="'+index+'">Remove batch</button></div>'
     ).join("");
   }
   function collectPlannedBatches() {
     if(!host)return;
     const rows=$$("[data-planned-batch-row]",host);
-    scenario.plannedBatches=rows.map(row=>({
-      name:row.querySelector("[data-planned-name]")?.value.trim()||"",
-      kind:row.querySelector("[data-planned-kind]")?.value||"weaners",
-      date:row.querySelector("[data-planned-date]")?.value||"",
-      quantity:row.querySelector("[data-planned-quantity]")?.value||"",
-      ageWeeks:row.querySelector("[data-planned-age]")?.value??"",
-      unitCostUGX:row.querySelector("[data-planned-cost]")?.value??""
-    }));
+    scenario.plannedBatches=rows.map((row,index)=>{
+      const old=scenario.plannedBatches[index]||{};
+      return {
+        id:old.id||("planned-batch-"+(index+1)),
+        name:row.querySelector("[data-planned-name]")?.value.trim()||"",
+        kind:row.querySelector("[data-planned-kind]")?.value||"weaners",
+        date:row.querySelector("[data-planned-date]")?.value||"",
+        quantity:row.querySelector("[data-planned-quantity]")?.value||"",
+        ageWeeks:row.querySelector("[data-planned-age]")?.value??"",
+        unitCostUGX:row.querySelector("[data-planned-cost]")?.value??"",
+        mortalityPercent:row.querySelector("[data-planned-mortality]")?.value??"",
+        sellingBasis:row.querySelector("[data-planned-basis]")?.value||"",
+        sellingPrice:row.querySelector("[data-planned-price]")?.value??"",
+        saleWeightKg:row.querySelector("[data-planned-weight]")?.value??""
+      };
+    });
   }
   function addPlannedBatch() {
     collectPlannedBatches();
-    scenario.plannedBatches.push({name:"",kind:"weaners",date:scenario.settings.startDate,quantity:"",ageWeeks:"",unitCostUGX:""});
+    scenario.plannedBatches.push({id:"planned-batch-"+Date.now(),name:"",kind:"weaners",date:scenario.settings.startDate,quantity:"",ageWeeks:"",unitCostUGX:"",mortalityPercent:"",sellingBasis:"",sellingPrice:"",saleWeightKg:""});
     const target=$("#pigProjectPlannedBatches",host);
     if(target)target.innerHTML=plannedBatchRows();
     scheduleSave();recalculate(false);
@@ -809,6 +822,7 @@
     scenario.breedingStock=Array.isArray(payload.breedingStock)?payload.breedingStock.map(x=>({...x})):[];
     scenario.openingBatches=Array.isArray(payload.openingBatches)?payload.openingBatches.map(x=>({...x})):[];
     scenario.motherPlans={...(payload.motherPlans||{})};
+    scenario.salesPlan=Array.isArray(payload.salesPlan)?payload.salesPlan.map(x=>({...x})):[];
     render();
     statusMessage("Loaded saved plan. All farm entries belong to this independent project.", "success");
     scheduleSave();
@@ -831,12 +845,12 @@
       '<label class="pig-form-field"><span>Projection starts on</span><input id="pcStartDate" type="date" value="'+esc(scenario.settings.startDate)+'" required></label>'+
       '<label class="pig-form-field"><span>How far ahead should we calculate?</span><div class="pig-project-inline-input"><input id="pcPeriodValue" type="number" min="1" step="1" value="'+esc(scenario.settings.periodValue)+'"><select id="pcPeriodUnit"><option value="days" '+(scenario.settings.periodUnit==="days"?"selected":"") +'>Days</option><option value="months" '+(scenario.settings.periodUnit==="months"?"selected":"") +'>Months</option><option value="years" '+(scenario.settings.periodUnit==="years"?"selected":"") +'>Years</option></select></div></label>'+
       '<label class="pig-form-field"><span>Target sale age</span><select id="pcTargetWeeks">'+Array.from({length:30},(_,i)=>'<option value="'+(i+1)+'" '+(Number(scenario.settings.targetWeeks)===(i+1)?"selected":"")+'>'+(i+1)+' weeks</option>').join("")+'</select></label>'+
-      '<label class="pig-form-field"><span>Expected mortality from now to sale (%)</span><input id="pcMortality" type="number" min="0" max="100" step="0.1" value="'+esc(scenario.settings.mortalityPercent)+'" placeholder="Enter your farm estimate"></label>'+
+      '<label class="pig-form-field"><span>Default batch mortality (%)</span><input id="pcMortality" type="number" min="0" max="100" step="0.1" value="'+esc(scenario.settings.mortalityPercent)+'" placeholder="Enter your farm estimate"></label>'+
       '<label class="pig-form-field"><span>Litters per sow per year</span><select id="pcLittersPerSowYear"><option value="" '+(!scenario.settings.littersPerSowPerYear?"selected":"") +'>Select annual rate</option><option value="2.2" '+(scenario.settings.littersPerSowPerYear==="2.2"?"selected":"") +'>2.2 litters</option><option value="2.3" '+(scenario.settings.littersPerSowPerYear==="2.3"?"selected":"") +'>2.3 litters</option><option value="2.5" '+(scenario.settings.littersPerSowPerYear==="2.5"?"selected":"") +'>2.5 litters</option></select></label>'+
       '<label class="pig-form-field"><span>Farm average live-born piglets per litter (optional)</span><input id="pcPigletsPerLitter" type="number" min="1" step="1" value="'+esc(scenario.settings.pigletsPerLitter)+'" placeholder="Leave blank to use a group-specific litter size below"></label>'+
       '<label class="pig-form-field"><span>Cash available for this project (UGX)</span><input id="pcCashAvailable" type="number" min="0" step="any" value="'+esc(scenario.settings.cashAvailableUGX)+'" placeholder="Leave blank if not known"></label>'+
       '<label class="pig-form-field"><span>Total spending already incurred (UGX)</span><input id="pcHistoricalCost" type="number" min="0" step="any" value="'+esc(scenario.settings.historicalFarmCostUGX)+'" placeholder="Enter total actual spending to date"></label>'+
-      '<label class="pig-form-field"><span>Sales already received (UGX)</span><input id="pcHistoricalRevenue" type="number" min="0" step="any" value="'+esc(scenario.settings.historicalFarmRevenueUGX)+'" placeholder="Enter total actual sales to date"></label>'+
+      '<label class="pig-form-field"><span>Other sales already received, not assigned to a batch (UGX)</span><input id="pcHistoricalRevenue" type="number" min="0" step="any" value="'+esc(scenario.settings.historicalFarmRevenueUGX)+'" placeholder="Enter total actual sales to date"></label>'+
       '</div><p class="pig-project-note">The farm operating date records when the business began. The projection start date is when the forward-looking budget begins. Existing breeding mothers are copied from Piggery Management; other historical financial totals remain farmer-entered until connected to recorded transactions.</p></section>'+
       '<section class="pig-panel"><h2>2. Enter animal batches present at the project start</h2><p>Enter groups of animals here rather than registering pigs one at a time. Split a group only when its stage, reproductive status, age or expected farrowing schedule differs. These entries are kept separate from Piggery Management records.</p>'+
       '<div class="pig-project-stock-grid">'+metric("Animals at project start",fmt(liveAnimals),"From this project’s entries","opening-animal-count")+metric("Breeding mothers",fmt(counts.openSows+counts.pregnantSows+counts.lactatingSows+counts.drySows+counts.unclassifiedSows),"Entered as mother batches","opening-mother-count")+metric("Boars and replacement gilts",fmt(counts.boars+counts.gilts),"Entered as stock batches","opening-breeding-count")+metric("Production batches",fmt((scenario.openingBatches||[]).length),"Manually entered batches","opening-production-count")+'</div>'+
@@ -854,7 +868,8 @@
       '<div id="pigProjectMotherLifecyclePreview"><p class="pig-project-empty">Calculate the project to see each mother batch’s changing phase, age and feed requirement.</p></div><p class="pig-project-note">For a currently lactating batch, enter its last farrowing date. For other mother batches, enter the next expected farrowing date. The calculator adds the planned number of weeks to that farrowing date to calculate weaning, then follows the same mothers through dry/resting and the next gestation without double-counting them. Each farrowing within the selected production period creates a piglet batch whose feed follows its age-week Variables and stage formula.</p></section>'+
       '<section class="pig-panel"><h2>6. Ingredient price testing</h2><p>Change a price here to test this project only. The saved ingredient catalogue and feed formulas are not changed.</p><div id="pigProjectFormulaPrices">'+formulaPriceRows()+'</div><p id="pigProjectPriceStatus" class="pig-project-note" aria-live="polite">Only formulas selected above are shown here.</p></section>'+
       '<section class="pig-panel"><h2>7. New batches to purchase during this project</h2><p>Add one row per planned delivery or group of pigs. Enter the expected arrival date, number in the batch, age on arrival and quoted cost per pig. The calculator will not invent a repeating batch interval.</p><div id="pigProjectPlannedBatches">'+plannedBatchRows()+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-planned-batch>＋ Add a planned purchase batch</button>'+
-      '<div class="pig-project-grid"><label class="pig-form-field"><span>Selling price basis</span><select id="pcSellingBasis"><option value="per_pig" '+(scenario.settings.sellingBasis==="per_pig"?"selected":"") +'>Per pig</option><option value="per_kg" '+(scenario.settings.sellingBasis==="per_kg"?"selected":"") +'>Per kilogram</option></select></label><label class="pig-form-field"><span>Expected selling price (UGX)</span><input id="pcSellingPrice" type="number" min="0" step="any" value="'+esc(scenario.settings.sellingPrice)+'" placeholder="Optional until revenue forecast"></label><label class="pig-form-field" id="pcSaleWeightWrap"><span>Expected sale weight per pig (kg)</span><input id="pcSaleWeight" type="number" min="0.001" step="0.01" value="'+esc(scenario.settings.saleWeightKg)+'" placeholder="Required for price per kg"></label></div></section>'+
+      '<h3>Batch sales · actual and planned</h3><p class="pig-project-note">Record each completed sale or schedule a partial sale for a particular batch. Select “Already sold” for completed transactions and “Planned sale” for future sales. A batch can have several sale dates and different prices. Projected offspring batches are linked to their original mother group.</p><div id="pigProjectSalesPlan">'+salesPlanRows()+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-sales-plan>＋ Add batch sale</button>'+
+      '<div class="pig-project-grid"><label class="pig-form-field"><span>Default selling price basis</span><select id="pcSellingBasis"><option value="per_pig" '+(scenario.settings.sellingBasis==="per_pig"?"selected":"") +'>Per pig</option><option value="per_kg" '+(scenario.settings.sellingBasis==="per_kg"?"selected":"") +'>Per kilogram</option></select></label><label class="pig-form-field"><span>Default selling price (UGX)</span><input id="pcSellingPrice" type="number" min="0" step="any" value="'+esc(scenario.settings.sellingPrice)+'" placeholder="Optional until revenue forecast"></label><label class="pig-form-field" id="pcSaleWeightWrap"><span>Default sale weight per pig (kg)</span><input id="pcSaleWeight" type="number" min="0.001" step="0.01" value="'+esc(scenario.settings.saleWeightKg)+'" placeholder="Required for price per kg"></label></div></section>'+
       '<section class="pig-panel"><h2>8. Labour requirements and staffing periods</h2><p>Set dates for each staffing level. For example, enter 2 workers during the young-pig period and a separate period with more workers as pigs grow. Pay is prorated by days in each month. Do not count the same worker twice in overlapping periods; enter 0 workers when no paid labour is needed.</p><div id="pigProjectLabourPlan">'+labourPeriodRows()+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-labour-period>＋ Add staffing period</button></section>'+
       '<section class="pig-panel"><h2>9. Other operating costs</h2><p>Add veterinary care, water, transport and other future costs. Monthly costs repeat throughout the forecast period.</p><div id="pigProjectOtherCosts">'+expenseRows(scenario.otherCosts,"other")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-expense="other">＋ Add operating cost</button></section>'+
       '<section class="pig-panel"><h2>10. Capital expenditure</h2><p>Add future buildings, pens, equipment and other one-off purchases. Do not enter costs already recorded in the farm history.</p><div id="pigProjectCapitalCosts">'+expenseRows(scenario.capitalCosts,"capital")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-expense="capital">＋ Add capital item</button></section>'+
@@ -880,7 +895,7 @@
       scenario.formulaSelections["stage:"+stage.id]=select?select.value:(scenario.formulaSelections["stage:"+stage.id]||stage.formulaId||"");
     });
     BREEDING_GROUPS.forEach(([key])=>{const select=$('[data-group-formula="'+key+'"]',host);if(select)scenario.breedingGroups[key].formulaId=select.value;});
-    collectPlannedBatches();collectExpenseRows();collectLabourPlan();
+    collectPlannedBatches();collectExpenseRows();collectLabourPlan();collectSalesPlan();
     const entryMissing=[];
     const validCount=value=>Number.isInteger(Number(value))&&Number(value)>=1;
     (scenario.mothers||[]).forEach((row,index)=>{
@@ -1000,6 +1015,7 @@
       const result = Engine.calculateProject(payload);
       lastPayload = payload;
       lastResult = result;
+      refreshSalesBatchOptions(result);
       const lifecyclePreview=$("#pigProjectMotherLifecyclePreview",host);
       if(lifecyclePreview)lifecyclePreview.innerHTML=motherLifecyclePreviewHtml(result);
       const total = result.totalInvestmentUGX;
