@@ -204,3 +204,9 @@ test("Investment report has readable monthly graphs, source-batch analysis, and 
   assert.match(engine, /incomeUGX/);
   assert.match(engine, /labourCostUGX/);
 });
+
+
+test("Project Calculator collects all labour rows with the multi-element selector", () => {
+  assert.match(calculator, /scenario\.labourPlan=\$\$\("\[data-labour-row\]",host\)\.map\(/);
+  assert.doesNotMatch(calculator, /scenario\.labourPlan=\$\("\[data-labour-row\]",host\)\.map\(/);
+});
