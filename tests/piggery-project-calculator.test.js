@@ -688,3 +688,16 @@ test("investment decision metrics show break-even price and peak cash needed bef
   assert.ok(Math.abs(result.breakEvenSalePriceUGX-(result.totalProjectCostUGX/10))<0.01);
   assert.ok(result.returnOnInvestmentPercent!==null);
 });
+
+test("a production batch can override the farm-wide target sale age", () => {
+  const input = baseInput({ periodValue:"7", targetWeeks:"1" });
+  input.growOutIntake = [0.5, 0.75];
+  input.currentBatches = [{
+    id:"batch-custom-sale-age", name:"Later-selling batch", kind:"growers",
+    liveCount:10, ageWeeks:0, targetWeeks:2
+  }];
+  const result = Engine.calculateProject(input);
+  assert.equal(result.cohorts[0].targetSaleAgeWeeks, 2);
+  assert.equal(result.cohorts[0].requiredFeedKg, 87.5);
+  assert.equal(result.cohorts[0].harvestDate, "2026-12-30");
+});
