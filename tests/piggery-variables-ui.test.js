@@ -159,7 +159,7 @@ test("Variables are cloud-backed and the refreshed calculator scripts are loaded
   assert.ok(html.includes("cloud-data.js?v=20261217-1"));
   assert.match(html, /piggery-feed-ui\.js\?v=20261218-1/);
   assert.match(html, /piggery-project-calculator-engine\.js\?v=20261220-8/);
-  assert.match(html, /piggery-project-calculator\.js\?v=20261220-12/);
+  assert.match(html, /piggery-project-calculator\.js\?v=20261220-13/);
   assert.match(html, /piggery-project-calculator\.css\?v=20261220-5/);
   assert.match(html, /piggery-dashboard\.js\?v=20261219-4/);
 });
@@ -199,6 +199,11 @@ test("Investment report has readable monthly graphs, source-batch analysis, and 
   assert.match(engine, /feedFormulaSelections/);
   assert.match(calculator, /refreshFarmSourceAfterFarmTypeChange/);
   assert.match(calculator, /String\(record\.date\)<=asOf/);
+  assert.match(calculator, /loadPortfolioData\(false\)/);
+  assert.match(calculator, /sharedFarmExpensesUGX/);
+  assert.match(calculator, /piggeryLedgerExpensesUGX/);
+  assert.match(calculator, /portfolioHistoryOwner===ownerId/);
+  assert.doesNotMatch(calculator, /Mother lifecycle and litter-level feed projections remain incomplete/);
   assert.match(calculator, /External batches · breeding mothers/);
   assert.match(calculator, /originalGroupByBatchId/);
   assert.match(engine, /motherBatchId/);
