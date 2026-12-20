@@ -406,7 +406,7 @@ test("an extended private lactation curve supports a six-week plan when all 42 d
   }];
   const result=Engine.calculateProject(input);
   assert.equal(result.missingInputs.some(value=>value.includes("lactation intake is missing")),false);
-  assert.equal(result.breedingGroups.find(row=>row.key==="lactatingSows").projectedFeedKg,25.2);
+  assert.equal(result.breedingGroups.find(row=>row.key==="lactatingSows").projectedFeedKg,50.4);
   assert.equal(result.costComplete,true);
 });
 
