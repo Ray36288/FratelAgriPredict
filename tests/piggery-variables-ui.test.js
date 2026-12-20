@@ -128,7 +128,8 @@ test("Project Calculator has separate reproductive intake, cycle estimates and d
   assert.doesNotMatch(calculator, /Mother reproductive events are not yet connected to this calculator as farm records/);
   assert.match(calculator, /Age source:/);
   assert.match(calculator, /farrowingDate:validFarmDate/);
-  assert.match(calculator, /lactationWeeks:null,expectedPigletsPerLitter:null/);
+  assert.match(calculator, /lactationWeeks:n\(x\.lactationWeeks\),expectedPigletsPerLitter:n\(x\.expectedPigletsPerLitter\)/);
+  assert.match(calculator, /farrowingToNextServiceWeeks:n\(x\.farrowingToNextServiceWeeks\)/);
   assert.match(calculator, /data-breeding-curve=/);
   assert.match(calculator, /data-extend-lactation-week/);
   assert.match(calculator, /Mother reproductive lifecycle timeline/);
