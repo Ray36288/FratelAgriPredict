@@ -435,6 +435,7 @@
       const pigsSoldAcrossLife = historicalSold + (saleCount===null?0:saleCount);
       cohorts.push({
         id:cohortId, name:cohort.name || "Pig batch", kind:cohort.kind, source:cohort.source || "Existing farm batch",
+        motherBatchId:cohort.motherBatchId||null,
         motherSowId:cohort.motherSowId||null, motherSowTag:cohort.motherSowTag||"",
         litterDate:cohort.litterDate||null,
         startingPigs:positiveInt(cohort.originalCount) || live, currentLivePigs:live,
@@ -651,6 +652,7 @@
         const litterName = "Projected litter · " + String(mother.tag || "Mother batch") + " · " + date;
         projectedLitters.push({
           id: id + "::" + date, name: litterName, sowId: id,
+          motherBatchId:String(mother.sourceFarmBatchId||mother.id||id),
           sowTag: String(mother.tag || ""), sowCount: motherCount, date,
           litterNumber: index + 1,
           expectedPigletsPerMother: Math.round(motherPigletSize), expectedPiglets: piglets
@@ -667,6 +669,7 @@
           sellingPrice:mother.offspringSellingPrice,saleWeightKg:mother.offspringSaleWeightKg,
           targetWeeks:mother.offspringTargetSaleAgeWeeks,
           historicalCostUGX: 0, historicalRevenueUGX: 0,
+          motherBatchId:String(mother.sourceFarmBatchId||mother.id||id),
           motherSowId: mother.id, motherSowTag: mother.tag, litterDate: date
         });
       });
@@ -1069,7 +1072,8 @@
       const pigletCount=hasIndividualDate?scheduled.piglets:(pigletsPerYear===null?null:round(pigletsPerYear*days/365.25,1));
       const motherFeedCost=motherFeedCostsById.get(String(mother.id||""));
       return {
-        id:String(mother.id||""), tag:String(mother.tag||"Mother batch"),
+        id:String(mother.id||""), sourceFarmBatchId:String(mother.sourceFarmBatchId||""),
+        tag:String(mother.tag||"Mother batch"),
         count:groupCount,batchName:String(mother.batchName||"Mother batch"), status,
         includedInForecast:included,
         motherFeedCostUGX:motherFeedCost?(motherFeedCost.complete?round(motherFeedCost.costUGX):null):(included?null:0),
