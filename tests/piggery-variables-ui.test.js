@@ -131,7 +131,7 @@ test("Variables are cloud-backed and the refreshed calculator scripts are loaded
   assert.ok(html.includes("cloud-data.js?v=20261217-1"));
   assert.match(html, /piggery-feed-ui\.js\?v=20261218-1/);
   assert.match(html, /piggery-project-calculator-engine\.js\?v=20261220-10/);
-  assert.match(html, /piggery-project-calculator\.js\?v=20261220-18/);
+  assert.match(html, /piggery-project-calculator\.js\?v=20261220-19/);
   assert.match(html, /piggery-project-calculator\.css\?v=20261220-5/);
   assert.match(html, /piggery-dashboard\.js\?v=20261219-4/);
 });
