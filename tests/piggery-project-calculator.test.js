@@ -362,11 +362,11 @@ test("mother lifecycle flags a reproductive cycle that overlaps the chosen lacta
   input.motherRecords=[{
     id:"mother-batch-1",tag:"Sow group A",batchName:"Sow group A",
     count:2,status:"open",includedInForecast:true,entryDate:"2027-01-01",
-    ageWeeks:100,nextFarrowingDate:"2027-02-01",lactationWeeks:5,farrowingToNextServiceWeeks:6,
+    ageWeeks:100,nextFarrowingDate:"2027-02-01",lactationWeeks:5,farrowingToNextServiceWeeks:4,
     expectedPigletsPerLitter:10
   }];
   const result=Engine.calculateProject(input);
-  assert.ok(result.missingInputs.some(value=>value.includes("overlaps by about 4 day(s)")));
+  assert.ok(result.missingInputs.some(value=>value.includes("shorter than the planned lactation period")));
   assert.equal(result.costComplete,false);
   assert.equal(result.totalInvestmentUGX,null);
 });
@@ -401,7 +401,7 @@ test("an extended private lactation curve supports a six-week plan when all 42 d
   input.motherRecords=[{
     id:"mother-batch-1",tag:"Sow group A",batchName:"Sow group A",
     count:2,status:"open",includedInForecast:true,entryDate:"2027-01-01",
-    ageWeeks:100,nextFarrowingDate:"2027-07-20",lactationWeeks:6,
+    ageWeeks:100,nextFarrowingDate:"2027-07-20",lactationWeeks:6,farrowingToNextServiceWeeks:7,
     expectedPigletsPerLitter:10
   }];
   const result=Engine.calculateProject(input);
@@ -423,7 +423,7 @@ test("mother lifecycle does not schedule litters when no farrowing event is reco
   }];
   const result=Engine.calculateProject(input);
   assert.equal(result.projectedLitters.length,0);
-  assert.ok(result.missingInputs.some(value=>value.includes("next expected farrowing date")));
+  assert.ok(result.missingInputs.some(value=>value.includes("service age and current age")));
   assert.equal(result.costComplete,false);
 });
 
