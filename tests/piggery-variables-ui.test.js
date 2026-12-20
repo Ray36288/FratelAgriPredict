@@ -155,9 +155,9 @@ test("Variables are cloud-backed and the refreshed calculator scripts are loaded
   assert.ok(cloud.includes("former assessment-linked location"));
   assert.ok(html.includes("cloud-data.js?v=20261217-1"));
   assert.match(html, /piggery-feed-ui\.js\?v=20261218-1/);
-  assert.match(html, /piggery-project-calculator-engine\.js\?v=20261220-5/);
-  assert.match(html, /piggery-project-calculator\.js\?v=20261220-9/);
-  assert.match(html, /piggery-project-calculator\.css\?v=20261220-3/);
+  assert.match(html, /piggery-project-calculator-engine\.js\?v=20261220-6/);
+  assert.match(html, /piggery-project-calculator\.js\?v=20261220-10/);
+  assert.match(html, /piggery-project-calculator\.css\?v=20261220-4/);
   assert.match(html, /piggery-dashboard\.js\?v=20261219-4/);
 });
 
@@ -181,6 +181,13 @@ test("Feed Management refresh waits for pending Variables autosave before reload
 
 test("Investment report has readable monthly graphs, source-batch analysis, and variable staffing", () => {
   assert.match(calculator, /function monthlyIncomeExpenseChart/);
+  assert.match(calculator, /function actualFarmHistory/);
+  assert.match(calculator, /function reportReadyForPrint/);
+  assert.match(calculator, /pig-project-cover/);
+  assert.match(calculator, /targetSaleAgeWeeks/);
+  assert.doesNotMatch(calculator, /Original batches|Original batch/);
+  assert.match(engine, /cohortTargetWeeks/);
+  assert.match(engine, /costRecoveryDate/);
   assert.match(calculator, /pig-project-bar-expense/);
   assert.match(calculator, /pig-project-bar-income/);
   assert.match(calculator, /monthlyIncomeExpenseChart\(result\.cashflow\)/);
@@ -190,7 +197,7 @@ test("Investment report has readable monthly graphs, source-batch analysis, and 
   assert.match(calculator, /returnOnInvestmentPercent/);
   assert.match(calculator, /function monthlyIngredientChart/);
   assert.match(calculator, /monthlyIngredientChart\(result\.monthlyIngredientUsage\)/);
-  assert.match(calculator, /id="pig-report-originals"/);
+  assert.match(calculator, /id="pig-report-external"/);
   assert.match(calculator, /Expected sales/);
   assert.match(calculator, /Offspring direct costs/);
   assert.match(calculator, /Mother feed cost \(forecast\)/);
