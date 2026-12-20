@@ -155,8 +155,8 @@ test("Variables are cloud-backed and the refreshed calculator scripts are loaded
   assert.ok(cloud.includes("former assessment-linked location"));
   assert.ok(html.includes("cloud-data.js?v=20261217-1"));
   assert.match(html, /piggery-feed-ui\.js\?v=20261218-1/);
-  assert.match(html, /piggery-project-calculator-engine\.js\?v=20261220-2/);
-  assert.match(html, /piggery-project-calculator\.js\?v=20261220-3/);
+  assert.match(html, /piggery-project-calculator-engine\.js\?v=20261220-3/);
+  assert.match(html, /piggery-project-calculator\.js\?v=20261220-4/);
   assert.match(html, /piggery-dashboard\.js\?v=20261219-4/);
 });
 
@@ -183,6 +183,10 @@ test("Investment report has readable monthly graphs, source-batch analysis, and 
   assert.match(calculator, /pig-project-bar-expense/);
   assert.match(calculator, /pig-project-bar-income/);
   assert.match(calculator, /monthlyIncomeExpenseChart\(result\.cashflow\)/);
+  assert.match(calculator, /consultantFindingsHtml/);
+  assert.match(calculator, /peakWorkingCapitalRequirementUGX/);
+  assert.match(calculator, /breakEvenSalePriceUGX/);
+  assert.match(calculator, /returnOnInvestmentPercent/);
   assert.match(calculator, /function monthlyIngredientChart/);
   assert.match(calculator, /monthlyIngredientChart\(result\.monthlyIngredientUsage\)/);
   assert.match(calculator, /id="pig-report-originals"/);
