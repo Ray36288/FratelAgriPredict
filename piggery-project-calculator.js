@@ -553,6 +553,85 @@
     if(target)target.innerHTML=plannedBatchRows();
     scheduleSave();recalculate(false);
   }
+  function salesBatchChoices() {
+    const choices=new Map();
+    const add=(id,name,detail="")=>{
+      const key=String(id||"");if(!key||choices.has(key))return;
+      choices.set(key,{id:key,name:String(name||"Unnamed batch"),detail});
+    };
+    currentGrowOutBatches().forEach(row=>add(row.id,row.name,row.kind));
+    (scenario.plannedBatches||[]).forEach((row,index)=>add(row.id||("planned-batch-"+(index+1)),row.name||("Purchase batch "+(index+1)),row.kind));
+    (lastResult?.cohorts||[]).forEach(row=>add(row.id,row.name,row.source));
+    return Array.from(choices.values());
+  }
+  function salesPlanRows() {
+    const rows=Array.isArray(scenario.salesPlan)?scenario.salesPlan:[];
+    if(!rows.length)return '<p class="pig-project-empty">No batch sales recorded or planned. Add a row for each sale date.</p>';
+    const choices=salesBatchChoices();
+    return rows.map((row,index)=>{
+      const selected=String(row.batchId||"");
+      const selectedExists=choices.some(choice=>choice.id===selected);
+      const fallback=selected&&!selectedExists?'<option value="'+esc(selected)+'" selected>'+esc(row.batchName||"Previously selected batch")+'</option>':"";
+      const options='<option value="">Choose a batch</option>'+fallback+choices.map(choice=>'<option value="'+esc(choice.id)+'" '+(selected===choice.id?"selected":"")+'>'+esc(choice.name)+(choice.detail?" · "+esc(choice.detail):"")+'</option>').join("");
+      return '<div class="pig-project-sales-row" data-sales-plan-row="'+index+'">'+
+        '<label class="pig-form-field"><span>Production batch</span><select data-sales-batch>'+options+'</select></label>'+
+        '<label class="pig-form-field"><span>Sale date</span><input type="date" data-sales-date value="'+esc(row.saleDate||"")+'"></label>'+
+        '<label class="pig-form-field"><span>Sale status</span><select data-sales-status><option value="completed" '+(row.status==="completed"?"selected":"")+'>Already sold</option><option value="planned" '+(row.status!=="completed"?"selected":"")+'>Planned sale</option></select></label>'+
+        '<label class="pig-form-field"><span>Number of pigs sold</span><input type="number" min="1" step="1" data-sales-quantity value="'+esc(row.quantity??"")+'" placeholder="Whole pigs"></label>'+
+        '<label class="pig-form-field"><span>Price basis</span><select data-sales-basis><option value="per_pig" '+(row.sellingBasis!=="per_kg"?"selected":"")+'>Per pig</option><option value="per_kg" '+(row.sellingBasis==="per_kg"?"selected":"")+'>Per kg</option></select></label>'+
+        '<label class="pig-form-field"><span>Price (UGX)</span><input type="number" min="0" step="any" data-sales-price value="'+esc(row.sellingPrice??"")+'" placeholder="Sale price"></label>'+
+        '<label class="pig-form-field"><span>Average weight / pig (kg)</span><input type="number" min="0.001" step="0.01" data-sales-weight value="'+esc(row.saleWeightKg??"")+'" placeholder="Required per kg"></label>'+
+        '<button type="button" class="pig-project-remove" data-remove-sales-plan="'+index+'">Remove sale</button></div>';
+    }).join("");
+  }
+  function collectSalesPlan() {
+    if(!host||!scenario)return;
+    scenario.salesPlan=$$("[data-sales-plan-row]",host).map((row,index)=>{
+      const prior=(scenario.salesPlan||[])[index]||{};
+      const select=row.querySelector("[data-sales-batch]");
+      return {
+        id:prior.id||("sale-"+(index+1)),
+        batchId:select?.value||"",
+        batchName:select?.selectedOptions?.[0]?.textContent||prior.batchName||"",
+        saleDate:row.querySelector("[data-sales-date]")?.value||"",
+        status:row.querySelector("[data-sales-status]")?.value||"planned",
+        quantity:row.querySelector("[data-sales-quantity]")?.value??"",
+        sellingBasis:row.querySelector("[data-sales-basis]")?.value||"per_pig",
+        sellingPrice:row.querySelector("[data-sales-price]")?.value??"",
+        saleWeightKg:row.querySelector("[data-sales-weight]")?.value??""
+      };
+    });
+  }
+  function refreshSalesBatchOptions(result) {
+    const choices=new Map(salesBatchChoices().map(choice=>[choice.id,choice]));
+    (result?.cohorts||[]).forEach(row=>choices.set(String(row.id),{id:String(row.id),name:String(row.name||"Pig batch"),detail:String(row.source||row.kind||"")}));
+    $$("[data-sales-batch]",host).forEach(select=>{
+      const selected=select.value;
+      for(const choice of choices.values()){
+        if(Array.from(select.options).some(option=>option.value===choice.id))continue;
+        const option=document.createElement("option");
+        option.value=choice.id;option.textContent=choice.name+(choice.detail?" · "+choice.detail:"");
+        select.appendChild(option);
+      }
+      if(selected&&!Array.from(select.options).some(option=>option.value===selected)){
+        const option=document.createElement("option");option.value=selected;option.textContent="Previously selected batch";select.appendChild(option);
+      }
+      select.value=selected;
+    });
+  }
+  function addSalesPlanRow() {
+    collectSalesPlan();
+    scenario.salesPlan.push({id:"sale-"+Date.now(),batchId:"",batchName:"",saleDate:scenario.settings.startDate,status:"planned",quantity:"",sellingBasis:"per_pig",sellingPrice:"",saleWeightKg:""});
+    const target=$("#pigProjectSalesPlan",host);if(target)target.innerHTML=salesPlanRows();
+    refreshSalesBatchOptions(lastResult);
+    scheduleSave();recalculate(false);
+  }
+  function removeSalesPlanRow(index) {
+    collectSalesPlan();scenario.salesPlan.splice(index,1);
+    const target=$("#pigProjectSalesPlan",host);if(target)target.innerHTML=salesPlanRows();
+    scheduleSave();recalculate(false);
+  }
+
   function labourPeriodRows() {
     const rows=Array.isArray(scenario.labourPlan)?scenario.labourPlan:[];
     if(!rows.length)return '<p class="pig-project-empty">No staffing periods entered. Add a period and enter the workers needed and monthly pay per worker. Use separate periods when staffing needs increase.</p>';
@@ -1349,7 +1428,7 @@
   }
   function handleInput(event) {
     const target = event.target;
-    if (target.matches("[data-project-entry-field]")) {
+    if (target.matches("[data-project-entry-field], [data-project-sales-field]")) {
       collectProjectEntryRows();
       refreshBreedingGroupCells();
     } else if (target.matches("[data-growout-intake]")) {
@@ -1384,6 +1463,8 @@
       }
     } else if (target.matches("[data-planned-batch-row] input, [data-planned-batch-row] select")) {
       collectPlannedBatches();
+    } else if (target.matches("[data-sales-plan-row] input, [data-sales-plan-row] select")) {
+      collectSalesPlan();
     } else if (target.matches("[data-price-formula]")) {
       const key = String(target.dataset.priceFormula) + "::" + String(target.dataset.priceIngredient);
       scenario.priceOverrides[key] = target.value === "" ? "" : Number(target.value);
@@ -1404,7 +1485,7 @@
   }
   function handleChange(event) {
     const target = event.target;
-    if (target.matches("[data-project-entry-field]")) {
+    if (target.matches("[data-project-entry-field], [data-project-sales-field]")) {
       collectProjectEntryRows();
       refreshBreedingGroupCells();
     } else if (target.matches("[data-group-formula]")) {
@@ -1421,6 +1502,8 @@
       }
     } else if (target.matches("[data-planned-batch-row] input, [data-planned-batch-row] select")) {
       collectPlannedBatches();
+    } else if (target.matches("[data-sales-plan-row] input, [data-sales-plan-row] select")) {
+      collectSalesPlan();
     } else if (target.matches("[data-labour-row] input")) {
       collectLabourPlan();
     } else if (target.matches("[data-expense-row] input, [data-expense-row] select")) {
@@ -1459,6 +1542,8 @@
     else if (button.hasAttribute("data-remove-expense")) removeExpense(button.dataset.removeExpense);
     else if (button.hasAttribute("data-add-planned-batch")) addPlannedBatch();
     else if (button.hasAttribute("data-remove-planned-batch")) removePlannedBatch(Number(button.dataset.removePlannedBatch));
+    else if (button.hasAttribute("data-add-sales-plan")) addSalesPlanRow();
+    else if (button.hasAttribute("data-remove-sales-plan")) removeSalesPlanRow(Number(button.dataset.removeSalesPlan));
     else if (button.hasAttribute("data-extend-lactation-week")) {
       if (!Array.isArray(scenario.breedingCurves.lactation)) scenario.breedingCurves.lactation = [];
       scenario.breedingCurves.lactation.push(...Array(7).fill(""));
