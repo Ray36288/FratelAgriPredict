@@ -166,10 +166,8 @@
   }
   function reportReadyForPrint(result) {
     const farmLedgerReady=scenario?.farmType==="new"||portfolioHistoryOwner===ownerId;
-    return !!(farmLedgerReady && result && result.costComplete && result.revenueComplete &&
-      Array.isArray(result.missingInputs) && result.missingInputs.length===0 &&
-      result.totalProjectCostUGX!==null && result.totalProjectRevenueUGX!==null &&
-      result.projectedProfitUGX!==null);
+    // A provisional PDF is printable. Incomplete totals stay labelled and missing inputs stay visible.
+    return !!(farmLedgerReady && result && Array.isArray(result.missingInputs) && result.projectEndDate);
   }
   function formulaById(id) { return formulaList().find(item => String(item.id) === String(id)); }
   function currentFormulaPrice(formula, item) {
@@ -580,8 +578,7 @@
       opening.push({
         id,name:String(row.name||("External batch "+(index+1))),kind:"mothers",source:"purchased",
         originalCount:count,liveCount:count,ageWeeks:row.ageWeeks??"",
-        date:String(row.entryDate||scenario.settings.startDate||""),
-        parentBreedingBatch:"",
+        date:String(row.entryDate||scenario.settings.startDate||""),parentBreedingBatch:"",
         purchaseCostUGX:total!==null?total:(unit!==null?unit*count:""),
         historicalCostUGX:0,historicalRevenueUGX:0,historicalSoldCount:0,
         mortalityPercent:row.mortalityPercent??row.offspringMortalityPercent??"",
@@ -594,8 +591,6 @@
       existing.add(id);
     });
     scenario.openingBatches=opening;
-    // A previous "mother" entry was being treated as a breeder, but the agreed
-    // meaning is an externally purchased batch for fattening and resale.
     scenario.mothers=[];
     scenario.breedingStock=[];
     scheduleSave();
@@ -787,7 +782,537 @@
       const target=$('[data-project-metric="'+key+'"]',host);
       if(target)target.textContent=fmt(value);
     });
-    // Purchased external batches are validated as production cohorts below.
+    (scenario.mothers||[]).forEach((row,index)=>{
+      const name=$('[data-mother-batch-name="'+CSS.escape(String(row.id))+'"]',host);
+      const meta=$('[data-mother-batch-meta="'+CSS.escape(String(row.id))+'"]',host);
+      if(name)name.textContent=row.name||("Breeding group "+(index+1));
+      const age=n(row.ageWeeks);
+      if(meta)meta.textContent=fmt(row.count)+" mothers · "+(row.status||"status not recorded")+" · age "+(age===null?"not recorded":fmt(age)+" weeks")+" · joined "+(row.entryDate||"not dated");
+    });
+  }
+  function addProjectEntry(collection) {
+    const defaults={
+      mothers:{id:"mother-batch-"+Date.now(),name:"Breeding group "+((scenario.mothers||[]).length+1),status:"open",count:"",ageWeeks:"",entryDate:scenario.settings.startDate,purchaseCostUGX:"",
+        serviceAgeWeeks:"",farrowingToNextServiceWeeks:"",lactationWeeks:"",expectedPigletsPerLitter:"",lastFarrowingDate:"",lastMatingDate:"",expectedFarrowingDate:""},
+      breedingStock:{id:"breeding-batch-"+Date.now(),name:"Breeding stock group "+((scenario.breedingStock||[]).length+1),kind:"boars",count:"",ageWeeks:"",entryDate:scenario.settings.startDate,purchaseCostUGX:""},
+      openingBatches:{id:"opening-"+Date.now(),name:"",kind:"weaners",source:"purchased",originalCount:"",liveCount:"",ageWeeks:"",date:scenario.settings.startDate,parentBreedingBatch:"",purchaseCostUGX:"",historicalCostUGX:"",historicalRevenueUGX:"",historicalSoldCount:""}
+    };
+    if(!defaults[collection])return;
+    collectProjectEntryRows();scenario[collection].push(defaults[collection]);
+    const ids={mothers:"Mothers",breedingStock:"BreedingStock",openingBatches:"OpeningBatches"};
+    const target=$("#pigProject"+ids[collection],host);if(target)target.innerHTML=projectEntryRows(collection);
+    if(collection==="mothers"){const sched=$("#pigProjectMotherSchedule",host);if(sched)sched.innerHTML=motherScheduleRows()||'<tr><td colspan="3">No mothers entered.</td></tr>';}
+    refreshBreedingGroupCells();
+    scheduleSave();recalculate(false);
+  }
+  function removeProjectEntry(value) {
+    const [collection,indexText]=value.split(":");if(!projectEntryConfig[collection])return;
+    collectProjectEntryRows();scenario[collection].splice(Number(indexText),1);
+    const ids={mothers:"Mothers",breedingStock:"BreedingStock",openingBatches:"OpeningBatches"};
+    const target=$("#pigProject"+ids[collection],host);if(target)target.innerHTML=projectEntryRows(collection);
+    if(collection==="mothers"){const sched=$("#pigProjectMotherSchedule",host);if(sched)sched.innerHTML=motherScheduleRows()||'<tr><td colspan="3">No mothers entered.</td></tr>';}
+    refreshBreedingGroupCells();
+    scheduleSave();recalculate(false);
+  }
+  function plannedBatchRows() {
+    if(!scenario.plannedBatches.length)return '<p class="pig-project-empty">No purchased batches planned. Add one only when you intend to buy pigs during this project.</p>';
+    return scenario.plannedBatches.map((row,index)=>
+      '<div class="pig-project-planned-batch" data-planned-batch-row="'+index+'">'+
+      '<label class="pig-form-field"><span>Batch name</span><input type="text" data-planned-name value="'+esc(row.name||("Purchase batch "+(index+1)))+'" placeholder="e.g. July weaners"></label>'+
+      '<label class="pig-form-field"><span>Animal stage</span><select data-planned-kind>'+[["piglets","Piglets"],["weaners","Weaners"],["growers","Growers"],["finishers","Finishers"],["mothers","Mature pigs (fattening)"]].map(x=>'<option value="'+x[0]+'" '+(row.kind===x[0]?"selected":"")+'>'+x[1]+'</option>').join("")+'</select></label>'+
+      '<label class="pig-form-field"><span>Arrival date</span><input type="date" data-planned-date value="'+esc(row.date||scenario.settings.startDate)+'"></label>'+
+      '<label class="pig-form-field"><span>Number of pigs</span><input type="number" min="1" step="1" data-planned-quantity value="'+esc(row.quantity??"")+'" placeholder="Enter count"></label>'+
+      '<label class="pig-form-field"><span>Age on arrival (weeks)</span><input type="number" min="0" step="0.1" data-planned-age value="'+esc(row.ageWeeks??"")+'" placeholder="Actual age"></label>'+
+      '<label class="pig-form-field"><span>Target sale age (weeks)</span><input type="number" min="1" max="30" step="1" data-planned-target-age value="'+esc(row.targetSaleAgeWeeks??"")+'" placeholder="Use project default"></label>'+
+      '<label class="pig-form-field"><span>Purchase cost per pig (UGX)</span><input type="number" min="0" step="any" data-planned-cost value="'+esc(row.unitCostUGX??"")+'" placeholder="Supplier price"></label>'+
+      '<details class="pig-project-sales-defaults"><summary>Sales assumptions for this batch</summary><div class="pig-project-sales-default-grid">'+
+      '<label class="pig-form-field"><span>Mortality (%)</span><input type="number" min="0" max="100" step="any" data-planned-mortality value="'+esc(row.mortalityPercent??"")+'" placeholder="Use default"></label>'+
+      '<label class="pig-form-field"><span>Sale price basis</span><select data-planned-basis><option value="">Use default</option><option value="per_pig" '+(row.sellingBasis==="per_pig"?"selected":"")+'>Per pig</option><option value="per_kg" '+(row.sellingBasis==="per_kg"?"selected":"")+'>Per kilogram</option></select></label>'+
+      '<label class="pig-form-field"><span>Expected sale price (UGX)</span><input type="number" min="0" step="any" data-planned-price value="'+esc(row.sellingPrice??"")+'" placeholder="Use default"></label>'+
+      '<label class="pig-form-field"><span>Sale weight per pig (kg)</span><input type="number" min="0.001" step="0.01" data-planned-weight value="'+esc(row.saleWeightKg??"")+'" placeholder="Use default"></label>'+
+      '</div></details><details class="pig-project-batch-formulas"><summary>Feed formulas by age stage</summary><div class="pig-project-sales-default-grid">'+scenario.stages.map(stage=>
+        batchFormulaSelect("plannedFormula:"+stage.id,row.feedFormulaSelections?.["stage:"+stage.id],"Week "+stage.startWeek+"–"+stage.endWeek+" · "+stage.name)
+          .replace('data-project-sales-field="plannedFormula:'+stage.id+'"','data-planned-feed-formula="'+esc(stage.id)+'"')
+      ).join("")+'</div><p class="pig-project-note">Choose a separate formula for each age stage. Blank stages use the farm default.</p></details><button type="button" class="pig-project-remove" data-remove-planned-batch="'+index+'">Remove batch</button></div>'
+    ).join("");
+  }
+  function collectPlannedBatches() {
+    if(!host)return;
+    const rows=$$("[data-planned-batch-row]",host);
+    scenario.plannedBatches=rows.map((row,index)=>{
+      const old=scenario.plannedBatches[index]||{};
+      return {
+        id:old.id||("planned-batch-"+(index+1)),
+        name:row.querySelector("[data-planned-name]")?.value.trim()||"",
+        kind:row.querySelector("[data-planned-kind]")?.value||"weaners",
+        date:row.querySelector("[data-planned-date]")?.value||"",
+        quantity:row.querySelector("[data-planned-quantity]")?.value||"",
+        ageWeeks:row.querySelector("[data-planned-age]")?.value??"",
+        targetSaleAgeWeeks:row.querySelector("[data-planned-target-age]")?.value??"",
+        unitCostUGX:row.querySelector("[data-planned-cost]")?.value??"",
+        mortalityPercent:row.querySelector("[data-planned-mortality]")?.value??"",
+        sellingBasis:row.querySelector("[data-planned-basis]")?.value||"",
+        sellingPrice:row.querySelector("[data-planned-price]")?.value??"",
+        saleWeightKg:row.querySelector("[data-planned-weight]")?.value??"",
+        feedFormulaSelections:Object.fromEntries(Array.from(row.querySelectorAll("[data-planned-feed-formula]"))
+          .filter(select=>select.value).map(select=>["stage:"+select.dataset.plannedFeedFormula,select.value]))
+      };
+    });
+  }
+  function addPlannedBatch() {
+    collectPlannedBatches();
+    scenario.plannedBatches.push({id:"planned-batch-"+Date.now(),name:"",kind:"weaners",date:scenario.settings.startDate,quantity:"",ageWeeks:"",targetSaleAgeWeeks:"",unitCostUGX:"",mortalityPercent:"",sellingBasis:"",sellingPrice:"",saleWeightKg:"",feedFormulaSelections:{}});
+    const target=$("#pigProjectPlannedBatches",host);
+    if(target)target.innerHTML=plannedBatchRows();
+    scheduleSave();recalculate(false);
+  }
+  function removePlannedBatch(index) {
+    collectPlannedBatches();
+    scenario.plannedBatches.splice(index,1);
+    const target=$("#pigProjectPlannedBatches",host);
+    if(target)target.innerHTML=plannedBatchRows();
+    scheduleSave();recalculate(false);
+  }
+  function salesBatchChoices() {
+    const choices=new Map();
+    const add=(id,name,detail="")=>{
+      const key=String(id||"");if(!key||choices.has(key))return;
+      choices.set(key,{id:key,name:String(name||"Unnamed batch"),detail});
+    };
+    currentGrowOutBatches().forEach(row=>add(row.id,row.name,row.kind));
+    (scenario.plannedBatches||[]).forEach((row,index)=>add(row.id||("planned-batch-"+(index+1)),row.name||("Purchase batch "+(index+1)),row.kind));
+    (lastResult?.cohorts||[]).forEach(row=>add(row.id,row.name,row.source));
+    return Array.from(choices.values());
+  }
+  function salesPlanRows() {
+    const rows=Array.isArray(scenario.salesPlan)?scenario.salesPlan:[];
+    if(!rows.length)return '<p class="pig-project-empty">No batch sales recorded or planned. Add a row for each sale date.</p>';
+    const choices=salesBatchChoices();
+    return rows.map((row,index)=>{
+      const selected=String(row.batchId||"");
+      const defaultBasisLabel="Use batch default";
+      const selectedExists=choices.some(choice=>choice.id===selected);
+      const fallback=selected&&!selectedExists?'<option value="'+esc(selected)+'" selected>'+esc(row.batchName||"Previously selected batch")+'</option>':"";
+      const options='<option value="">Choose a batch</option>'+fallback+choices.map(choice=>'<option value="'+esc(choice.id)+'" '+(selected===choice.id?"selected":"")+'>'+esc(choice.name)+(choice.detail?" · "+esc(choice.detail):"")+'</option>').join("");
+      return '<div class="pig-project-sales-row" data-sales-plan-row="'+index+'">'+
+        '<label class="pig-form-field"><span>Production batch</span><select data-sales-batch>'+options+'</select></label>'+
+        '<label class="pig-form-field"><span>Sale date</span><input type="date" data-sales-date value="'+esc(row.saleDate||"")+'"></label>'+
+        '<label class="pig-form-field"><span>Sale status</span><select data-sales-status><option value="completed" '+(row.status==="completed"?"selected":"")+'>Already sold</option><option value="planned" '+(row.status!=="completed"?"selected":"")+'>Planned sale</option></select></label>'+
+        '<label class="pig-form-field"><span>Number of pigs sold</span><input type="number" min="1" step="1" data-sales-quantity value="'+esc(row.quantity??"")+'" placeholder="Whole pigs"></label>'+
+        '<label class="pig-form-field"><span>Price basis</span><select data-sales-basis><option value="" '+(!row.sellingBasis?"selected":"")+'>'+defaultBasisLabel+'</option><option value="per_pig" '+(row.sellingBasis==="per_pig"?"selected":"")+'>Per pig</option><option value="per_kg" '+(row.sellingBasis==="per_kg"?"selected":"")+'>Per kg</option></select></label>'+
+        '<label class="pig-form-field"><span>Price (UGX)</span><input type="number" min="0" step="any" data-sales-price value="'+esc(row.sellingPrice??"")+'" placeholder="Sale price"></label>'+
+        '<label class="pig-form-field"><span>Average weight / pig (kg)</span><input type="number" min="0.001" step="0.01" data-sales-weight value="'+esc(row.saleWeightKg??"")+'" placeholder="Required per kg"></label>'+
+        '<button type="button" class="pig-project-remove" data-remove-sales-plan="'+index+'">Remove sale</button></div>';
+    }).join("");
+  }
+  function collectSalesPlan() {
+    if(!host||!scenario)return;
+    scenario.salesPlan=$$("[data-sales-plan-row]",host).map((row,index)=>{
+      const prior=(scenario.salesPlan||[])[index]||{};
+      const select=row.querySelector("[data-sales-batch]");
+      return {
+        id:prior.id||("sale-"+(index+1)),
+        batchId:select?.value||"",
+        batchName:select?.selectedOptions?.[0]?.textContent||prior.batchName||"",
+        saleDate:row.querySelector("[data-sales-date]")?.value||"",
+        status:row.querySelector("[data-sales-status]")?.value||"planned",
+        quantity:row.querySelector("[data-sales-quantity]")?.value??"",
+        sellingBasis:row.querySelector("[data-sales-basis]")?.value||"",
+        sellingPrice:row.querySelector("[data-sales-price]")?.value??"",
+        saleWeightKg:row.querySelector("[data-sales-weight]")?.value??""
+      };
+    });
+  }
+  function refreshSalesBatchOptions(result) {
+    const choices=new Map(salesBatchChoices().map(choice=>[choice.id,choice]));
+    (result?.cohorts||[]).forEach(row=>choices.set(String(row.id),{id:String(row.id),name:String(row.name||"Pig batch"),detail:String(row.source||row.kind||"")}));
+    $$("[data-sales-batch]",host).forEach(select=>{
+      const selected=select.value;
+      for(const choice of choices.values()){
+        if(Array.from(select.options).some(option=>option.value===choice.id))continue;
+        const option=document.createElement("option");
+        option.value=choice.id;option.textContent=choice.name+(choice.detail?" · "+choice.detail:"");
+        select.appendChild(option);
+      }
+      if(selected&&!Array.from(select.options).some(option=>option.value===selected)){
+        const option=document.createElement("option");option.value=selected;option.textContent="Previously selected batch";select.appendChild(option);
+      }
+      select.value=selected;
+    });
+  }
+  function addSalesPlanRow() {
+    collectSalesPlan();
+    scenario.salesPlan.push({id:"sale-"+Date.now(),batchId:"",batchName:"",saleDate:scenario.settings.startDate,status:"planned",quantity:"",sellingBasis:"",sellingPrice:"",saleWeightKg:""});
+    const target=$("#pigProjectSalesPlan",host);if(target)target.innerHTML=salesPlanRows();
+    refreshSalesBatchOptions(lastResult);
+    scheduleSave();recalculate(false);
+  }
+  function removeSalesPlanRow(index) {
+    collectSalesPlan();scenario.salesPlan.splice(index,1);
+    const target=$("#pigProjectSalesPlan",host);if(target)target.innerHTML=salesPlanRows();
+    scheduleSave();recalculate(false);
+  }
+
+  function labourPeriodRows() {
+    const rows=Array.isArray(scenario.labourPlan)?scenario.labourPlan:[];
+    if(!rows.length)return '<p class="pig-project-empty">No staffing periods entered. Add a period and enter the workers needed and monthly pay per worker. Use separate periods when staffing needs increase.</p>';
+    return rows.map((row,index)=>'<div class="pig-project-labour-row" data-labour-row="'+index+'">'+
+      '<label class="pig-form-field"><span>Work period / activity</span><input type="text" data-labour-name value="'+esc(row.name||"")+'" placeholder="e.g. Young piglets"></label>'+
+      '<label class="pig-form-field"><span>Start date</span><input type="date" data-labour-start value="'+esc(row.startDate||scenario.settings.startDate)+'"></label>'+
+      '<label class="pig-form-field"><span>End date</span><input type="date" data-labour-end value="'+esc(row.endDate||"")+'"></label>'+
+      '<label class="pig-form-field"><span>Workers needed</span><input type="number" min="0" step="1" data-labour-workers value="'+esc(row.workers??"")+'" placeholder="e.g. 2"></label>'+
+      '<label class="pig-form-field"><span>Monthly pay per worker (UGX)</span><input type="number" min="0" step="any" data-labour-pay value="'+esc(row.monthlyPayPerWorkerUGX??"")+'" placeholder="Enter monthly pay"></label>'+
+      '<button type="button" class="pig-project-remove" data-remove-labour-period="'+index+'">Remove period</button></div>').join("");
+  }
+  function collectLabourPlan() {
+    if(!host||!scenario)return;
+    scenario.labourPlan=$$("[data-labour-row]",host).map(row=>({
+      name:row.querySelector("[data-labour-name]")?.value.trim()||"",
+      startDate:row.querySelector("[data-labour-start]")?.value||"",
+      endDate:row.querySelector("[data-labour-end]")?.value||"",
+      workers:row.querySelector("[data-labour-workers]")?.value??"",
+      monthlyPayPerWorkerUGX:row.querySelector("[data-labour-pay]")?.value??""
+    }));
+  }
+  function addLabourPeriod() {
+    collectLabourPlan();let endDate=scenario.settings.startDate;
+    try{endDate=Engine.addDays(scenario.settings.startDate,Math.ceil(Engine.daysInPeriod(scenario.settings.periodValue,scenario.settings.periodUnit))-1);}catch(_){}
+    scenario.labourPlan.push({name:"",startDate:scenario.settings.startDate,endDate,workers:"",monthlyPayPerWorkerUGX:""});
+    const target=$("#pigProjectLabourPlan",host);if(target)target.innerHTML=labourPeriodRows();scheduleSave();recalculate(false);
+  }
+  function removeLabourPeriod(index) {
+    collectLabourPlan();scenario.labourPlan.splice(index,1);
+    const target=$("#pigProjectLabourPlan",host);if(target)target.innerHTML=labourPeriodRows();scheduleSave();recalculate(false);
+  }
+
+  function syncSettingsFromInputs() {
+    if (!scenario || !host) return;
+    const settings = scenario.settings;
+    const pairs = [
+      ["pcPlanName", "name", scenario],
+      ["pcFarmType", "farmType", scenario],
+      ["pcFarmEstablishedDate", "farmEstablishedDate", scenario],
+      ["pcStartDate", "startDate", settings], ["pcPeriodValue", "periodValue", settings],
+      ["pcPeriodUnit", "periodUnit", settings], ["pcTargetWeeks", "targetWeeks", settings],
+      ["pcMortality", "mortalityPercent", settings], ["pcNewPigs", "newPigsPerBatch", settings],
+      ["pcFirstBatchDate", "firstBatchDate", settings], ["pcBatchInterval", "batchIntervalWeeks", settings],
+      ["pcPurchasePrice", "purchasePricePerPig", settings], ["pcSellingBasis", "sellingBasis", settings],
+      ["pcSellingPrice", "sellingPrice", settings], ["pcSaleWeight", "saleWeightKg", settings],
+      ["pcLittersPerSowYear", "littersPerSowPerYear", settings],
+      ["pcPigletsPerLitter", "pigletsPerLitter", settings],
+      ["pcServiceAgeWeeks", "serviceAgeWeeks", settings],
+      ["pcCashAvailable", "cashAvailableUGX", settings],
+      ["pcHistoricalCost", "historicalFarmCostUGX", settings],
+      ["pcHistoricalRevenue", "historicalFarmRevenueUGX", settings]
+    ];
+    pairs.forEach(([id, key, object]) => {
+      const el = $("#" + id, host);
+      if (el) object[key] = el.value;
+    });
+  }
+  function metric(label, value, note, key = "") {
+    return '<article class="pig-project-metric"><small>' + esc(label) + '</small><strong' + (key ? ' data-project-metric="' + esc(key) + '"' : '') + '>' + esc(value) + '</strong><span>' + esc(note || "") + '</span></article>';
+  }
+  function statusMessage(text, kind = "") {
+    const status = $("#pigProjectStatus", host);
+    if (status) { status.textContent = text; status.dataset.kind = kind; }
+  }
+  function formulaPriceRows() {
+    const usedIds = new Set([
+      ...scenario.stages.map(stage => scenario.formulaSelections["stage:" + stage.id] || stage.formulaId).filter(Boolean),
+      ...Object.values(scenario.breedingGroups).map(group => group.formulaId).filter(Boolean),
+      ...(scenario.openingBatches||[]).flatMap(row=>Object.values(formulaOverridesFromRow(row,"feedFormula:","stage:"))),
+      ...(scenario.plannedBatches||[]).flatMap(row=>Object.values(row.feedFormulaSelections||{})),
+      ...(scenario.mothers||[]).flatMap(row=>[
+        ...Object.values(formulaOverridesFromRow(row,"motherFormula:","group:")),
+        ...Object.values(formulaOverridesFromRow(row,"offspringFormula:","stage:"))
+      ])
+    ]);
+    const used = formulaList().filter(formula => usedIds.has(String(formula.id)));
+    if (!used.length) return '<p class="pig-project-empty">Choose saved formulas above to price the feeds used by this plan.</p>';
+    return used.map(formula => {
+      const snapshot = formulaSnapshot(formula);
+      const detail = Engine.formulaCost(snapshot, scenario.priceOverrides);
+      return '<section class="pig-project-formula-card"><div class="pig-project-formula-title"><div><b>' + esc(formula.name) + '</b><small>' + esc(formula.stage || "Saved feed formula") + '</small></div><strong data-formula-cost="' + esc(formula.id) + '">' + (detail.costPerKg == null ? "Price incomplete" : money(detail.costPerKg) + " / kg") + '</strong></div>' +
+        '<div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Ingredient</th><th>Recipe quantity (kg)</th><th>Original price/kg</th><th>Price in this calculator (UGX/kg)</th><th>Line cost</th></tr></thead><tbody>' +
+        snapshot.items.map(item => {
+          const key = String(formula.id) + "::" + String(item.ingredientId);
+          const rawPrice = scenario.priceOverrides[key] !== undefined ? scenario.priceOverrides[key] : item.unitPrice;
+          const price = n(rawPrice);
+          const line = price === null ? null : Number(item.quantity) * price;
+          return '<tr><td>' + esc(item.name) + '</td><td>' + fmt(item.quantity) + '</td><td>' + money(item.unitPrice) + '</td><td><input type="number" min="0" step="any" inputmode="decimal" data-price-formula="' + esc(formula.id) + '" data-price-ingredient="' + esc(item.ingredientId) + '" value="' + (Number.isFinite(price) ? esc(price) : "") + '" aria-label="' + esc(item.name) + ' scenario price per kg"></td><td data-price-line="' + esc(key) + '">' + money(line) + '</td></tr>';
+        }).join("") + '</tbody></table></div><p class="pig-project-note">Price changes here affect this scenario only. The saved Feed Management formula and ingredient catalogue are not edited.</p></section>';
+    }).join("");
+  }
+  function stageFormulaName(stage) {
+    const formulaId = scenario.formulaSelections["stage:" + stage.id] ?? stage.formulaId ?? "";
+    const formula = formulaById(formulaId);
+    if (!formula) return "Formula not assigned";
+    const detail = Engine.formulaCost(formulaSnapshot(formula), scenario.priceOverrides);
+    return esc(formula.name) + (detail.costPerKg == null ? " · price incomplete" : " · " + money(detail.costPerKg) + "/kg");
+  }
+  function stageRows() {
+    return scenario.stages.map(stage =>
+      '<tr><td><b>' + esc(stage.name) + '</b></td><td>Week ' + fmt(stage.startWeek) + '–' + fmt(stage.endWeek) + '</td><td>' + stageFormulaName(stage) + '</td></tr>'
+    ).join("");
+  }
+  function intakeRows() {
+    return scenario.growOutIntake.map((value, index) => {
+      const week = index + 1;
+      const stage = scenario.stages.find(row => week >= Number(row.startWeek) && week <= Number(row.endWeek));
+      return '<tr><td>Week ' + week + '</td><td>' + esc(stage?.name || "Stage not assigned") + '</td><td>' +
+        '<input type="number" min="0.001" step="0.001" inputmode="decimal" data-growout-intake="' + week + '" value="' +
+        (n(value) == null ? "" : esc(value)) + '" aria-label="Week ' + week + ' daily intake per pig in kg"></td><td data-intake-grams="' + week + '">' +
+        (n(value) == null ? "—" : fmt(Number(value) * 1000) + " g") + '</td></tr>';
+    }).join("");
+  }
+  function breedingRows() {
+    const counts=calculateBreedingCounts();
+    return BREEDING_GROUPS.map(([key,label])=>{
+      const row=scenario.breedingGroups[key]||(scenario.breedingGroups[key]={formulaId:""});
+      const curveBased=key==="pregnantSows"||key==="lactatingSows";
+      const intake=n(scenario.breedingDailyIntake?.[key]);
+      const dailyFeed=intake===null?null:intake*counts[key];
+      const formula=formulaById(row.formulaId);
+      const detail=formula?Engine.formulaCost(formulaSnapshot(formula),scenario.priceOverrides):null;
+      const dailyCost=dailyFeed===null||detail?.costPerKg==null?null:dailyFeed*detail.costPerKg;
+      const curve=key==="pregnantSows"?scenario.breedingCurves?.gestation:scenario.breedingCurves?.lactation;
+      const intakeCells=curveBased
+        ?'<td>Daily Variables curve · '+fmt(curve?.length||0)+' days</td><td>Timeline-based</td>'
+        :'<td><input type="number" min="0.001" step="0.001" inputmode="decimal" data-breeding-intake="'+key+'" value="'+(intake===null?"":esc(intake))+'" aria-label="'+esc(label)+' daily feed intake per animal in kg"></td><td data-breeding-daily="'+key+'">'+(dailyFeed===null?"Not entered":fmt(dailyFeed)+' kg/day')+'</td>';
+      return '<tr><td><b>'+esc(label)+'</b></td><td data-group-count="'+key+'">'+fmt(counts[key])+'</td>'+
+        intakeCells+
+        '<td><select data-group-formula="'+key+'" aria-label="'+esc(label)+' feed formula">'+formulaOptions(row.formulaId)+'</select></td>'+
+        '<td>'+(detail?.costPerKg==null?"Not priced":money(detail.costPerKg)+'/kg')+'</td>'+
+        '<td data-breeding-cost="'+key+'">'+(curveBased?"Timeline-based":money(dailyCost))+'</td></tr>';
+    }).join("");
+  }
+
+  function breedingCurveRows(section) {
+    const values=Array.isArray(scenario.breedingCurves?.[section])?scenario.breedingCurves[section]:[];
+    if(!values.length)return '<tr><td colspan="3">No daily intake days are available in the copied Variables curve.</td></tr>';
+    return values.map((value,index)=>{
+      const day=index+1,kg=n(value);
+      return '<tr><td>Day '+day+'</td><td><input type="number" min="0.001" step="0.001" inputmode="decimal" data-breeding-curve="'+section+'" data-breeding-curve-day="'+day+'" value="'+(kg===null?"":esc(kg))+'" aria-label="'+section+' day '+day+' intake per animal in kg"></td><td data-breeding-curve-grams="'+section+':'+day+'">'+(kg===null?"—":fmt(kg*1000)+" g")+'</td></tr>';
+    }).join("");
+  }
+
+  function expenseRows(list, kind) {
+    const isCapex = kind === "capital";
+    if (!list.length) return '<p class="pig-project-empty">No ' + (isCapex ? "capital items" : "other costs") + ' added yet.</p>';
+    return list.map((item, index) => '<div class="pig-project-expense-row" data-expense-row="' + kind + '" data-expense-index="' + index + '">' +
+      '<input type="text" data-expense-name placeholder="Description" value="' + esc(item.name || "") + '" aria-label="Cost description">' +
+      '<input type="number" min="0" step="any" data-expense-amount placeholder="Amount UGX" value="' + esc(item.amount ?? "") + '" aria-label="Cost amount in UGX">' +
+      (isCapex ? '<input type="date" data-expense-date value="' + esc(item.date || scenario.settings.startDate) + '" aria-label="Capital cost date">' :
+        '<select data-expense-frequency aria-label="Cost frequency"><option value="once" ' + (item.frequency !== "monthly" ? "selected" : "") + '>One-off</option><option value="monthly" ' + (item.frequency === "monthly" ? "selected" : "") + '>Monthly</option></select>') +
+      '<button type="button" data-remove-expense="' + kind + ':' + index + '" class="pig-project-remove">Remove</button></div>').join("");
+  }
+  function renderSavedPlans() {
+    const target = $("#pigProjectSavedPlans", host);
+    if (!target) return;
+    if (savedPlansLoading) { target.innerHTML = '<p class="pig-project-empty">Loading saved plans…</p>'; return; }
+    if (!savedPlansLoaded) { target.innerHTML = '<p class="pig-project-empty">Saved plans have not been loaded yet.</p>'; return; }
+    if (!savedPlans.length) { target.innerHTML = '<p class="pig-project-empty">No saved Piggery plans yet. Use “Save plan to farm account” after entering your plan.</p>'; return; }
+    target.innerHTML = '<div class="pig-project-saved-list">' + savedPlans.map(row => {
+      const name = row.assumptions?.planName || row.method || "Piggery project plan";
+      const complete = row.assumptions?.costComplete === true;
+      const date = row.generated_at ? new Date(row.generated_at).toLocaleString() : "Saved plan";
+      return '<article class="pig-project-saved-row"><div><b>' + esc(name) + '</b><small>' + esc(date) + '</small></div><span class="' + (complete ? 'pig-project-saved-complete' : 'pig-project-saved-incomplete') + '">' + (complete ? "Cost complete" : "Draft / incomplete") + '</span><button type="button" class="pig-btn pig-btn-outline" data-load-saved-plan="' + esc(row.id) + '">Open</button></article>';
+    }).join("") + '</div>';
+  }
+  async function loadSavedPlans(force = false) {
+    if (!force && (savedPlansLoaded || savedPlansLoading)) return;
+    const cloud = window.FratelCloud;
+    const target = $("#pigProjectSavedPlans", host);
+    if (!cloud?.loadForecastRuns) {
+      if (target) target.textContent = "Account saving is unavailable. Check that you are signed in.";
+      return;
+    }
+    savedPlansLoading = true;
+    renderSavedPlans();
+    try {
+      const rows = await cloud.loadForecastRuns(50, "piggery");
+      savedPlans = (rows || []).filter(row => row.method === "piggery-project-calculator-v1");
+      savedPlansLoaded = true;
+    } catch (error) {
+      savedPlansLoaded = false;
+      if (target) target.textContent = "Saved plans could not be loaded: " + (error.message || "Check your connection.");
+    } finally {
+      savedPlansLoading = false;
+      renderSavedPlans();
+    }
+  }
+  async function saveCurrentPlan() {
+    collectExpenseRows();
+    recalculate(true);
+    if (!lastResult || !lastPayload) return;
+    const cloud = window.FratelCloud;
+    if (!cloud?.saveForecastRun) {
+      statusMessage("Cloud saving is unavailable. Your working draft remains on this device.", "error");
+      return;
+    }
+    statusMessage("Saving this project plan to your farm account…");
+    try {
+      const resultSnapshot = {
+        ...lastResult,
+        cohorts:lastResult.cohorts.map(({ dailyRows, ...row }) => row)
+      };
+      const saved = await cloud.saveForecastRun({
+        enterpriseType:"piggery",
+        horizonDays:lastResult.horizonDays,
+        method:"piggery-project-calculator-v1",
+        modelVersion:"piggery-project-1.3",
+        dataThroughDate:lastResult.startDate,
+        baselineDailyCost:lastResult.feedCostUGX == null ? null : lastResult.feedCostUGX / Math.max(1,lastResult.horizonDays),
+        projectedCost:lastResult.totalInvestmentUGX,
+        projectedRevenue:lastResult.projectedRevenueUGX,
+        projectedProfit:lastResult.projectedProfitUGX,
+        assumptions:{
+          planName:scenario.name,
+          farmType:scenario.farmType,
+          farmEstablishedDate:scenario.farmEstablishedDate,
+          costComplete:lastResult.costComplete,
+          revenueComplete:lastResult.revenueComplete,
+          missingInputs:lastResult.missingInputs,
+          periodValue:scenario.settings.periodValue,
+          periodUnit:scenario.settings.periodUnit,
+          totalMotherCount:lastResult.totalMotherCount,
+          productiveSowCount:lastResult.productiveSowCount,
+          littersPerSowPerYear:lastResult.littersPerSowPerYear,
+          pigletsPerLitter:lastResult.pigletsPerLitter,
+          expectedPiglets:lastResult.expectedPiglets
+        },
+        inputSnapshot:lastPayload,
+        resultSnapshot
+      });
+      await loadSavedPlans(true);
+      statusMessage("Project plan saved to your farm account.", "success");
+      const state = $("#pigProjectSaveStatus", host);
+      if (state) state.textContent = "Saved to your farm account and kept as a local working draft.";
+      return saved;
+    } catch (error) {
+      statusMessage("Cloud save failed: " + (error.message || "Try again after checking your connection."), "error");
+    }
+  }
+  function openSavedPlan(id) {
+    const row = savedPlans.find(item => String(item.id) === String(id));
+    if (!row) return;
+    const payload = row.input_snapshot || {};
+    const assumptions = row.assumptions || {};
+    const savedSettings = { ...(payload.settings || {}) };
+    delete savedSettings.planName;
+    const groups = {};
+    BREEDING_GROUPS.forEach(([key]) => {
+      const item = (payload.breedingGroups || []).find(group => group.key === key);
+      groups[key] = { formulaId:item?.formulaId || "" };
+    });
+    scenario = {
+      ...scenario,
+      name:assumptions.planName || "Saved Piggery project plan",
+      settings:{ ...scenario.settings, ...savedSettings },
+      growOutIntake:Array.isArray(payload.growOutIntake) ? payload.growOutIntake.slice(0,30) : scenario.growOutIntake,
+      stages:Array.isArray(payload.stages) ? payload.stages : scenario.stages,
+      formulaSelections:{ ...(payload.formulaSelections || {}) },
+      priceOverrides:{ ...(payload.priceOverrides || {}) },
+      breedingGroups:groups,
+      breedingDailyIntake:{ ...scenario.breedingDailyIntake, ...(payload.breedingDailyIntake || {}) },
+      breedingCurves:{
+        gestation:Array.isArray(payload.breedingCurves?.gestation)?payload.breedingCurves.gestation.slice():scenario.breedingCurves.gestation.slice(),
+        lactation:Array.isArray(payload.breedingCurves?.lactation)?payload.breedingCurves.lactation.slice():scenario.breedingCurves.lactation.slice()
+      },
+      otherCosts:Array.isArray(payload.otherCosts) ? payload.otherCosts : [],
+      capitalCosts:Array.isArray(payload.capitalCosts) ? payload.capitalCosts : [],
+      labourPlan:Array.isArray(payload.labourPlan) ? payload.labourPlan.map(row=>({...row})) : [],
+      savedFormulaSnapshots:Array.isArray(payload.formulas) ? payload.formulas : []
+    };
+    scenario.mothers=Array.isArray(payload.mothers)?payload.mothers.map(x=>({...x})):[];
+    scenario.breedingStock=Array.isArray(payload.breedingStock)?payload.breedingStock.map(x=>({...x})):[];
+    scenario.openingBatches=Array.isArray(payload.openingBatches)?payload.openingBatches.map(x=>({...x})):[];
+    scenario.plannedBatches=Array.isArray(payload.plannedBatches)?payload.plannedBatches.map(x=>({...x,feedFormulaSelections:{...(x.feedFormulaSelections||{})}})):[];
+    scenario.motherPlans={...(payload.motherPlans||{})};
+    scenario.salesPlan=Array.isArray(payload.salesPlan)?payload.salesPlan.map(x=>({...x})):[];
+    scenario.farmSalesSnapshot=[];
+    scenario.farmProductionSourceFingerprint="";
+    scenario.farmMotherSourceFingerprint="";
+    scenario.farmType=payload.farmType||scenario.farmType;
+    scenario.farmEstablishedDate=payload.farmEstablishedDate||scenario.farmEstablishedDate;
+    migrateLegacyMotherBatchesToFattening();
+    syncExistingProductionBatchesFromFarmRecords(true);
+    render();
+    statusMessage("Loaded saved plan. All farm entries belong to this independent project.", "success");
+    scheduleSave();
+  }
+  function refreshFarmSourceAfterFarmTypeChange() {
+    migrateLegacyMotherBatchesToFattening();
+    syncExistingProductionBatchesFromFarmRecords(true);
+    render();
+    statusMessage(
+      scenario.farmType==="new"
+        ?"New-farm mode selected. Existing Piggery Management animals are excluded from this plan."
+        :"Farm records imported. Check the opening animal groups and their dates before calculating.",
+      "success"
+    );
+  }
+  function render() {
+    if (!host || !scenario) return;
+    migrateLegacyMotherBatchesToFattening();
+    const liveAnimals=(scenario.openingBatches||[]).reduce((sum,row)=>sum+Math.max(0,Math.floor(number(row.liveCount))),0);
+    const farmTypeOptions=[["new","Starting a new farm"],["operating","Farm already operating"],["expansion","Expanding an existing farm"]];
+    host.innerHTML='<div id="pigProjectCalculatorRoot">'+
+      '<div class="pig-section-heading"><div><span class="pig-eyebrow">PIGGERY · FARM-TO-COMPLETION PLANNING</span><h1>Project Calculator</h1><p>Describe how this farm starts. The calculator follows purchased batches, feed, costs and sales through completion.</p></div><div class="pig-project-actions"><button type="button" class="pig-btn pig-btn-outline" data-project-reset>Reload Variables and formulas</button><button type="button" class="pig-btn pig-btn-outline" data-project-print>Print / PDF</button><button type="button" class="pig-btn pig-btn-primary" data-save-project>Save plan to farm account</button></div></div>'+
+      '<p id="pigProjectSaveStatus" class="pig-project-save-status" role="status" aria-live="polite">Scenario is ready. Changes are saved on this device.</p>'+
+      '<section class="pig-panel"><div class="pig-project-heading-row"><div><h2>Saved project plans</h2><p>Open a previous independent project plan to continue it.</p></div><button type="button" class="pig-btn pig-btn-outline" data-refresh-saved-plans>Refresh saved plans</button></div><div id="pigProjectSavedPlans"><p class="pig-project-empty">Loading saved plans…</p></div></section>'+
+      '<section class="pig-panel"><h2>1. How this farm starts</h2><p>Choose a new farm, an operating farm or an expansion. For operating farms, existing purchased and farm-born pig batches are fetched from Piggery Management automatically.</p><div class="pig-project-grid">'+
+      '<label class="pig-form-field"><span>Farm situation</span><select id="pcFarmType">'+farmTypeOptions.map(x=>'<option value="'+x[0]+'" '+(scenario.farmType===x[0]?"selected":"")+'>'+x[1]+'</option>').join("")+'</select></label>'+
+      '<label class="pig-form-field"><span>Farm operating start date</span><input id="pcFarmEstablishedDate" type="date" value="'+esc(scenario.farmEstablishedDate||"")+'"></label>'+
+      '<label class="pig-form-field pig-form-full"><span>Project / plan name</span><input id="pcPlanName" type="text" value="'+esc(scenario.name)+'"></label>'+
+      '<label class="pig-form-field"><span>Projection starts on</span><input id="pcStartDate" type="date" value="'+esc(scenario.settings.startDate)+'" required></label>'+
+      '<label class="pig-form-field"><span>How far ahead should we calculate?</span><div class="pig-project-inline-input"><input id="pcPeriodValue" type="number" min="1" step="1" value="'+esc(scenario.settings.periodValue)+'"><select id="pcPeriodUnit"><option value="days" '+(scenario.settings.periodUnit==="days"?"selected":"") +'>Days</option><option value="months" '+(scenario.settings.periodUnit==="months"?"selected":"") +'>Months</option><option value="years" '+(scenario.settings.periodUnit==="years"?"selected":"") +'>Years</option></select></div></label>'+
+      '<label class="pig-form-field"><span>Target sale age</span><select id="pcTargetWeeks">'+Array.from({length:30},(_,i)=>'<option value="'+(i+1)+'" '+(Number(scenario.settings.targetWeeks)===(i+1)?"selected":"")+'>'+(i+1)+' weeks</option>').join("")+'</select></label>'+
+      '<label class="pig-form-field"><span>Default batch mortality (%)</span><input id="pcMortality" type="number" min="0" max="100" step="0.1" value="'+esc(scenario.settings.mortalityPercent)+'" placeholder="Enter your farm estimate"></label>'+
+      '<label class="pig-form-field"><span>Cash available for this project (UGX)</span><input id="pcCashAvailable" type="number" min="0" step="any" value="'+esc(scenario.settings.cashAvailableUGX)+'" placeholder="Leave blank if not known"></label>'+
+      '<div class="pig-form-field pig-form-full"><span>Actual farm history · fetched automatically</span><div id="pigProjectActualHistorySummary">'+actualHistorySummaryHtml()+'</div></div>'+
+      '</div><p class="pig-project-note">The farm operating date records when the business began. The projection start date is when the forward-looking budget begins. Actual batch costs, sales and ingredient purchases are fetched from the farm records. Feed-consumption entries automatically posted from Feed Management are excluded here because the ingredient purchase ledger already records that spend.</p></section>'+
+      '<section class="pig-panel"><h2>2. External batches bought for fattening and sale</h2><p>Enter each batch of pigs brought onto the farm from outside to fatten and sell. These are production animals, not breeding mothers. The calculator follows each batch by age, weekly intake, stage formula, mortality, acquisition cost and sale value.</p>'+
+      '<div class="pig-project-stock-grid">'+metric("Pigs at project start",fmt(liveAnimals),"Current external and internal production batches","opening-animal-count")+metric("Current batches",fmt((scenario.openingBatches||[]).length),"Imported or entered at project start","opening-production-count")+'</div>'+
+      '<div id="pigProjectProductionSourceSummary">'+farmProductionSourceSummaryHtml()+'</div><div id="pigProjectOpeningBatches">'+projectEntryRows("openingBatches")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-project-entry="openingBatches">＋ Add an external batch bought to fatten, or an internal batch already on the farm</button>'+
+      '<p class="pig-project-note">Choose Purchased for animals brought in from outside. Choose Farm-born for pigs born on this farm and enter the parent/source batch. If an imported batch has no age in the farm register, enter its age in the project copy; this does not change the original record.</p></section>'+
+<section class="pig-panel"><div class="pig-project-heading-row"><div><h2>3. Daily feed intake · calculator copy</h2><p>Copied from Feed Management → Variables. Edits here apply only to this project and do not change the original intake list.</p></div><button type="button" class="pig-btn pig-btn-outline" data-project-reload-intake>Reload intake from Variables</button></div><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Age</th><th>Feed stage</th><th>Daily intake (kg/pig)</th><th>Equivalent (g/pig/day)</th></tr></thead><tbody>'+intakeRows()+'</tbody></table></div><p class="pig-project-note">Blank weeks stay blank. Missing intake is shown in the results; it is never filled with an assumed value.</p></section>'+
+      '<section class="pig-panel"><h2>4. Feed formulas by stage</h2><p>Stage ranges and saved formulas come from Feed Management Variables. The calculator uses a private price copy for project testing.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Grow-out stage</th><th>Age range</th><th>Saved formula</th></tr></thead><tbody>'+stageRows()+'</tbody></table></div></section>'+
+      '<section class="pig-panel"><h2>5. How each batch is followed</h2><p>Every external batch is followed from its arrival age to its target sale age. Weekly intake and age-stage formulas determine feed quantity and cost. Internal batches are kept separate and can be traced to their farm source batch. This fattening plan does not ask for mating dates, mating records, farrowing dates, lactation periods or litter-size assumptions for purchased animals.</p></section>'+
+<section class="pig-panel"><h2>6. Ingredient price testing</h2><p>Change a price here to test this project only. The saved ingredient catalogue and feed formulas are not changed.</p><div id="pigProjectFormulaPrices">'+formulaPriceRows()+'</div><p id="pigProjectPriceStatus" class="pig-project-note" aria-live="polite">Only formulas selected above are shown here.</p></section>'+
+      '<section class="pig-panel"><h2>7. New batches to purchase during this project</h2><p>Add one row per planned delivery or group of pigs. Enter the expected arrival date, number in the batch, age on arrival and quoted cost per pig. The calculator will not invent a repeating batch interval.</p><div id="pigProjectPlannedBatches">'+plannedBatchRows()+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-planned-batch>＋ Add a planned purchase batch</button>'+
+      '<h3>Batch sales · planned transactions</h3><p class="pig-project-note">Completed sales already recorded in Batch Management are imported automatically and shown in the report. Add a row here only to model a future partial sale for a particular batch. Actual transactions must be saved in Batch Management so the farm ledger remains the source of truth.</p><div id="pigProjectSalesPlan">'+salesPlanRows()+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-sales-plan>＋ Add planned batch sale</button>'+
+      '<div class="pig-project-grid"><label class="pig-form-field"><span>Default selling price basis</span><select id="pcSellingBasis"><option value="per_pig" '+(scenario.settings.sellingBasis==="per_pig"?"selected":"") +'>Per pig</option><option value="per_kg" '+(scenario.settings.sellingBasis==="per_kg"?"selected":"") +'>Per kilogram</option></select></label><label class="pig-form-field"><span>Default selling price (UGX)</span><input id="pcSellingPrice" type="number" min="0" step="any" value="'+esc(scenario.settings.sellingPrice)+'" placeholder="Optional until revenue forecast"></label><label class="pig-form-field" id="pcSaleWeightWrap"><span>Default sale weight per pig (kg)</span><input id="pcSaleWeight" type="number" min="0.001" step="0.01" value="'+esc(scenario.settings.saleWeightKg)+'" placeholder="Required for price per kg"></label></div></section>'+
+      '<section class="pig-panel"><h2>8. Labour requirements and staffing periods</h2><p>Set dates for each staffing level. For example, enter 2 workers during the young-pig period and a separate period with more workers as pigs grow. Pay is prorated by days in each month. Do not count the same worker twice in overlapping periods; enter 0 workers when no paid labour is needed.</p><div id="pigProjectLabourPlan">'+labourPeriodRows()+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-labour-period>＋ Add staffing period</button></section>'+
+      '<section class="pig-panel"><h2>9. Other operating costs</h2><p>Add veterinary care, water, transport and other future costs. Monthly costs repeat throughout the forecast period.</p><div id="pigProjectOtherCosts">'+expenseRows(scenario.otherCosts,"other")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-expense="other">＋ Add operating cost</button></section>'+
+      '<section class="pig-panel"><h2>10. Capital expenditure</h2><p>Add future buildings, pens, equipment and other one-off purchases. Do not enter costs already recorded in the farm history.</p><div id="pigProjectCapitalCosts">'+expenseRows(scenario.capitalCosts,"capital")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-expense="capital">＋ Add capital item</button></section>'+
+      '<section class="pig-panel"><div class="pig-project-heading-row"><div><h2>11. Project results · from farm start to completion</h2><p>One summary of what the farm has already spent, what it still needs, and what it expects to earn when its batches finish.</p></div><button type="button" class="pig-btn pig-btn-primary" data-project-calculate>Calculate project results</button></div><div id="pigProjectLiveSummary"><p class="pig-project-empty">Enter the known farm and batch information to calculate the project.</p></div><p id="pigProjectStatus" class="pig-project-status" role="status" aria-live="polite"></p></section>'+
+      '<div id="pigProjectReport" hidden></div></div>';
+    updateSaleWeightVisibility();
+    updateFormulaPriceSection();
+    recalculate(false);
+    loadSavedPlans().catch(() => {});
+  }
+  function updateFormulaPriceSection() {
+    const section = $("#pigProjectFormulaPrices", host);
+    if (section) section.innerHTML = formulaPriceRows();
+  }
+  function updateSaleWeightVisibility() {
+    const wrap = $("#pcSaleWeightWrap", host);
+    if (wrap) wrap.hidden = $("#pcSellingBasis", host)?.value !== "per_kg";
+  }
+  function buildPayload() {
+    syncSettingsFromInputs();collectProjectEntryRows();
+    scenario.stages.forEach(stage=>{
+      const select=$('[data-stage-formula="'+stage.id+'"]',host);
+      scenario.formulaSelections["stage:"+stage.id]=select?select.value:(scenario.formulaSelections["stage:"+stage.id]||stage.formulaId||"");
+    });
+    BREEDING_GROUPS.forEach(([key])=>{const select=$('[data-group-formula="'+key+'"]',host);if(select)scenario.breedingGroups[key].formulaId=select.value;});
+    collectPlannedBatches();collectExpenseRows();collectLabourPlan();collectSalesPlan();
+    const entryMissing=[];
+    const validCount=value=>Number.isInteger(Number(value))&&Number(value)>=1;
+    // Purchased external animals are production batches, not breeding mothers.
     (scenario.openingBatches||[]).forEach((row,index)=>{
       const label=row.name||("Existing production batch "+(index+1));
       if(!String(row.name||"").trim())entryMissing.push(label+": enter a batch name or reference.");
@@ -1391,10 +1916,11 @@
     else if (button.hasAttribute("data-project-print")) {
       recalculate(true);
       if(!reportReadyForPrint(lastResult)){
-        statusMessage("Printing is locked. Complete every required item listed in the report first.","warning");
+        statusMessage("Printing is waiting for the shared farm ledger to load. Refresh farm data before printing.","warning");
         $("#pigProjectReport",host)?.scrollIntoView({behavior:"smooth",block:"start"});
         return;
       }
+      if(lastResult?.missingInputs?.length)statusMessage("Printing a provisional report. Missing assumptions and incomplete totals remain visible; no values have been invented.","warning");
       document.body.classList.add("pig-project-printing");
       window.print();
       window.addEventListener("afterprint", () => document.body.classList.remove("pig-project-printing"), { once:true });
