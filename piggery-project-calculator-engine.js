@@ -1236,16 +1236,24 @@
     const cashDates = Array.from(new Set([...dailySpendMap.keys(), ...dailyIncomeMap.keys()])).sort();
     let cumulativeCashflow = 0, peakWorkingCapitalRequirement = 0, peakWorkingCapitalDate = null;
     let firstExpenseDate = null, firstSalesDate = null;
+    const openingNetPosition = historicalFarmRevenueUGX + historicalBatchRevenueUGX - historicalFarmCostUGX;
+    let recoveryPosition = openingNetPosition;
+    let costRecoveryDate = null;
+    const costRecoveryStatus = openingNetPosition >= 0 ? "recovered-before-forecast" : "not-yet-recovered";
     cashDates.forEach(date => {
       const spend = dailySpendMap.get(date) || 0, income = dailyIncomeMap.get(date) || 0;
       if (spend > 0 && !firstExpenseDate) firstExpenseDate = date;
       if (income > 0 && !firstSalesDate) firstSalesDate = date;
       cumulativeCashflow += income - spend;
+      recoveryPosition += income - spend;
+      if (!costRecoveryDate && openingNetPosition < 0 && recoveryPosition >= 0) costRecoveryDate = date;
       if (-cumulativeCashflow > peakWorkingCapitalRequirement) {
         peakWorkingCapitalRequirement = -cumulativeCashflow;
         peakWorkingCapitalDate = date;
       }
     });
+    const finalCostRecoveryStatus = openingNetPosition >= 0 ? costRecoveryStatus :
+      (costRecoveryDate ? "recovered-during-forecast" : "not-recovered-within-project");
     const additionalWorkingCapital = cashAvailable === null
       ? null : Math.max(0, peakWorkingCapitalRequirement - cashAvailable);
     const breakEvenSalesUnits = !harvestCountComplete || saleBasisUsed.size > 1 ? null :
@@ -1316,6 +1324,8 @@
       additionalWorkingCapitalRequiredUGX: additionalWorkingCapital === null ? null : round(additionalWorkingCapital),
       firstExpenseDate,
       firstSalesDate,
+      costRecoveryDate,
+      costRecoveryStatus: finalCostRecoveryStatus,
       breakEvenSalePriceUGX: breakEvenSalePrice === null ? null : round(breakEvenSalePrice, 2),
       breakEvenSalePriceUnit: saleBasisUsed.size > 1 ? "mixed sale bases" : (saleBasisUsed.has("per_kg") ? "per kg" : "per pig"),
       returnOnInvestmentPercent: returnOnInvestmentPercent === null ? null : round(returnOnInvestmentPercent, 2),
