@@ -45,6 +45,85 @@
     return current.concat(saved.map(formula => ({ ...formula, status:"active" })));
   }
   function profile() { return feed()?.getFeedingProfile?.() || {}; }
+  function actualFarmHistory() {
+    const app=feed(), state=app?.state||{}, batches=Array.isArray(state.batches)?state.batches:[];
+    const cutoff=String(scenario?.settings?.startDate||today());
+    const costTypes=new Set(["feed","expense","health","treatment","vaccination","purchase","other_cost"]);
+    const completedPlanSignatures=new Set();
+    const saleSignature=(date,quantity,amount)=>[String(date||""),String(Math.floor(Number(quantity)||0)),String(Math.round(Number(amount)||0))].join("|");
+    (scenario?.salesPlan||[]).filter(row=>String(row.status||"") === "completed").forEach(row=>{
+      const quantity=Number(row.quantity),price=n(row.sellingPrice),basis=row.sellingBasis||scenario?.settings?.sellingBasis||"per_pig";
+      const weight=n(row.saleWeightKg)||n(scenario?.settings?.saleWeightKg);
+      const amount=price===null?null:(basis==="per_kg"?(weight&&weight>0?quantity*price*weight:null):quantity*price);
+      if(amount!==null)completedPlanSignatures.add(saleSignature(row.saleDate,quantity,amount));
+    });
+    let batchCostsUGX=0, actualSalesUGX=0, pigsSold=0, bornAlive=0, batchExpenseCount=0, actualSaleCount=0;
+    const sourceBatchNames=new Set(batches.map(row=>String(row?.name||"").trim().toLowerCase()).filter(Boolean));
+    for(const batch of batches){
+      for(const record of (batch?.records||[])){
+        const date=String(record.date||"");
+        if(!validFarmDate(date)||date>=cutoff)continue;
+        const type=String(record.type||"");
+        const amount=n(record.amount??record.cost??record.totalCost);
+        if(type==="farrowing") bornAlive+=Math.max(0,Number(record.bornAlive)||0);
+        if(type==="sale"){
+          const quantity=Math.max(0,Math.floor(Number(record.quantity)||0));
+          pigsSold+=quantity;
+          if(amount!==null){
+            actualSaleCount++;
+            if(!completedPlanSignatures.has(saleSignature(date,quantity,amount)))actualSalesUGX+=Math.max(0,amount);
+          }
+        } else if(costTypes.has(type) && amount!==null && !(type==="feed"&&record.source==="piggery-feed-management")){
+          batchCostsUGX+=Math.max(0,amount);batchExpenseCount++;
+        }
+      }
+    }
+    const purchases=(Array.isArray(state.purchases)?state.purchases:[]).filter(row=>!row.voidedAt&&validFarmDate(String(row.date||""))&&String(row.date)<cutoff);
+    let ingredientPurchasesUGX=0, ingredientPaidUGX=0, supplierBalanceUGX=0;
+    purchases.forEach(row=>{
+      const total=Math.max(0,Number(row.totalCost??(Number(row.quantity||0)*Number(row.unitPrice||0)))||0);
+      const paid=row.paidAmount!==undefined?Math.max(0,Number(row.paidAmount)||0):
+        (Array.isArray(row.payments)?row.payments.reduce((sum,p)=>sum+Math.max(0,Number(p.amount)||0),0):(row.paymentStatus==="Paid"?total:0));
+      ingredientPurchasesUGX+=total;ingredientPaidUGX+=Math.min(total,paid);
+      supplierBalanceUGX+=Math.max(0,Number(row.balanceDue??(total-paid))||0);
+    });
+    let manualOpeningCosts=0,manualOpeningRevenue=0,manualOpeningSold=0;
+    (scenario?.openingBatches||[]).forEach(row=>{
+      const hasSource=sourceBatchNames.has(String(row.name||"").trim().toLowerCase());
+      if(!hasSource){
+        manualOpeningCosts+=Math.max(0,Number(row.purchaseCostUGX)||0)+Math.max(0,Number(row.historicalCostUGX)||0);
+        manualOpeningRevenue+=Math.max(0,Number(row.historicalRevenueUGX)||0);
+        manualOpeningSold+=Math.max(0,Number(row.historicalSoldCount)||0);
+      }
+    });
+    (scenario?.mothers||[]).filter(row=>!row.sourceFarmKey&&String(row.entryDate||"")<cutoff)
+      .forEach(row=>{manualOpeningCosts+=Math.max(0,Number(row.purchaseCostUGX)||0);});
+    (scenario?.breedingStock||[]).filter(row=>String(row.entryDate||"")<cutoff)
+      .forEach(row=>{manualOpeningCosts+=Math.max(0,Number(row.purchaseCostUGX)||0);});
+    const costUGX=batchCostsUGX+ingredientPurchasesUGX+manualOpeningCosts;
+    return {
+      asOfDate:cutoff, batchCostsUGX, ingredientPurchasesUGX,
+      manualOpeningCostsUGX:manualOpeningCosts, costUGX,
+      revenueUGX:actualSalesUGX+manualOpeningRevenue,
+      pigsSold:pigsSold+manualOpeningSold, bornAlive,
+      ingredientPaidUGX, supplierBalanceUGX,
+      batchExpenseCount, feedPurchaseCount:purchases.length, actualSaleCount
+    };
+  }
+  function actualHistorySummaryHtml() {
+    const h=actualFarmHistory();
+    return '<div class="pig-project-history-strip"><div><b>'+money(h.costUGX)+'</b><span>Recorded costs before '+esc(h.asOfDate)+'</span></div>'+
+      '<div><b>'+money(h.revenueUGX)+'</b><span>Recorded sales before projection</span></div>'+
+      '<div><b>'+fmt(h.pigsSold)+'</b><span>Pigs already sold</span></div>'+
+      '<div><b>'+money(h.supplierBalanceUGX)+'</b><span>Outstanding ingredient supplier balance</span></div></div>'+
+      '<p class="pig-project-note">Fetched from Piggery Management batch records and Feed Management purchases. Feed consumption entries posted automatically from Feed Management are excluded here because the ingredient purchase ledger already records that spend. Only transactions dated before the projection start are treated as historical.</p>';
+  }
+  function reportReadyForPrint(result) {
+    return !!(result && result.costComplete && result.revenueComplete &&
+      Array.isArray(result.missingInputs) && result.missingInputs.length===0 &&
+      result.totalProjectCostUGX!==null && result.totalProjectRevenueUGX!==null &&
+      result.projectedProfitUGX!==null);
+  }
   function formulaById(id) { return formulaList().find(item => String(item.id) === String(id)); }
   function currentFormulaPrice(formula, item) {
     const value = scenario?.priceOverrides?.[String(formula.id) + "::" + String(item.ingredientId)];
@@ -359,12 +438,14 @@
       ["offspringMortalityPercent","Expected mortality in offspring (%)","number"],
       ["offspringSellingBasis","Offspring sale price basis","select"],
       ["offspringSellingPrice","Expected offspring selling price (UGX)","number"],
-      ["offspringSaleWeightKg","Expected sale weight per offspring pig (kg)","number"]
+      ["offspringSaleWeightKg","Expected sale weight per offspring pig (kg)","number"],
+      ["offspringTargetSaleAgeWeeks","Expected offspring sale age (weeks)","number"]
     ]:[
       ["mortalityPercent","Expected batch mortality (%)","number"],
       ["sellingBasis","Sale price basis","select"],
       ["sellingPrice","Expected selling price (UGX)","number"],
-      ["saleWeightKg","Expected sale weight per pig (kg)","number"]
+      ["saleWeightKg","Expected sale weight per pig (kg)","number"],
+      ["targetSaleAgeWeeks","Target sale age for this batch (weeks)","number"]
     ];
     const label=mother?"Default sales assumptions for offspring batches from this mother group":"Sales assumptions for this production batch";
     return '<details class="pig-project-sales-defaults"><summary>'+label+'</summary><div class="pig-project-sales-default-grid">'+fields.map(([field,title,type])=>{
@@ -426,7 +507,7 @@
     return (scenario.openingBatches||[]).filter(x=>number(x.liveCount)>0).map(x=>({
       id:String(x.id||x.name||"project-opening-batch"),name:String(x.name||"Unnamed batch"),kind:String(x.kind||"weaners"),
       liveCount:Math.max(0,Math.floor(number(x.liveCount))),originalCount:Math.max(0,Math.floor(number(x.originalCount||x.liveCount))),
-      ageWeeks:n(x.ageWeeks),forecastStartDate:scenario.settings.startDate,source:x.source==="farm-born"?"Farm-born":x.source==="transferred"?"Transferred":"Purchased",
+      ageWeeks:n(x.ageWeeks),targetWeeks:n(x.targetSaleAgeWeeks),forecastStartDate:scenario.settings.startDate,source:x.source==="farm-born"?"Farm-born":x.source==="transferred"?"Transferred":"Purchased",
       motherSowId:x.parentBreedingBatch?String(x.parentBreedingBatch):null,motherSowTag:String(x.parentBreedingBatch||""),
       purchaseCostUGX:n(x.purchaseCostUGX),requiresPurchaseCost:x.source==="purchased",
       mortalityPercent:n(x.mortalityPercent),sellingBasis:x.sellingBasis||"",sellingPrice:n(x.sellingPrice),saleWeightKg:n(x.saleWeightKg),allowHistoricalSales:true,
@@ -510,6 +591,7 @@
       '<label class="pig-form-field"><span>Arrival date</span><input type="date" data-planned-date value="'+esc(row.date||scenario.settings.startDate)+'"></label>'+
       '<label class="pig-form-field"><span>Number of pigs</span><input type="number" min="1" step="1" data-planned-quantity value="'+esc(row.quantity??"")+'" placeholder="Enter count"></label>'+
       '<label class="pig-form-field"><span>Age on arrival (weeks)</span><input type="number" min="0" step="0.1" data-planned-age value="'+esc(row.ageWeeks??"")+'" placeholder="Actual age"></label>'+
+      '<label class="pig-form-field"><span>Target sale age (weeks)</span><input type="number" min="1" max="30" step="1" data-planned-target-age value="'+esc(row.targetSaleAgeWeeks??"")+'" placeholder="Use project default"></label>'+
       '<label class="pig-form-field"><span>Purchase cost per pig (UGX)</span><input type="number" min="0" step="any" data-planned-cost value="'+esc(row.unitCostUGX??"")+'" placeholder="Supplier price"></label>'+
       '<details class="pig-project-sales-defaults"><summary>Sales assumptions for this batch</summary><div class="pig-project-sales-default-grid">'+
       '<label class="pig-form-field"><span>Mortality (%)</span><input type="number" min="0" max="100" step="any" data-planned-mortality value="'+esc(row.mortalityPercent??"")+'" placeholder="Use default"></label>'+
@@ -531,6 +613,7 @@
         date:row.querySelector("[data-planned-date]")?.value||"",
         quantity:row.querySelector("[data-planned-quantity]")?.value||"",
         ageWeeks:row.querySelector("[data-planned-age]")?.value??"",
+        targetSaleAgeWeeks:row.querySelector("[data-planned-target-age]")?.value??"",
         unitCostUGX:row.querySelector("[data-planned-cost]")?.value??"",
         mortalityPercent:row.querySelector("[data-planned-mortality]")?.value??"",
         sellingBasis:row.querySelector("[data-planned-basis]")?.value||"",
@@ -541,7 +624,7 @@
   }
   function addPlannedBatch() {
     collectPlannedBatches();
-    scenario.plannedBatches.push({id:"planned-batch-"+Date.now(),name:"",kind:"weaners",date:scenario.settings.startDate,quantity:"",ageWeeks:"",unitCostUGX:"",mortalityPercent:"",sellingBasis:"",sellingPrice:"",saleWeightKg:""});
+    scenario.plannedBatches.push({id:"planned-batch-"+Date.now(),name:"",kind:"weaners",date:scenario.settings.startDate,quantity:"",ageWeeks:"",targetSaleAgeWeeks:"",unitCostUGX:"",mortalityPercent:"",sellingBasis:"",sellingPrice:"",saleWeightKg:""});
     const target=$("#pigProjectPlannedBatches",host);
     if(target)target.innerHTML=plannedBatchRows();
     scheduleSave();recalculate(false);
@@ -1021,7 +1104,8 @@
         expectedFarrowingDateEstimated:x.expectedFarrowingDateEstimated===true,lastFarrowingDate:String(x.lastFarrowingDate||""),
         gestationWeek:n(x.gestationWeek),lactationWeeks:null,expectedPigletsPerLitter:null,
         offspringMortalityPercent:x.offspringMortalityPercent,offspringSellingBasis:x.offspringSellingBasis,
-        offspringSellingPrice:x.offspringSellingPrice,offspringSaleWeightKg:x.offspringSaleWeightKg};
+        offspringSellingPrice:x.offspringSellingPrice,offspringSaleWeightKg:x.offspringSaleWeightKg,
+        offspringTargetSaleAgeWeeks:n(x.offspringTargetSaleAgeWeeks)};
     });
     const formulas=formulaList().map(formulaSnapshot),formulaSelections={...scenario.formulaSelections};
     BREEDING_GROUPS.forEach(([key])=>{formulaSelections["group:"+key]=scenario.breedingGroups[key]?.formulaId||"";});
@@ -1037,7 +1121,9 @@
       },entryMissing,entryComplete:entryMissing.length===0,plannedBatches:scenario.plannedBatches.map(x=>({...x})),
       mothers:(scenario.mothers||[]).map(x=>({...x})),breedingStock:(scenario.breedingStock||[]).map(x=>({...x})),
       openingBatches:(scenario.openingBatches||[]).map(x=>({...x})),breedingPurchases,
-      historicalFarmCostUGX:number(scenario.settings.historicalFarmCostUGX),historicalFarmRevenueUGX:number(scenario.settings.historicalFarmRevenueUGX),
+      historicalFarmCostUGX:actualFarmHistory().costUGX,
+      historicalFarmRevenueUGX:actualFarmHistory().revenueUGX,
+      actualFarmHistory:actualFarmHistory(),
       labourPlan:(scenario.labourPlan||[]).map(row=>({...row})),
       salesPlan:(scenario.salesPlan||[]).map(row=>({...row})),
       breedingDailyIntake:{ ...scenario.breedingDailyIntake },otherCosts:scenario.otherCosts.map(x=>({...x})),capitalCosts:scenario.capitalCosts.map(x=>({...x}))};
