@@ -1276,24 +1276,45 @@
     const originalGroupBySowTag=new Map();
     (result.motherOutputs||[]).forEach(row=>originalGroupBySowTag.set(String(row.tag||""),String(row.batchName||row.tag||"Original batch")));
     const originalBatchSummary=new Map();
+    const originalSummaryFor=key=>{
+      let prior=originalBatchSummary.get(key);
+      if(!prior){
+        prior={name:key,mothers:0,includedMothers:0,litters:0,piglets:0,littersKnown:true,pigletsKnown:true,
+          statuses:new Set(),offspringBatches:0,offspringCosts:0,motherFeedCost:0,sales:0,
+          offspringCostsKnown:true,motherFeedCostsKnown:true,salesKnown:true};
+        originalBatchSummary.set(key,prior);
+      }
+      return prior;
+    };
     (result.motherOutputs||[]).forEach(row=>{
       const key=String(row.batchName||row.tag||"Original batch");
-      const prior=originalBatchSummary.get(key)||{name:key,mothers:0,litters:0,piglets:0,littersKnown:true,pigletsKnown:true,statuses:new Set(),offspringBatches:0,directCosts:0,sales:0,directProfit:0,financialsKnown:true};
+      const prior=originalSummaryFor(key);
       prior.mothers+=Number(row.count)||0;prior.statuses.add(row.status||"Not recorded");
       if(row.expectedLittersInPeriod==null)prior.littersKnown=false;else prior.litters+=Number(row.expectedLittersInPeriod)||0;
       if(row.expectedPigletsInPeriod==null)prior.pigletsKnown=false;else prior.piglets+=Number(row.expectedPigletsInPeriod)||0;
-      originalBatchSummary.set(key,prior);
+      if(row.includedInForecast){
+        prior.includedMothers+=Number(row.count)||0;
+        if(row.motherFeedCostUGX==null||row.motherFeedCostComplete===false)prior.motherFeedCostsKnown=false;
+        else prior.motherFeedCost+=Number(row.motherFeedCostUGX)||0;
+      }
     });
     (result.cohorts||[]).forEach(cohort=>{
       if(!cohort.motherSowTag)return;
       const key=originalGroupBySowTag.get(String(cohort.motherSowTag))||"Unmatched original batch";
-      const prior=originalBatchSummary.get(key)||{name:key,mothers:0,litters:0,piglets:0,littersKnown:false,pigletsKnown:false,statuses:new Set(),offspringBatches:0,directCosts:0,sales:0,directProfit:0,financialsKnown:true};
+      const prior=originalSummaryFor(key);
       prior.offspringBatches++;
-      if(cohort.batchCostUGX==null||cohort.totalBatchRevenueUGX==null||cohort.projectedBatchProfitUGX==null)prior.financialsKnown=false;
-      else {prior.directCosts+=Number(cohort.batchCostUGX)||0;prior.sales+=Number(cohort.totalBatchRevenueUGX)||0;prior.directProfit+=Number(cohort.projectedBatchProfitUGX)||0;}
-      originalBatchSummary.set(key,prior);
+      if(cohort.batchCostUGX==null)prior.offspringCostsKnown=false;
+      else prior.offspringCosts+=Number(cohort.batchCostUGX)||0;
+      if(cohort.totalBatchRevenueUGX==null)prior.salesKnown=false;
+      else prior.sales+=Number(cohort.totalBatchRevenueUGX)||0;
     });
-    const originalBatchRows=Array.from(originalBatchSummary.values()).map(row=>'<tr><td><b>'+esc(row.name)+'</b></td><td>'+fmt(row.mothers)+'</td><td>'+esc(Array.from(row.statuses).join(", "))+'</td><td>'+(row.littersKnown?fmt(row.litters):"Not calculated")+'</td><td>'+(row.pigletsKnown?fmt(row.piglets):"Not calculated")+'</td><td>'+fmt(row.offspringBatches)+'</td><td>'+(row.financialsKnown?money(row.sales):"Not complete")+'</td><td>'+(row.financialsKnown?money(row.directCosts):"Not complete")+'</td><td>'+(row.financialsKnown?money(row.directProfit):"Not complete")+'</td></tr>').join("");
+    const originalBatchRows=Array.from(originalBatchSummary.values()).map(row=>{
+      const costsKnown=row.offspringCostsKnown&&row.motherFeedCostsKnown;
+      const combinedCosts=row.offspringCosts+row.motherFeedCost;
+      const contribution=row.sales-combinedCosts;
+      const motherFeed=row.includedMothers===0?"Not included":row.motherFeedCostsKnown?money(row.motherFeedCost):"Not complete";
+      return '<tr><td><b>'+esc(row.name)+'</b></td><td>'+fmt(row.mothers)+'</td><td>'+esc(Array.from(row.statuses).join(", "))+'</td><td>'+(row.littersKnown?fmt(row.litters):"Not calculated")+'</td><td>'+(row.pigletsKnown?fmt(row.piglets):"Not calculated")+'</td><td>'+fmt(row.offspringBatches)+'</td><td>'+(row.salesKnown?money(row.sales):"Not complete")+'</td><td>'+motherFeed+'</td><td>'+(row.offspringCostsKnown?money(row.offspringCosts):"Not complete")+'</td><td>'+(costsKnown?money(combinedCosts):"Not complete")+'</td><td>'+(row.salesKnown&&costsKnown?money(contribution):"Not complete")+'</td></tr>';
+    }).join("");
         const formulaRows=result.formulaSummaries.map(row=>'<tr><td>'+esc(row.name)+'</td><td>'+(row.costPerKg==null?"Incomplete":money(row.costPerKg)+"/kg")+'</td><td>'+(row.recipeWeightKg?fmt(row.recipeWeightKg)+" kg":"—")+'</td><td>'+(row.missing?.length?esc(row.missing.join("; ")):"Complete")+'</td></tr>').join("");
     const projectedLitterRows=(result.projectedLitters||[]).map(row=>'<tr><td>'+esc(row.sowTag)+'</td><td>'+fmt(row.sowCount||1)+'</td><td>'+esc(row.date)+'</td><td>'+fmt(row.expectedPiglets)+'</td><td>'+esc(row.name)+'</td></tr>').join("");
     const motherLifecycleRows=(result.motherLifecycle||[]).map(row=>'<tr><td>'+esc(row.batchName)+'</td><td>'+fmt(row.count)+'</td><td>'+esc(row.phaseAtProjectStart||"Not recorded")+'</td><td>'+esc(row.gestationStartDate||"Not calculated")+'</td><td>'+(row.motherAgeAtFarrowWeeks==null?"Not recorded":fmt(row.motherAgeAtFarrowWeeks)+" weeks")+'</td><td>'+esc(row.farrowingDate)+'</td><td>'+(row.lactationWeeks==null?"Not entered":fmt(row.lactationWeeks)+" weeks")+'</td><td>'+esc(row.lactationEndDate||"Not calculated")+'</td><td>'+(row.motherAgeAtWeaningWeeks==null?"Not recorded":fmt(row.motherAgeAtWeaningWeeks)+" weeks")+'</td><td>'+(row.motherAgeAtProjectEndWeeks==null?"Not recorded":fmt(row.motherAgeAtProjectEndWeeks)+" weeks")+'</td><td>'+esc(row.nextGestationStart||"Not calculated")+'</td></tr>').join("");
@@ -1347,7 +1368,7 @@
       (result.mothersWithoutFarrowDate?'<p class="pig-project-note">'+fmt(result.mothersWithoutFarrowDate)+' mother(s) still need a next-farrowing date. Their future litters have not been assigned guessed dates.</p>':"")+
       (result.mothersWithoutLitterSize?'<p class="pig-project-note">'+fmt(result.mothersWithoutLitterSize)+' mother(s) still need an expected live-born piglet count per litter.</p>':"")+
       '<p class="pig-project-note">Historical spending is shown separately from future spending. Batch costs include recorded batch expenses plus remaining projected feed. Breeding-herd maintenance is included in the whole-project total as a shared cost, not allocated to individual litters. Purchase costs are counted once only.</p></section>'+
-      '<section class="pig-panel" id="pig-report-originals"><h2>Original batches · breeding mothers</h2><p>Original batches are the breeding-mother groups that produce future offspring batches. The summary combines individually registered mothers by their source group.</p><p>Recorded farrowing dates are kept distinct from projected future farrowings. The weaning date below is calculated from the selected lactation duration unless an actual weaning record is later connected.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Original batch</th><th>Mothers</th><th>Recorded statuses</th><th>Expected litters</th><th>Expected piglets</th><th>Offspring batches</th><th>Offspring lifetime sales</th><th>Direct offspring costs</th><th>Direct offspring result</th></tr></thead><tbody>'+(originalBatchRows||'<tr><td colspan="9">No original breeding batches are entered.</td></tr>')+'</tbody></table></div><h3>Mother reproductive lifecycle timeline</h3><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Mother / source group</th><th>Mothers</th><th>Phase at start</th><th>Gestation starts</th><th>Age at farrowing</th><th>Farrowing date</th><th>Lactation</th><th>Weaning date</th><th>Age at weaning</th><th>Age at completion</th><th>Next gestation</th></tr></thead><tbody>'+(motherLifecycleRows||'<tr><td colspan="11">No dated mother lifecycle has been entered.</td></tr>')+'</tbody></table></div></section>'+
+      '<section class="pig-panel" id="pig-report-originals"><h2>Original batches · breeding mothers</h2><p>Original batches are the breeding-mother groups that produce future offspring batches. The summary combines individually registered mothers by their source group.</p><p>Recorded farrowing dates are kept distinct from projected future farrowings. The weaning date below is calculated from the selected lactation duration unless an actual weaning record is later connected. The earnings comparison includes the mothers’ projected feed cost and their offspring’s direct batch costs; shared labour, veterinary and farm overheads remain in the whole-farm results.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Original batch</th><th>Mothers</th><th>Recorded statuses</th><th>Expected litters</th><th>Expected piglets</th><th>Offspring batches</th><th>Offspring lifetime sales</th><th>Mother feed cost</th><th>Offspring direct costs</th><th>Combined direct costs</th><th>Direct contribution before shared overheads</th></tr></thead><tbody>'+(originalBatchRows||'<tr><td colspan="11">No original breeding batches are entered.</td></tr>')+'</tbody></table></div><h3>Mother reproductive lifecycle timeline</h3><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Mother / source group</th><th>Mothers</th><th>Phase at start</th><th>Gestation starts</th><th>Age at farrowing</th><th>Farrowing date</th><th>Lactation</th><th>Weaning date</th><th>Age at weaning</th><th>Age at completion</th><th>Next gestation</th></tr></thead><tbody>'+(motherLifecycleRows||'<tr><td colspan="11">No dated mother lifecycle has been entered.</td></tr>')+'</tbody></table></div></section>'+
       '<section class="pig-panel"><h2>Opening farm position entered for this project</h2><p>These are the farmer-entered opening records used for the projection. They are not imported from the operational Piggery dashboard.</p>'+
       '<h3>Breeding mothers</h3><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Breeding group</th><th>Status at project start</th><th>Number of mothers</th><th>Average age</th><th>Date joined</th><th>Total acquisition cost</th></tr></thead><tbody>'+(openingMotherRows||'<tr><td colspan="6">No breeding mother batches entered.</td></tr>')+'</tbody></table></div>'+
       '<h3>Boars and replacement gilts</h3><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Batch name</th><th>Type</th><th>Number</th><th>Average age</th><th>Date joined / arrival</th><th>Total acquisition cost</th></tr></thead><tbody>'+(openingBreedingRows||'<tr><td colspan="6">No boar or replacement gilt batches entered.</td></tr>')+'</tbody></table></div>'+
