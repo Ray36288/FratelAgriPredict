@@ -268,7 +268,7 @@ test("mother batches follow a duration-based lactation lifecycle and age forward
   input.motherRecords=[{
     id:"mother-batch-1",sourceFarmBatchId:"mother-farm-id-01",tag:"Sow group A",batchName:"Sow group A",
     count:2,status:"open",includedInForecast:true,entryDate:"2026-06-01",
-    ageWeeks:100,nextFarrowingDate:"2027-07-20",lactationWeeks:5,
+    ageWeeks:100,nextFarrowingDate:"2027-07-20",lactationWeeks:5,farrowingToNextServiceWeeks:6,
     expectedPigletsPerLitter:10
   }];
   const result=Engine.calculateProject(input);
@@ -319,7 +319,7 @@ test("mother lifecycle never assumes intake beyond the saved lactation curve", (
   input.motherRecords=[{
     id:"mother-batch-1",tag:"Sow group A",batchName:"Sow group A",
     count:2,status:"open",includedInForecast:true,entryDate:"2027-01-01",
-    ageWeeks:100,nextFarrowingDate:"2027-07-20",lactationWeeks:6,
+    ageWeeks:100,nextFarrowingDate:"2027-07-20",lactationWeeks:6,farrowingToNextServiceWeeks:7,
     expectedPigletsPerLitter:10
   }];
   const result=Engine.calculateProject(input);
@@ -362,7 +362,7 @@ test("mother lifecycle flags a reproductive cycle that overlaps the chosen lacta
   input.motherRecords=[{
     id:"mother-batch-1",tag:"Sow group A",batchName:"Sow group A",
     count:2,status:"open",includedInForecast:true,entryDate:"2027-01-01",
-    ageWeeks:100,nextFarrowingDate:"2027-02-01",lactationWeeks:5,
+    ageWeeks:100,nextFarrowingDate:"2027-02-01",lactationWeeks:5,farrowingToNextServiceWeeks:6,
     expectedPigletsPerLitter:10
   }];
   const result=Engine.calculateProject(input);
@@ -442,7 +442,7 @@ test("recorded lactating-sow farrowing dates are used without inventing weaning 
     id:"sow-001",tag:"SOW-001",batchName:"Mother batch A",count:1,status:"lactating",
     includedInForecast:true,entryDate:"2026-06-01",ageWeeks:100,
     farrowingDate:"2026-12-28",lastFarrowingDate:"2026-12-28",
-    lactationWeeks:null,expectedPigletsPerLitter:null
+    lactationWeeks:null,farrowingToNextServiceWeeks:6,expectedPigletsPerLitter:null
   }];
   const result=Engine.calculateProject(input);
   const lifecycle=result.motherLifecycle.find(row=>row.motherId==="sow-001");
@@ -611,7 +611,7 @@ test("offspring inherit sales assumptions from their original mother group", () 
   input.motherRecords=[{
     id:"sow-001",tag:"SOW-001",batchName:"Original Batch A",count:1,
     status:"open",includedInForecast:true,entryDate:"2026-12-16",
-    ageWeeks:80,nextFarrowingDate:"2026-12-16",expectedPigletsPerLitter:10,
+    ageWeeks:80,nextFarrowingDate:"2026-12-16",expectedPigletsPerLitter:10,lactationWeeks:4,farrowingToNextServiceWeeks:5,
     offspringMortalityPercent:"20",offspringSellingBasis:"per_pig",
     offspringSellingPrice:"15000"
   }];
@@ -644,7 +644,7 @@ test("original mother batch receives its own complete reproductive feed cost", (
     id:"sow-1",tag:"SOW-1",batchName:"Original Batch A",count:1,
     status:"open",includedInForecast:true,entryDate:"2026-12-16",
     ageWeeks:50,nextFarrowingDate:"2026-12-19",
-    expectedPigletsPerLitter:10,lactationWeeks:1
+    expectedPigletsPerLitter:10,lactationWeeks:1,farrowingToNextServiceWeeks:5
   }];
   input.breedingCurves={
     gestation:[1,1,1],
@@ -703,4 +703,50 @@ test("a production batch can override the farm-wide target sale age", () => {
   assert.equal(result.cohorts[0].targetSaleAgeWeeks, 2);
   assert.equal(result.cohorts[0].requiredFeedKg, 87.5);
   assert.equal(result.cohorts[0].harvestDate, "2026-12-30");
+});
+
+test("first service age and batch repeat-service interval drive successive farrowing dates", () => {
+  const input=baseInput({
+    startDate:"2027-01-01",
+    periodValue:"365",
+    mortalityPercent:"0",
+    littersPerSowPerYear:"2.5",
+    serviceAgeWeeks:"22",
+    pigletsPerLitter:"10"
+  });
+  input.formulas=[formula];
+  input.formulaSelections={
+    "stage:grow":"f1",
+    "group:openSows":"f1",
+    "group:pregnantSows":"f1",
+    "group:lactatingSows":"f1",
+    "group:drySows":"f1"
+  };
+  input.stages=[{id:"grow",name:"Grower",startWeek:1,endWeek:30,formulaId:"f1"}];
+  input.growOutIntake=Array(30).fill(0.5);
+  input.breedingGroups=[
+    {key:"openSows",label:"Open / served sows",count:1,formulaId:"f1"},
+    {key:"pregnantSows",label:"Pregnant sows",count:0,formulaId:"f1"},
+    {key:"lactatingSows",label:"Lactating sows",count:0,formulaId:"f1"},
+    {key:"drySows",label:"Dry / resting sows",count:0,formulaId:"f1"}
+  ];
+  input.breedingDailyIntake={openSows:0.5,drySows:0.4};
+  input.breedingCurves={
+    gestation:Array(114).fill(0.2),
+    lactation:Array(28).fill(0.3)
+  };
+  input.motherRecords=[{
+    id:"external-mother-batch-1",sourceFarmBatchId:"external-mother-batch-1",
+    tag:"External Batch 1",batchName:"External Batch 1",count:1,status:"open",
+    includedInForecast:true,entryDate:"2027-01-01",ageWeeks:16,
+    serviceAgeWeeks:22,farrowingToNextServiceWeeks:5,lactationWeeks:4,
+    expectedPigletsPerLitter:10
+  }];
+  const result=Engine.calculateProject(input);
+  assert.equal(result.projectedLitters.length,2);
+  assert.equal(result.projectedLitters[0].date,"2027-06-06");
+  assert.equal(result.projectedLitters[1].date,"2027-11-02");
+  assert.equal(result.projectedLitterPiglets,20);
+  assert.equal(result.motherOutputs[0].sourceFarmBatchId,"external-mother-batch-1");
+  assert.equal(result.scheduleWarnings.length,0);
 });
