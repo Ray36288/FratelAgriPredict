@@ -571,6 +571,7 @@
     return rows.map((row,index)=>{
       const selected=String(row.batchId||"");
       const saleBasis=row.sellingBasis||scenario.settings.sellingBasis||"per_pig";
+      const defaultBasisLabel=saleBasis==="per_kg"?"Use batch default (per kg)":"Use batch default (per pig)";
       const selectedExists=choices.some(choice=>choice.id===selected);
       const fallback=selected&&!selectedExists?'<option value="'+esc(selected)+'" selected>'+esc(row.batchName||"Previously selected batch")+'</option>':"";
       const options='<option value="">Choose a batch</option>'+fallback+choices.map(choice=>'<option value="'+esc(choice.id)+'" '+(selected===choice.id?"selected":"")+'>'+esc(choice.name)+(choice.detail?" · "+esc(choice.detail):"")+'</option>').join("");
@@ -579,7 +580,7 @@
         '<label class="pig-form-field"><span>Sale date</span><input type="date" data-sales-date value="'+esc(row.saleDate||"")+'"></label>'+
         '<label class="pig-form-field"><span>Sale status</span><select data-sales-status><option value="completed" '+(row.status==="completed"?"selected":"")+'>Already sold</option><option value="planned" '+(row.status!=="completed"?"selected":"")+'>Planned sale</option></select></label>'+
         '<label class="pig-form-field"><span>Number of pigs sold</span><input type="number" min="1" step="1" data-sales-quantity value="'+esc(row.quantity??"")+'" placeholder="Whole pigs"></label>'+
-        '<label class="pig-form-field"><span>Price basis</span><select data-sales-basis><option value="" '+(!row.sellingBasis?"selected":"")+'>Use batch default</option><option value="per_pig" '+(saleBasis==="per_pig"?"selected":"")+'>Per pig</option><option value="per_kg" '+(saleBasis==="per_kg"?"selected":"")+'>Per kg</option></select></label>'+
+        '<label class="pig-form-field"><span>Price basis</span><select data-sales-basis><option value="" '+(!row.sellingBasis?"selected":"")+'>'+defaultBasisLabel+'</option><option value="per_pig" '+(row.sellingBasis==="per_pig"?"selected":"")+'>Per pig</option><option value="per_kg" '+(row.sellingBasis==="per_kg"?"selected":"")+'>Per kg</option></select></label>'+
         '<label class="pig-form-field"><span>Price (UGX)</span><input type="number" min="0" step="any" data-sales-price value="'+esc(row.sellingPrice??"")+'" placeholder="Sale price"></label>'+
         '<label class="pig-form-field"><span>Average weight / pig (kg)</span><input type="number" min="0.001" step="0.01" data-sales-weight value="'+esc(row.saleWeightKg??"")+'" placeholder="Required per kg"></label>'+
         '<button type="button" class="pig-project-remove" data-remove-sales-plan="'+index+'">Remove sale</button></div>';
@@ -1321,7 +1322,7 @@
     report.hidden=false;
     report.innerHTML=
       '<section class="pig-panel pig-project-report-heading"><div><span class="pig-eyebrow">FRATELAGRIPREDICT · PIGGERY</span><h2>'+esc(scenario.name)+'</h2><p>Farm started '+esc(scenario.farmEstablishedDate||"date not recorded")+' · forecast '+esc(result.startDate)+' to '+esc(result.horizonEndDate)+' · final batch completion '+esc(result.projectEndDate)+'</p></div><button type="button" class="pig-btn pig-btn-outline" data-project-print>Print / PDF</button></section>'+
-      '<nav class="pig-project-report-nav" aria-label="Investment report sections"><a href="#pig-report-summary">Summary</a><a href="#pig-report-findings">Consultant review</a><a href="#pig-report-monthly">Monthly finances</a><a href="#pig-report-feed">Feed by month</a><a href="#pig-report-originals">Original batches</a><a href="#pig-report-offspring">Offspring batches</a><a href="#pig-report-labour">Labour</a></nav>'+
+      '<nav class="pig-project-report-nav" aria-label="Investment report sections"><a href="#pig-report-summary">Summary</a><a href="#pig-report-findings">Consultant review</a><a href="#pig-report-monthly">Monthly finances</a><a href="#pig-report-feed">Feed by month</a><a href="#pig-report-originals">Original batches</a><a href="#pig-report-offspring">Offspring batches</a><a href="#pig-report-sales">Batch sales</a><a href="#pig-report-labour">Labour</a></nav>'+
       '<section class="pig-panel" id="pig-report-summary"><h2>Investment decision summary</h2><p>Key financial outcomes from the farm-to-sale projection. These figures update when production, feeding, prices or staffing assumptions change.</p><div class="pig-project-metric-grid">'+
       metric("Total project cost",money(result.totalProjectCostUGX),"Recorded costs plus projected expenditure")+
       metric("Expected total income",money(result.totalProjectRevenueUGX),"Recorded sales plus projected batch sales")+
