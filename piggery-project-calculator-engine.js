@@ -108,12 +108,13 @@
       const d = new Date(monthCursor);
       d.setUTCMonth(d.getUTCMonth() + i);
       const key = d.toISOString().slice(0, 7);
-      monthMap.set(key, { month: key, feedCostUGX: 0, animalPurchaseUGX: 0, operatingCostUGX: 0, capitalCostUGX: 0, totalSpendUGX: 0 });
+      monthMap.set(key, { month: key, feedCostUGX: 0, animalPurchaseUGX: 0, operatingCostUGX: 0, labourCostUGX: 0, capitalCostUGX: 0, totalSpendUGX: 0, incomeUGX: 0, netCashflowUGX: 0 });
     }
 
     const missing = Array.isArray(p.entryMissing) ? p.entryMissing.slice() : [];
     const entryComplete = p.entryComplete !== false;
     const ingredientTotals = new Map();
+    const ingredientMonthMap = new Map();
     const cohorts = [];
     let knownGrowOutFeedKg = 0, knownGrowOutFeedCost = 0, growOutFeedComplete = true;
     let plannedPurchaseCost = 0, plannedPurchaseCostComplete = true;
@@ -150,19 +151,39 @@
         prior.estimatedCostUGX += required * item.unitPriceUGX;
         prior.weightedPrice = item.unitPriceUGX;
         ingredientTotals.set(key, prior);
+        const monthIngredientKey = monthKey(date) + "::" + key;
+        const monthPrior = ingredientMonthMap.get(monthIngredientKey) || {
+          month: monthKey(date), ingredientId: key, name: item.name, requiredKg: 0,
+          estimatedCostUGX: 0, weightedPrice: item.unitPriceUGX
+        };
+        monthPrior.requiredKg += required;
+        monthPrior.estimatedCostUGX += required * item.unitPriceUGX;
+        monthPrior.weightedPrice = item.unitPriceUGX;
+        ingredientMonthMap.set(monthIngredientKey, monthPrior);
       });
     }
-    function addMonthlySpend(date, field, amount) {
+    function monthlyRowFor(date) {
+      const key = monthKey(date);
+      let row = monthMap.get(key);
+      if (!row) {
+        row = { month:key, feedCostUGX:0, animalPurchaseUGX:0, operatingCostUGX:0,
+          labourCostUGX:0, capitalCostUGX:0, totalSpendUGX:0, incomeUGX:0, netCashflowUGX:0 };
+        monthMap.set(key, row);
+      }
+      return row;
+    }
+    function addMonthlySpend(date, field, amount, breakdownField) {
       if (!(amount > 0) || date < startDate) return;
       dailySpendMap.set(date, (dailySpendMap.get(date) || 0) + amount);
-      const key=monthKey(date);
-      let row=monthMap.get(key);
-      if(!row){
-        row={month:key,feedCostUGX:0,animalPurchaseUGX:0,operatingCostUGX:0,capitalCostUGX:0,totalSpendUGX:0};
-        monthMap.set(key,row);
-      }
-      row[field]+=amount;
-      row.totalSpendUGX+=amount;
+      const row = monthlyRowFor(date);
+      row[field] += amount;
+      if (breakdownField) row[breakdownField] += amount;
+      row.totalSpendUGX += amount;
+    }
+    function addMonthlyIncome(date, amount) {
+      if (!(amount > 0) || !parseDate(date) || date < startDate) return;
+      const row = monthlyRowFor(date);
+      row.incomeUGX += amount;
     }
     function recordStageBreakdown(target, stage, priced, week, feedKg, dailyCost) {
       const stageName = String(stage?.name || "Stage not assigned");
@@ -266,7 +287,10 @@
           ? (saleWeight > 0 ? saleCount * saleWeight * Number(settings.sellingPrice) : null)
           : saleCount * Number(settings.sellingPrice);
         if (revenue === null) revenueComplete = false;
-        else totalRevenue += revenue;
+        else {
+          totalRevenue += revenue;
+          addMonthlyIncome(harvestDate, revenue);
+        }
       }
       const historicalCost = Math.max(0, number(cohort.historicalCostUGX));
       const historicalRevenue = Math.max(0, number(cohort.historicalRevenueUGX));
@@ -288,6 +312,7 @@
         historicalCostUGX:round(historicalCost), historicalRevenueUGX:round(historicalRevenue),
         historicalSoldCount:historicalSold,
         purchaseCostUGX:purchaseCost===null?(finite(cohort.historicalPurchaseCostUGX)?Number(cohort.historicalPurchaseCostUGX):null):purchaseCost,
+        purchaseCostPerAnimalUGX:purchaseCost===null?null:round(purchaseCost/Math.max(1,positiveInt(cohort.originalCount)||live)),
         batchCostUGX:fullBatchCost===null?null:round(fullBatchCost,2),
         totalBatchRevenueUGX:totalBatchRevenue===null?null:round(totalBatchRevenue,2),
         projectedBatchProfitUGX:fullBatchCost===null||totalBatchRevenue===null?null:round(totalBatchRevenue-fullBatchCost,2),
@@ -914,11 +939,73 @@
 
 
 
+    const labourPlan = Array.isArray(p.labourPlan) ? p.labourPlan : [];
+    let labourCost = 0, labourComplete = true;
+    const fullProjectDays = projectDurationDays;
+    const fullProjectEndDate = addDays(startDate, Math.max(0, Math.ceil(fullProjectDays) - 1));
+    if (!labourPlan.length) {
+      labourComplete = false;
+      missing.push("Add a labour staffing period. Enter the workers and monthly pay needed, or enter 0 workers if the farm will use no paid labour.");
+    } else {
+      const coverage = labourPlan
+        .filter(row => parseDate(String(row.startDate || "")) && parseDate(String(row.endDate || "")))
+        .map(row => ({ start:String(row.startDate), end:String(row.endDate) }))
+        .filter(row => row.end >= startDate && row.start <= fullProjectEndDate)
+        .sort((a,b) => a.start.localeCompare(b.start));
+      let coveredThrough = "";
+      for (const interval of coverage) {
+        const intervalStart = interval.start < startDate ? startDate : interval.start;
+        if (!coveredThrough && intervalStart > startDate) {
+          labourComplete = false;
+          missing.push("Labour schedule has no staffing entry from " + startDate + " to " + addDays(intervalStart, -1) + ".");
+        } else if (coveredThrough && intervalStart > addDays(coveredThrough, 1)) {
+          labourComplete = false;
+          missing.push("Labour schedule has a gap from " + addDays(coveredThrough, 1) + " to " + addDays(intervalStart, -1) + ".");
+        }
+        if (!coveredThrough || interval.end > coveredThrough) coveredThrough = interval.end;
+      }
+      if (!coveredThrough) {
+        labourComplete = false;
+        missing.push("Labour schedule does not cover the forecast period. Add staffing dates from the project start to final batch completion.");
+      } else if (coveredThrough < fullProjectEndDate) {
+        labourComplete = false;
+        missing.push("Labour schedule ends before final batch completion. Add a staffing period through " + fullProjectEndDate + ".");
+      }
+      labourPlan.forEach((row,index) => {
+        const label = String(row.name || ("Staffing period " + (index + 1)));
+        const from = String(row.startDate || ""), to = String(row.endDate || "");
+        const workers = finite(row.workers) ? Number(row.workers) : null;
+        const monthlyPay = finite(row.monthlyPayPerWorkerUGX) ? Number(row.monthlyPayPerWorkerUGX) : null;
+        if (!parseDate(from) || !parseDate(to) || to < from) {
+          labourComplete = false;
+          missing.push(label + ": enter a valid start and end date for this staffing period.");
+          return;
+        }
+        if (workers === null || !Number.isInteger(workers) || workers < 0) {
+          labourComplete = false;
+          missing.push(label + ": enter a whole number of workers (use 0 where no paid staff are needed).");
+          return;
+        }
+        if (workers === 0) return;
+        if (monthlyPay === null || monthlyPay < 0) {
+          labourComplete = false;
+          missing.push(label + ": enter the monthly pay per worker.");
+          return;
+        }
+        const first = from < startDate ? startDate : from;
+        const last = to > fullProjectEndDate ? fullProjectEndDate : to;
+        if (last < first) return;
+        for (let date = first; date <= last; date = addDays(date, 1)) {
+          const d = parseDate(date);
+          const daysInMonth = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+          const dailyCost = workers * monthlyPay / daysInMonth;
+          labourCost += dailyCost;
+          addMonthlySpend(date, "operatingCostUGX", dailyCost, "labourCostUGX");
+        }
+      });
+    }
     const otherCosts = Array.isArray(p.otherCosts) ? p.otherCosts : [];
-    let operatingCost = 0, operatingComplete = true;
-    const completionDateForCosts=parseDate(latestHarvestDate);
-    const fullProjectDays=projectDurationDays;
-    const fullProjectEndDate=addDays(startDate,Math.max(0,Math.ceil(fullProjectDays)-1));
+    let operatingCost = labourCost, operatingComplete = labourComplete;
     const fullProjectEnd=parseDate(fullProjectEndDate);
     const months=fullProjectEnd
       ?((fullProjectEnd.getUTCFullYear()-start.getUTCFullYear())*12+(fullProjectEnd.getUTCMonth()-start.getUTCMonth())+1)
@@ -982,11 +1069,17 @@
       animalPurchaseUGX: round(row.animalPurchaseUGX),
       operatingCostUGX: round(row.operatingCostUGX),
       capitalCostUGX: round(row.capitalCostUGX),
-      totalSpendUGX: round(row.totalSpendUGX)
+      totalSpendUGX: round(row.totalSpendUGX),
+      labourCostUGX: round(row.labourCostUGX),
+      incomeUGX: round(row.incomeUGX),
+      netCashflowUGX: round(row.incomeUGX - row.totalSpendUGX)
     }));
     const ingredients = Array.from(ingredientTotals.values()).map(row => ({
       ...row, requiredKg: round(row.requiredKg, 3), estimatedCostUGX: round(row.estimatedCostUGX)
     })).sort((a, b) => b.estimatedCostUGX - a.estimatedCostUGX);
+    const monthlyIngredients = Array.from(ingredientMonthMap.values()).map(row => ({
+      ...row, requiredKg: round(row.requiredKg, 3), estimatedCostUGX: round(row.estimatedCostUGX)
+    })).sort((a,b) => a.month.localeCompare(b.month) || b.estimatedCostUGX - a.estimatedCostUGX);
 
     return {
       startDate, horizonEndDate, horizonDays: round(horizonDays, 1),
@@ -1034,6 +1127,9 @@
       projectedRevenueUGX: revenue === null ? null : round(revenue),
       projectedProfitUGX: profit === null ? null : round(profit),
       ingredientRequirements: ingredients,
+      monthlyIngredientUsage: monthlyIngredients,
+      labourCostUGX: labourComplete ? round(labourCost) : null,
+      knownLabourCostUGX: round(labourCost),
       cashflow: monthRows,
       missingInputs: Array.from(new Set(missing)),
       costComplete: investmentComplete,
