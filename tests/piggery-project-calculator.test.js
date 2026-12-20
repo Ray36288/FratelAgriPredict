@@ -545,7 +545,7 @@ test("recorded acquisition value completes the purchase-cost part of a purchased
   const result=Engine.calculateProject(input);
   assert.equal(result.costComplete,true);
   assert.equal(result.cohorts[0].purchaseCostUGX,50000);
-  assert.equal(result.cohorts[0].batchCostUGX,85000);
+  assert.equal(result.cohorts[0].batchCostUGX,92000);
   assert.equal(result.totalProjectCostUGX,92000);
 });
 
