@@ -373,6 +373,7 @@
         return quantity * Number(price);
       };
       let batchRevenueComplete = saleCount !== null;
+      // Unspecified planned-sale prices inherit the batch default; actual sales retain their recorded price.
       for (const sale of forecastSaleRows) {
         const basis = String(sale.sellingBasis || defaultBasis);
         const price = finite(sale.sellingPrice) ? Number(sale.sellingPrice) : defaultPrice;
