@@ -126,3 +126,14 @@
 .pig-project-labour-row input{width:100%;min-height:39px;padding:8px 10px;border:1px solid #d4e0d6;border-radius:8px;background:#fff;color:var(--pig-ink);font:inherit}
 @media(max-width:1000px){.pig-project-labour-row{grid-template-columns:repeat(3,minmax(0,1fr))}.pig-project-labour-row .pig-project-remove{justify-self:start}}
 @media(max-width:620px){.pig-project-report-nav{position:static}.pig-project-report-nav a{flex:1;justify-content:center}.pig-project-chart-svg{min-width:760px}.pig-project-labour-row{grid-template-columns:1fr 1fr}.pig-project-labour-row .pig-project-remove{grid-column:1/-1;justify-self:end}}
+
+/* Consultant findings: concise, evidence-linked report notes */
+.pig-project-findings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:10px}
+.pig-project-finding{min-width:0;padding:12px;border:1px solid var(--pig-line);border-radius:10px;background:#fff}
+.pig-project-finding b{display:block;color:var(--pig-deep);font-size:12px}
+.pig-project-finding p{margin:6px 0 0;color:var(--pig-muted);font-size:11px;line-height:1.55}
+.pig-project-finding ul{margin:8px 0 0;padding-left:18px;color:var(--pig-muted);font-size:10px;line-height:1.5}
+.pig-project-finding-warning{border-left:4px solid #bd8446;background:#fffdfa}
+.pig-project-finding-good{border-left:4px solid #4b8b66}
+.pig-project-finding-info{border-left:4px solid #6687a2}
+@media(max-width:700px){.pig-project-findings{grid-template-columns:1fr}}
