@@ -103,6 +103,7 @@
     const breedingIntake = p.breedingDailyIntake || {};
     const monthMap = new Map();
     const dailySpendMap = new Map();
+    const dailyIncomeMap = new Map();
     const monthCount = Math.ceil(horizonDays / 30.4375);
     const monthCursor = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1));
     for (let i = 0; i < monthCount; i++) {
@@ -187,6 +188,7 @@
       if (!(amount > 0) || !parseDate(date) || date < startDate) return;
       const row = monthlyRowFor(date);
       row.incomeUGX += amount;
+      dailyIncomeMap.set(date, (dailyIncomeMap.get(date) || 0) + amount);
     }
     function recordStageBreakdown(target, stage, priced, week, feedKg, dailyCost) {
       const stageName = String(stage?.name || "Stage not assigned");
@@ -1077,6 +1079,30 @@
       incomeUGX: round(row.incomeUGX),
       netCashflowUGX: round(row.incomeUGX - row.totalSpendUGX)
     }));
+    const cashDates = Array.from(new Set([...dailySpendMap.keys(), ...dailyIncomeMap.keys()])).sort();
+    let cumulativeCashflow = 0, peakWorkingCapitalRequirement = 0, peakWorkingCapitalDate = null;
+    let firstExpenseDate = null, firstSalesDate = null;
+    cashDates.forEach(date => {
+      const spend = dailySpendMap.get(date) || 0, income = dailyIncomeMap.get(date) || 0;
+      if (spend > 0 && !firstExpenseDate) firstExpenseDate = date;
+      if (income > 0 && !firstSalesDate) firstSalesDate = date;
+      cumulativeCashflow += income - spend;
+      if (-cumulativeCashflow > peakWorkingCapitalRequirement) {
+        peakWorkingCapitalRequirement = -cumulativeCashflow;
+        peakWorkingCapitalDate = date;
+      }
+    });
+    const additionalWorkingCapital = cashAvailable === null
+      ? null : Math.max(0, peakWorkingCapitalRequirement - cashAvailable);
+    const breakEvenSalesUnits = settings.sellingBasis === "per_kg"
+      ? (harvestPigs > 0 && Number(settings.saleWeightKg) > 0 ? harvestPigs * Number(settings.saleWeightKg) : null)
+      : (harvestPigs > 0 ? harvestPigs : null);
+    const breakEvenSalePrice = totalProjectCost !== null && breakEvenSalesUnits
+      ? totalProjectCost / breakEvenSalesUnits : null;
+    const returnOnInvestmentPercent = totalProjectCost !== null && totalProjectCost > 0 && profit !== null
+      ? profit / totalProjectCost * 100 : null;
+    const profitMarginPercent = totalProjectRevenue !== null && totalProjectRevenue > 0 && profit !== null
+      ? profit / totalProjectRevenue * 100 : null;
     const ingredients = Array.from(ingredientTotals.values()).map(row => ({
       ingredientId: row.ingredientId, name: row.name, requiredKg: round(row.requiredKg, 3),
       weightedPrice: row.priceComplete ? round(row.weightedPrice, 2) : null,
@@ -1130,6 +1156,15 @@
       spendByPeriodEndUGX: periodSpend === null ? null : round(periodSpend),
       cashAvailableUGX: cashAvailable,
       additionalFundingRequiredUGX: fundingGap === null ? null : round(fundingGap),
+      peakWorkingCapitalRequirementUGX: round(peakWorkingCapitalRequirement),
+      peakWorkingCapitalDate,
+      additionalWorkingCapitalRequiredUGX: additionalWorkingCapital === null ? null : round(additionalWorkingCapital),
+      firstExpenseDate,
+      firstSalesDate,
+      breakEvenSalePriceUGX: breakEvenSalePrice === null ? null : round(breakEvenSalePrice, 2),
+      breakEvenSalePriceUnit: settings.sellingBasis === "per_kg" ? "per kg" : "per pig",
+      returnOnInvestmentPercent: returnOnInvestmentPercent === null ? null : round(returnOnInvestmentPercent, 2),
+      profitMarginPercent: profitMarginPercent === null ? null : round(profitMarginPercent, 2),
       projectedHarvestPigs: harvestCountComplete ? harvestPigs : null,
       projectedRevenueUGX: revenue === null ? null : round(revenue),
       projectedProfitUGX: profit === null ? null : round(profit),
