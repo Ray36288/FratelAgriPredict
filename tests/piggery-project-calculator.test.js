@@ -619,6 +619,42 @@ test("offspring inherit sales assumptions from their original mother group", () 
   assert.equal(result.cohorts[0].motherSowTag,"SOW-001");
 });
 
+
+
+test("original mother batch receives its own complete reproductive feed cost", () => {
+  const input=baseInput({
+    periodValue:"7",periodUnit:"days",targetWeeks:"1",
+    littersPerSowPerYear:"2.3",pigletsPerLitter:"10"
+  });
+  input.breedingGroups=[
+    {key:"pregnantSows",label:"Pregnant sows",count:0,formulaId:"f1"},
+    {key:"lactatingSows",label:"Lactating sows",count:0,formulaId:"f1"},
+    {key:"openSows",label:"Open sows",count:0,formulaId:"f1"},
+    {key:"drySows",label:"Dry sows",count:0,formulaId:"f1"}
+  ];
+  input.formulaSelections={
+    ...input.formulaSelections,
+    "group:pregnantSows":"f1","group:lactatingSows":"f1",
+    "group:openSows":"f1","group:drySows":"f1"
+  };
+  input.motherRecords=[{
+    id:"sow-1",tag:"SOW-1",batchName:"Original Batch A",count:1,
+    status:"open",includedInForecast:true,entryDate:"2026-12-16",
+    ageWeeks:50,nextFarrowingDate:"2026-12-19",
+    expectedPigletsPerLitter:10,lactationWeeks:1
+  }];
+  input.breedingCurves={
+    gestation:[1,1,1],
+    lactation:[2,2,2,2,2,2,2]
+  };
+  input.breedingDailyIntake={openSows:1,drySows:0.5};
+  const result=Engine.calculateProject(input);
+  assert.equal(result.motherOutputs[0].motherFeedCostUGX,21000);
+  assert.equal(result.motherOutputs[0].motherFeedCostComplete,true);
+  assert.equal(result.breedingFeedCostUGX,21000);
+  assert.equal(result.motherOutputs[0].batchName,"Original Batch A");
+});
+
 test("investment decision metrics show break-even price and peak cash needed before sales", () => {
   const input=baseInput({periodValue:"7",periodUnit:"days"});
   input.currentBatches=[{id:"b1",name:"FB-001",kind:"piglets",liveCount:10,ageWeeks:0,forecastStartDate:"2026-12-16"}];
