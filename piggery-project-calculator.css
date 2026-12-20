@@ -230,3 +230,10 @@
 .pig-project-schedule-warnings li{margin:4px 0;color:#76521e;font-size:10px;line-height:1.5}
 .pig-project-schedule-warnings p{margin:5px 0 0;color:#806a48;font-size:9px}
 @media(max-width:600px){.pig-project-mother-cycle-grid{grid-template-columns:1fr}}
+
+
+/* Per-batch feeding formula selectors */
+.pig-project-batch-formulas{grid-column:1/-1;margin:8px 0;padding:10px 12px;border:1px solid #dfe9e2;border-radius:10px;background:#f7faf7}
+.pig-project-batch-formulas summary{color:#214a32;font-size:10px;font-weight:900;cursor:pointer}
+.pig-project-batch-formulas .pig-project-sales-default-grid{margin-top:9px}
+.pig-project-batch-formulas .pig-form-field select{min-width:0}
