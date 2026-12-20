@@ -220,7 +220,10 @@
         const amount=n(record.amount??record.cost??record.totalCost);
         return sum+(costTypes.has(String(record.type||""))&&record.type!=="purchase"&&amount!==null?Math.max(0,amount):0);
       },0);
-      const historicalSales=history.filter(record=>record.type==="sale");
+      // Include sales dated on the projection start date as completed transactions.
+      // The engine will post them on that date, while pre-start sales remain historical.
+      const historicalSales=records.filter(record=>record.type==="sale"&&
+        validFarmDate(String(record.date||""))&&String(record.date)<=asOf);
       const row={
         id:"farm-production-"+String(batch.id),sourceFarmId:String(batch.id),
         sourceFarmKey:"production:"+String(batch.id),name:String(batch.name||"Production batch"),
@@ -1103,6 +1106,17 @@
     statusMessage("Loaded saved plan. All farm entries belong to this independent project.", "success");
     scheduleSave();
   }
+  function refreshFarmSourceAfterFarmTypeChange() {
+    syncExistingMothersFromFarmRecords(true);
+    syncExistingProductionBatchesFromFarmRecords(true);
+    render();
+    statusMessage(
+      scenario.farmType==="new"
+        ?"New-farm mode selected. Existing Piggery Management animals are excluded from this plan."
+        :"Farm records imported. Check the opening animal groups and their dates before calculating.",
+      "success"
+    );
+  }
   function render() {
     if (!host || !scenario) return;
     normalizeMotherBatches();
@@ -1740,6 +1754,10 @@
     } else {
       syncSettingsFromInputs();
     }
+    if(target.id==="pcFarmType"){
+      refreshFarmSourceAfterFarmTypeChange();
+      return;
+    }
     refreshBreedingGroupCells();
     scheduleSave();
     recalculate(false);
@@ -1771,6 +1789,10 @@
       collectExpenseRows();
     } else {
       syncSettingsFromInputs();
+    }
+    if(target.id==="pcFarmType"){
+      refreshFarmSourceAfterFarmTypeChange();
+      return;
     }
     refreshBreedingGroupCells();
     scheduleSave();
