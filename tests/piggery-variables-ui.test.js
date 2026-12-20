@@ -185,7 +185,12 @@ test("Investment report has readable monthly graphs, source-batch analysis, and 
   assert.match(calculator, /function reportReadyForPrint/);
   assert.match(calculator, /pig-project-cover/);
   assert.match(calculator, /targetSaleAgeWeeks/);
-  assert.doesNotMatch(calculator, /Original batches|Original batch/);
+  assert.match(calculator, /farmSalesSnapshot/);
+  assert.match(calculator, /buildFarmOpeningImport/);
+  assert.match(calculator, /data-project-refresh-production/);
+  assert.match(calculator, /Original batches · breeding mothers/);
+  assert.match(calculator, /originalGroupByBatchId/);
+  assert.match(engine, /motherBatchId/);
   assert.match(engine, /cohortTargetWeeks/);
   assert.match(engine, /costRecoveryDate/);
   assert.match(calculator, /pig-project-bar-expense/);
@@ -197,7 +202,7 @@ test("Investment report has readable monthly graphs, source-batch analysis, and 
   assert.match(calculator, /returnOnInvestmentPercent/);
   assert.match(calculator, /function monthlyIngredientChart/);
   assert.match(calculator, /monthlyIngredientChart\(result\.monthlyIngredientUsage\)/);
-  assert.match(calculator, /id="pig-report-external"/);
+  assert.match(calculator, /id="pig-report-originals"/);
   assert.match(calculator, /Expected sales/);
   assert.match(calculator, /Offspring direct costs/);
   assert.match(calculator, /Mother feed cost \(forecast\)/);
