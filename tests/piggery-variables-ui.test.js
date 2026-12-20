@@ -103,7 +103,11 @@ test("Project Calculator has separate reproductive intake, cycle estimates and d
   assert.match(calculator, /breedingDailyIntake:\{ \.\.\.scenario\.breedingDailyIntake \}/);
   assert.match(calculator, /pcLittersPerSowYear/);
   assert.match(calculator, /littersPerSowPerYear/);
-  assert.match(calculator, /Litters per sow per year/);
+  assert.match(calculator, /Expected litters per sow per year/);
+  assert.match(calculator, /pcServiceAgeWeeks/);
+  assert.match(calculator, /farrowingToNextServiceWeeks/);
+  assert.match(calculator, /lactationWeeks/);
+  assert.match(calculator, /expectedPigletsPerLitter/);
   assert.match(calculator, /value=\"2.2\"/);
   assert.match(calculator, /value=\"2.3\"/);
   assert.match(calculator, /value=\"2.5\"/);
@@ -190,11 +194,13 @@ test("Investment report has readable monthly graphs, source-batch analysis, and 
   assert.match(calculator, /data-project-refresh-production/);
   assert.match(calculator, /refreshFarmSourceAfterFarmTypeChange/);
   assert.match(calculator, /String\(record\.date\)<=asOf/);
-  assert.match(calculator, /Original batches · breeding mothers/);
+  assert.match(calculator, /External batches · breeding mothers/);
   assert.match(calculator, /originalGroupByBatchId/);
   assert.match(engine, /motherBatchId/);
   assert.match(engine, /cohortTargetWeeks/);
   assert.match(engine, /costRecoveryDate/);
+  assert.match(engine, /farrowingToNextServiceWeeks/);
+  assert.match(engine, /scheduleWarnings/);
   assert.match(calculator, /pig-project-bar-expense/);
   assert.match(calculator, /pig-project-bar-income/);
   assert.match(calculator, /monthlyIncomeExpenseChart\(result\.cashflow\)/);
