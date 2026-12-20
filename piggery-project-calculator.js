@@ -93,7 +93,7 @@
         if(type==="sale"){
           const quantity=Math.max(0,Math.floor(Number(record.quantity)||0));pigsSold+=quantity;
           if(amount!==null){actualSaleCount++;if(!activeProductionIds.has(String(batch.id)))actualSalesUGX+=Math.max(0,amount);}
-        } else if(date<cutoff&&costTypes.has(type)&&amount!==null){
+        } else if(date<=cutoff&&costTypes.has(type)&&amount!==null){
           if(type==="purchase"&&activeProductionIds.has(String(batch.id)))continue;
           batchCostsUGX+=Math.max(0,amount);batchExpenseCount++;
         }
@@ -270,7 +270,7 @@
       const parentId=String(batch.motherBatchId||batch.sourceBatchId||"");
       const parentBatch=source==="farm-born"
         ?(String(batch.motherBatchName||batch.sourceBatchName||"")||parentId):"";
-      const history=records.filter(record=>validFarmDate(String(record.date||""))&&String(record.date)<asOf);
+      const history=records.filter(record=>validFarmDate(String(record.date||""))&&String(record.date)<=asOf);
       const historicalCost=history.reduce((sum,record)=>{
         const amount=n(record.amount??record.cost??record.totalCost);
         return sum+(costTypes.has(String(record.type||""))&&record.type!=="purchase"&&amount!==null?Math.max(0,amount):0);
@@ -1247,7 +1247,7 @@
       '<h3>Daily reproductive feed intake · project copy</h3><p class="pig-project-note">These day-by-day values are copied from Feed Management Variables. Edit them here to test this project; the original Variables remain unchanged. Empty days are not filled automatically.</p>'+
       '<details class="pig-project-details"><summary>Gestation intake curve · '+fmt(scenario.breedingCurves.gestation.length)+' days</summary><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Gestation age</th><th>Daily intake (kg/animal)</th><th>Equivalent</th></tr></thead><tbody>'+breedingCurveRows("gestation")+'</tbody></table></div></details>'+
       '<details class="pig-project-details"><summary>Lactation intake curve · <span data-lactation-curve-count>'+fmt(scenario.breedingCurves.lactation.length)+'</span> days</summary><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Lactation age</th><th>Daily intake (kg/animal)</th><th>Equivalent</th></tr></thead><tbody data-lactation-curve-body>'+breedingCurveRows("lactation")+'</tbody></table></div><button type="button" class="pig-project-secondary" data-extend-lactation-week>Add 7 lactation days</button></details>'+
-      '<p class="pig-project-note">This timeline uses recorded reproductive events only. Individual farrowing dates, actual weaning dates and litter outcomes are not yet connected from Piggery Management, so the calculator will not invent them. Mother lifecycle and litter-level feed projections remain incomplete until those records are available.</p>'+
+      '<p class="pig-project-note">Recorded mating and farrowing dates are fetched from Piggery Management. Future farrowings are calculated from each external batch’s age, service age, gestation duration and farrowing-to-next-service interval. Projected weaning dates follow the farmer-entered lactation duration; actual weaning dates appear only when a real weaning record exists.</p>'+
       '<div id="pigProjectMotherLifecyclePreview"><p class="pig-project-empty">Calculate the project to see each mother batch’s changing phase, age and feed requirement.</p></div><p class="pig-project-note">For lactating mothers, enter the last farrowing date. For served or pregnant mothers, enter the last mating date or expected farrowing date. For open first-time breeders, enter the current age and service age. Enter lactation duration and each batch’s farrowing-to-next-service interval. The next farrowing is calculated by adding that service interval and the gestation duration. Every farrowing creates a separately tracked internal batch with its own feed stages, formula costs and sale target.</p></section>'+
       '<section class="pig-panel"><h2>6. Ingredient price testing</h2><p>Change a price here to test this project only. The saved ingredient catalogue and feed formulas are not changed.</p><div id="pigProjectFormulaPrices">'+formulaPriceRows()+'</div><p id="pigProjectPriceStatus" class="pig-project-note" aria-live="polite">Only formulas selected above are shown here.</p></section>'+
       '<section class="pig-panel"><h2>7. New batches to purchase during this project</h2><p>Add one row per planned delivery or group of pigs. Enter the expected arrival date, number in the batch, age on arrival and quoted cost per pig. The calculator will not invent a repeating batch interval.</p><div id="pigProjectPlannedBatches">'+plannedBatchRows()+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-planned-batch>＋ Add a planned purchase batch</button>'+
