@@ -266,7 +266,7 @@ test("mother batches follow a duration-based lactation lifecycle and age forward
     lactation:Array(35).fill(0.3)
   };
   input.motherRecords=[{
-    id:"mother-batch-1",tag:"Sow group A",batchName:"Sow group A",
+    id:"mother-batch-1",sourceFarmBatchId:"mother-farm-id-01",tag:"Sow group A",batchName:"Sow group A",
     count:2,status:"open",includedInForecast:true,entryDate:"2026-06-01",
     ageWeeks:100,nextFarrowingDate:"2027-07-20",lactationWeeks:5,
     expectedPigletsPerLitter:10
@@ -278,6 +278,9 @@ test("mother batches follow a duration-based lactation lifecycle and age forward
   assert.equal(lifecycle.motherAgeAtFarrowWeeks,128.57);
   assert.equal(lifecycle.motherAgeAtWeaningWeeks,133.57);
   assert.equal(result.projectedLitters[0].expectedPiglets,20);
+  assert.equal(result.projectedLitters[0].motherBatchId,"mother-farm-id-01");
+  assert.ok(result.cohorts.some(row=>row.motherBatchId==="mother-farm-id-01"));
+  assert.ok(result.motherOutputs.some(row=>row.sourceFarmBatchId==="mother-farm-id-01"));
   assert.ok(result.breedingGroups.find(row=>row.key==="lactatingSows").projectedFeedKg>0);
   assert.ok(result.breedingGroups.find(row=>row.key==="drySows").projectedFeedKg>0);
   assert.ok(result.breedingGroups.find(row=>row.key==="pregnantSows").projectedFeedKg>0);
