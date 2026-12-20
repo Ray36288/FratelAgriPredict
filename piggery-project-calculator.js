@@ -1566,7 +1566,7 @@
     const report=$("#pigProjectReport",host); if(!report)return;
     const history=payload.actualFarmHistory||actualFarmHistory();
     const reportReady=reportReadyForPrint(result);
-    const externalBatchCount=(payload.openingBatches||[]).filter(row=>row.source!=="farm-born").length+(payload.plannedBatches||[]).length;
+    const externalBatchCount=(payload.openingBatches||[]).filter(row=>row.source==="purchased").length+(payload.plannedBatches||[]).length;
     const internalBatchCount=(payload.openingBatches||[]).filter(row=>row.source==="farm-born").length;
     const expectedPigletsBorn=Number(history.bornAlive)||0;
     const expectedPigsSold=result.projectedHarvestPigs===null?null:(Number(result.projectedHarvestPigs)||0)+(Number(history.pigsSold)||0);
@@ -1586,7 +1586,7 @@
       '<article class="is-result"><small>Expected final result</small><strong>'+money(result.projectedProfitUGX)+'</strong><span>Projected surplus / loss after costs</span></article></div>'+
       '<div class="pig-project-cover-subline"><span>Projected ROI <b>'+(result.returnOnInvestmentPercent==null?"Not complete":fmt(result.returnOnInvestmentPercent)+"%")+'</b></span><span>Break-even selling price <b>'+money(result.breakEvenSalePriceUGX)+' '+esc(result.breakEvenSalePriceUnit||"")+'</b></span><span>Peak working capital <b>'+money(result.peakWorkingCapitalRequirementUGX)+'</b></span><span>Cash available <b>'+(payload.settings.cashAvailableUGX===""||payload.settings.cashAvailableUGX==null?"Not entered":money(payload.settings.cashAvailableUGX))+'</b></span></div>'+
       '<h2>What the farm is expected to produce</h2><div class="pig-project-cover-production">'+
-      '<article><strong>'+fmt(externalBatchCount)+'</strong><span>External batches</span></article>'+
+      '<article><strong>'+fmt(externalBatchCount)+'</strong><span>Purchased external batches</span></article>'+
       '<article><strong>'+fmt(internalBatchCount)+'</strong><span>Internal farm-born batches</span></article>'+
       '<article><strong>'+fmt(expectedPigletsBorn)+'</strong><span>Piglets born already · recorded</span></article>'+
       '<article><strong>'+(expectedPigsSold===null?"Not complete":fmt(expectedPigsSold))+'</strong><span>Pigs sold · actual + projected</span></article></div>'+
@@ -1919,7 +1919,7 @@
     else if (button.hasAttribute("data-project-print")) {
       recalculate(true);
       if(!reportReadyForPrint(lastResult)){
-        statusMessage("Printing is waiting for the shared farm ledger to load. Refresh farm data before printing.","warning");
+        statusMessage("The report is not ready to print yet. Check the project start date and planning period, then calculate again.","warning");
         $("#pigProjectReport",host)?.scrollIntoView({behavior:"smooth",block:"start"});
         return;
       }
