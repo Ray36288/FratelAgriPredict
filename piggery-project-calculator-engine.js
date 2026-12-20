@@ -343,7 +343,9 @@
         const intakeRaw = intake[week - 1];
         const intakeKg = finite(intakeRaw) && Number(intakeRaw) > 0 ? Number(intakeRaw) : null;
         const stage = stageForWeek(week);
-        const formulaId = stage ? (selections["stage:" + stage.id] ?? stage.formulaId) : "";
+        const batchFormulaSelections=cohort.feedFormulaSelections||{};
+        const batchFormulaId=stage?(batchFormulaSelections["stage:"+stage.id]||batchFormulaSelections[stage.id]||""):"";
+        const formulaId = batchFormulaId || (stage ? (selections["stage:" + stage.id] ?? stage.formulaId) : "");
         const priced = selectedFormulaCost(formulaId, intakeKg === null ? "" : "Week " + week);
         const remainingShare = daysToHarvest <= 1 ? 0 : day / (daysToHarvest - 1);
         const mortalityAdjustedLive = finalPigs===null ? null : Math.max(0, Math.round(live - (live - finalPigs) * remainingShare));
@@ -764,6 +766,7 @@
           mortalityPercent:group.mortalityPercent,sellingBasis:group.sellingBasis,
           sellingPrice:group.sellingPrice,saleWeightKg:group.saleWeightKg,
           targetWeeks:group.targetWeeks,
+          feedFormulaSelections:group.offspringFormulaSelections||{},
           historicalCostUGX:0,historicalRevenueUGX:0,
           motherBatchId:group.sourceBatchId,
           motherSowId:sowIds.length===1?sowIds[0]:null,
@@ -1070,7 +1073,9 @@
         let priced = phasePricing.get(phase.key);
         if (!priced) {
           const group = groupByKey.get(phase.key) || { key: phase.key, label: summary.label };
-          const formulaId = group.formulaId || selections["group:" + phase.key] || "";
+          const motherFormulaSelections=mother.motherFormulaSelections||{};
+          const motherFormulaId=motherFormulaSelections["group:"+phase.key]||motherFormulaSelections[phase.key]||"";
+          const formulaId = motherFormulaId || group.formulaId || selections["group:" + phase.key] || "";
           priced = selectedFormulaCost(formulaId, summary.label);
           phasePricing.set(phase.key, priced);
           summary.formulaId = formulaId;
