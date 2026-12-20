@@ -853,6 +853,7 @@
       const lactationWeeks = finite(mother.lactationWeeks) && Number(mother.lactationWeeks) > 0 &&
         Number.isInteger(Number(mother.lactationWeeks)) ? Number(mother.lactationWeeks) : null;
       const lactationDays = lactationWeeks === null ? null : lactationWeeks * 7;
+      const repeatWeeks = finite(mother.farrowingToNextServiceWeeks) ? Number(mother.farrowingToNextServiceWeeks) : null;
       const farrowDates = motherFarrowingDates(mother, lifecycleThroughDate);
 
       if ((status === "pregnant" || status === "lactating") && !hasFarrowDate) {
