@@ -210,3 +210,20 @@ test("Project Calculator collects all labour rows with the multi-element selecto
   assert.match(calculator, /scenario\.labourPlan=\$\$\("\[data-labour-row\]",host\)\.map\(/);
   assert.doesNotMatch(calculator, /scenario\.labourPlan=\$\("\[data-labour-row\]",host\)\.map\(/);
 });
+
+
+test("Project Calculator records batch-specific mortality, prices and partial dated sales", () => {
+  assert.match(calculator, /data-project-sales-field/);
+  assert.match(calculator, /function salesPlanRows/);
+  assert.match(calculator, /function collectSalesPlan/);
+  assert.match(calculator, /data-add-sales-plan/);
+  assert.match(calculator, /data-sales-status/);
+  assert.match(calculator, /salesPlan:\(scenario\.salesPlan\|\|\[\]\)\.map/);
+  assert.match(calculator, /offspringSellingPrice/);
+  assert.match(calculator, /cohort\.totalBatchRevenueUGX/);
+  assert.match(calculator, /id="pig-report-sales"/);
+  assert.match(engine, /saleEvents/);
+  assert.match(engine, /remainingHarvestPigs/);
+  assert.match(engine, /mortalityPercentUsed/);
+  assert.match(engine, /historicalBatchRevenueUGX/);
+});
