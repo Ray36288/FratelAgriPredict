@@ -786,6 +786,7 @@
     }
 
     const motherLifecycle = [];
+    const motherFeedCostsById = new Map();
     const gestationExtension = gestationDays > 0 ? gestationDays : 0;
     const lifecycleThroughDate = dateAfter(forecastEndDate, gestationExtension);
     for (const mother of eligibleMotherRecords) {
@@ -873,11 +874,13 @@
         return addDays(farrowDate, -gestationDays) <= horizonEndDate;
       });
       const phasePricing = new Map();
+      let motherFeedCostUGX = 0, motherFeedCostComplete = true;
       for (let day = 0; day < forecastDays; day++) {
         const date = addDays(startDate, day);
         if (date < entryDate || count <= 0) continue;
         const phase = phaseOnDate(date, phaseFarrowDates, status, lactationDays);
         if (!phase) {
+          motherFeedCostComplete = false;
           breedingComplete = false;
           continue;
         }
@@ -913,6 +916,7 @@
           }
           if (phase.durationUnknown) {
             summary.complete = false;
+            motherFeedCostComplete = false;
             breedingComplete = false;
           }
         } else {
@@ -929,6 +933,7 @@
         }
 
         if (intakeKg === null) {
+          motherFeedCostComplete = false;
           if (day === 0) summary.dailyComplete = false;
           continue;
         }
@@ -953,6 +958,7 @@
         }
         addIngredientUsage(priced.formula, feedForDay, date);
         if (priced.cost === null) {
+          motherFeedCostComplete = false;
           summary.feedCostComplete = false;
           summary.complete = false;
           breedingComplete = false;
@@ -963,8 +969,10 @@
         if (day === 0) summary.dailyFeedCostUGX += count * intakeKg * priced.cost;
         summary.projectedFeedCostUGX += costForDay;
         breedingFeedCost += costForDay;
+        motherFeedCostUGX += costForDay;
         addMonthlySpend(date, "feedCostUGX", costForDay);
       }
+      motherFeedCostsById.set(id,{costUGX:motherFeedCostUGX,complete:motherFeedCostComplete});
     }
 
     for (const [key, summary] of reproductivePhaseSummaries) {
@@ -1044,10 +1052,14 @@
       const estimatedLitters=littersPerSowPerYear===null?null:round(littersPerSowPerYear*groupCount*days/365.25,1);
       const litterCount=hasIndividualDate?scheduled.litters*groupCount:estimatedLitters;
       const pigletCount=hasIndividualDate?scheduled.piglets:(pigletsPerYear===null?null:round(pigletsPerYear*days/365.25,1));
+      const motherFeedCost=motherFeedCostsById.get(String(mother.id||""));
       return {
         id:String(mother.id||""), tag:String(mother.tag||"Mother batch"),
         count:groupCount,batchName:String(mother.batchName||"Mother batch"), status,
-        includedInForecast:included, nextFarrowingDate:String(mother.nextFarrowingDate||"")||null,
+        includedInForecast:included,
+        motherFeedCostUGX:motherFeedCost?(motherFeedCost.complete?round(motherFeedCost.costUGX):null):(included?null:0),
+        motherFeedCostComplete:motherFeedCost?motherFeedCost.complete:!included,
+        nextFarrowingDate:String(mother.nextFarrowingDate||"")||null,
         expectedLittersInPeriod:included?litterCount:null,
         expectedPigletsPerYear:pigletsPerYear,
         expectedPigletsInPeriod:included?pigletCount:null
