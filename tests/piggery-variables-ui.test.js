@@ -192,7 +192,9 @@ test("Investment report has readable monthly graphs, source-batch analysis, and 
   assert.match(calculator, /monthlyIngredientChart\(result\.monthlyIngredientUsage\)/);
   assert.match(calculator, /id="pig-report-originals"/);
   assert.match(calculator, /Expected sales/);
-  assert.match(calculator, /Direct offspring costs/);
+  assert.match(calculator, /Offspring direct costs/);
+  assert.match(calculator, /Mother feed cost \(forecast\)/);
+  assert.match(calculator, /Direct contribution before shared overheads/);
   assert.match(calculator, /originalBatchSummary/);
   assert.match(calculator, /offspringBatches/);
   assert.match(calculator, /id="pig-report-offspring"/);
