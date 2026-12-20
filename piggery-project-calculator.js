@@ -522,7 +522,7 @@
   }
   function collectLabourPlan() {
     if(!host||!scenario)return;
-    scenario.labourPlan=$("[data-labour-row]",host).map(row=>({
+    scenario.labourPlan=$$("[data-labour-row]",host).map(row=>({
       name:row.querySelector("[data-labour-name]")?.value.trim()||"",
       startDate:row.querySelector("[data-labour-start]")?.value||"",
       endDate:row.querySelector("[data-labour-end]")?.value||"",
