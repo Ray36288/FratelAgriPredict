@@ -519,6 +519,36 @@ test("batch-specific mortality and selling price override farm-wide defaults", (
   assert.equal(result.projectedRevenueUGX,120000);
 });
 
+test("purchased current batches cannot show a complete project profit without acquisition cost", () => {
+  const input=baseInput({mortalityPercent:"0",sellingPrice:"10000"});
+  input.currentBatches=[{
+    id:"purchased-a",name:"External purchased batch",kind:"mothers",
+    liveCount:10,originalCount:10,ageWeeks:0,requiresPurchaseCost:true,
+    purchaseCostUGX:null
+  }];
+  const result=Engine.calculateProject(input);
+  assert.equal(result.costComplete,false);
+  assert.equal(result.totalProjectCostUGX,null);
+  assert.equal(result.projectedProfitUGX,null);
+  assert.ok(result.missingInputs.some(value=>value.includes("original acquisition cost")));
+  assert.equal(result.cohorts[0].batchCostUGX,null);
+});
+
+test("recorded acquisition value completes the purchase-cost part of a purchased batch", () => {
+  const input=baseInput({mortalityPercent:"0",sellingPrice:"10000"});
+  input.currentBatches=[{
+    id:"purchased-b",name:"External purchased batch",kind:"mothers",
+    liveCount:10,originalCount:10,ageWeeks:0,requiresPurchaseCost:true,
+    purchaseCostUGX:50000
+  }];
+  input.historicalFarmCostUGX=50000;
+  const result=Engine.calculateProject(input);
+  assert.equal(result.costComplete,true);
+  assert.equal(result.cohorts[0].purchaseCostUGX,50000);
+  assert.equal(result.cohorts[0].batchCostUGX,85000);
+  assert.equal(result.totalProjectCostUGX,92000);
+});
+
 test("multiple partial sales from one batch use their own dates and prices", () => {
   const input=baseInput({mortalityPercent:"10"});
   input.currentBatches=[{
