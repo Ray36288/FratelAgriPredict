@@ -1014,6 +1014,79 @@
       if (line) line.textContent = money(price === null ? null : Number(item.quantity) * price);
     }
   }
+
+  function chartMonthLabel(value) {
+    const parts=String(value||"").split("-").map(Number);
+    if(parts.length!==2||!parts[0]||!parts[1])return String(value||"");
+    return new Date(Date.UTC(parts[0],parts[1]-1,1)).toLocaleDateString("en-UG",{month:"short",year:"2-digit",timeZone:"UTC"});
+  }
+  function chartTick(value,suffix) {
+    const amount=Number(value)||0,abs=Math.abs(amount);
+    if(abs>=1000000000)return (amount/1000000000).toFixed(1)+"B"+suffix;
+    if(abs>=1000000)return (amount/1000000).toFixed(1)+"M"+suffix;
+    if(abs>=1000)return (amount/1000).toFixed(0)+"K"+suffix;
+    return Math.round(amount)+suffix;
+  }
+  function monthlyIncomeExpenseChart(rows) {
+    const data=Array.isArray(rows)?rows:[];
+    if(!data.length)return '<p class="pig-project-empty">No monthly cashflow has been calculated yet.</p>';
+    const width=Math.max(760,data.length*68+100),height=340,left=82,right=24,top=26,bottom=74;
+    const plotWidth=width-left-right,plotHeight=height-top-bottom;
+    const maxValue=Math.max(1,...data.flatMap(row=>[Number(row.totalSpendUGX)||0,Number(row.incomeUGX)||0]))*1.08;
+    let svg='<svg class="pig-project-chart-svg" viewBox="0 0 '+width+' '+height+'" role="img" aria-label="Vertical grouped bar graph comparing monthly expenses and income in Uganda shillings">';
+    for(let tick=0;tick<=4;tick++){
+      const value=maxValue*tick/4,y=top+plotHeight-plotHeight*tick/4;
+      svg+='<line x1="'+left+'" y1="'+y+'" x2="'+(width-right)+'" y2="'+y+'" class="pig-project-chart-grid"/><text x="'+(left-10)+'" y="'+(y+4)+'" text-anchor="end" class="pig-project-chart-axis">'+chartTick(value,"")+'</text>';
+    }
+    const groupWidth=plotWidth/data.length,barWidth=Math.min(24,groupWidth*.29);
+    data.forEach((row,index)=>{
+      const center=left+groupWidth*(index+.5),expense=Number(row.totalSpendUGX)||0,income=Number(row.incomeUGX)||0;
+      const expenseHeight=expense/maxValue*plotHeight,incomeHeight=income/maxValue*plotHeight;
+      const xExpense=center-barWidth-2,xIncome=center+2;
+      svg+='<rect x="'+xExpense+'" y="'+(top+plotHeight-expenseHeight)+'" width="'+barWidth+'" height="'+expenseHeight+'" rx="2" class="pig-project-bar-expense"><title>'+esc(chartMonthLabel(row.month))+' expenses: '+esc(money(expense))+'</title></rect>';
+      svg+='<rect x="'+xIncome+'" y="'+(top+plotHeight-incomeHeight)+'" width="'+barWidth+'" height="'+incomeHeight+'" rx="2" class="pig-project-bar-income"><title>'+esc(chartMonthLabel(row.month))+' income: '+esc(money(income))+'</title></rect>';
+      svg+='<text x="'+center+'" y="'+(height-42)+'" text-anchor="middle" class="pig-project-chart-month">'+esc(chartMonthLabel(row.month))+'</text>';
+    });
+    svg+='</svg>';
+    return '<div class="pig-project-chart-scroll">'+svg+'</div><div class="pig-project-chart-legend"><span><i class="pig-project-legend-expense"></i>Expenses</span><span><i class="pig-project-legend-income"></i>Income</span></div><p class="pig-project-note">Each month has two separate vertical bars. Expenses include feed, animal purchases, labour, other operating costs and capital costs. Income is recorded in the month the batch is projected to sell. Undated historical totals are kept separate rather than assigned to an invented month.</p>';
+  }
+  function monthlyIngredientChart(rows) {
+    const source=Array.isArray(rows)?rows:[];
+    if(!source.length)return '<p class="pig-project-empty">Monthly ingredient quantities are not available yet. Check feed intake, stage formulas and ingredient recipe quantities.</p>';
+    const totals=new Map();
+    source.forEach(row=>totals.set(row.name,(totals.get(row.name)||0)+(Number(row.requiredKg)||0)));
+    const ranked=Array.from(totals.entries()).sort((a,b)=>b[1]-a[1]);
+    const shown=ranked.slice(0,7).map(row=>row[0]),hasOther=ranked.length>7;
+    const series=shown.concat(hasOther?["Other ingredients"]:[]),cells=new Map();
+    source.forEach(row=>{
+      const name=shown.includes(row.name)?row.name:"Other ingredients",key=String(row.month)+"::"+name;
+      const prior=cells.get(key)||{kg:0};prior.kg+=Number(row.requiredKg)||0;cells.set(key,prior);
+    });
+    const months=Array.from(new Set(source.map(row=>row.month))).sort();
+    const monthTotals=months.map(month=>series.reduce((sum,name)=>sum+(cells.get(month+"::"+name)?.kg||0),0));
+    const width=Math.max(760,months.length*68+100),height=350,left=82,right=24,top=28,bottom=76;
+    const plotWidth=width-left-right,plotHeight=height-top-bottom,maxValue=Math.max(1,...monthTotals)*1.08;
+    const colors=["#3978a8","#d18a36","#4c956c","#8c6bb1","#c16d66","#559da3","#8b8f45","#929292"];
+    let svg='<svg class="pig-project-chart-svg" viewBox="0 0 '+width+' '+height+'" role="img" aria-label="Stacked monthly vertical bar graph showing feed ingredient quantities in kilograms">';
+    for(let tick=0;tick<=4;tick++){
+      const value=maxValue*tick/4,y=top+plotHeight-plotHeight*tick/4;
+      svg+='<line x1="'+left+'" y1="'+y+'" x2="'+(width-right)+'" y2="'+y+'" class="pig-project-chart-grid"/><text x="'+(left-10)+'" y="'+(y+4)+'" text-anchor="end" class="pig-project-chart-axis">'+chartTick(value," kg")+'</text>';
+    }
+    const groupWidth=plotWidth/months.length,barWidth=Math.min(38,groupWidth*.58);
+    months.forEach((month,index)=>{
+      const x=left+groupWidth*(index+.5)-barWidth/2;let y=top+plotHeight;
+      series.forEach((name,si)=>{
+        const value=cells.get(month+"::"+name)?.kg||0;if(!value)return;
+        const partHeight=value/maxValue*plotHeight;y-=partHeight;
+        svg+='<rect x="'+x+'" y="'+y+'" width="'+barWidth+'" height="'+partHeight+'" fill="'+colors[si%colors.length]+'" rx="1"><title>'+esc(chartMonthLabel(month))+' · '+esc(name)+': '+esc(fmt(value))+' kg</title></rect>';
+      });
+      svg+='<text x="'+(x+barWidth/2)+'" y="'+(height-44)+'" text-anchor="middle" class="pig-project-chart-month">'+esc(chartMonthLabel(month))+'</text>';
+    });
+    svg+='</svg>';
+    const legend=series.map((name,index)=>'<span><i style="background:'+colors[index%colors.length]+'"></i>'+esc(name)+'</span>').join("");
+    return '<div class="pig-project-chart-scroll">'+svg+'</div><div class="pig-project-chart-legend">'+legend+'</div><p class="pig-project-note">Each vertical bar represents one month; coloured sections show kilograms of each ingredient required. The detailed table below gives quantities, price per kg and estimated cost. Smaller ingredients are combined as “Other ingredients” in the graph but remain separate in the table.</p>';
+  }
+
   function renderReport(result, payload) {
     const report=$("#pigProjectReport",host); if(!report)return;
     const openingMotherRows=(payload.mothers||[]).map(row=>'<tr><td>'+esc(row.name||"Breeding group")+'</td><td>'+esc(row.status||"Not entered")+'</td><td>'+fmt(row.count===undefined?1:row.count)+'</td><td>'+(row.ageWeeks==null?"Not entered":fmt(row.ageWeeks)+" weeks")+'</td><td>'+esc(row.entryDate||"Not entered")+'</td><td>'+money(row.purchaseCostUGX)+'</td></tr>').join("");
