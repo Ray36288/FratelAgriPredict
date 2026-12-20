@@ -777,7 +777,7 @@
   }
   function addPlannedBatch() {
     collectPlannedBatches();
-    scenario.plannedBatches.push({id:"planned-batch-"+Date.now(),name:"",kind:"weaners",date:scenario.settings.startDate,quantity:"",ageWeeks:"",targetSaleAgeWeeks:"",unitCostUGX:"",mortalityPercent:"",sellingBasis:"",sellingPrice:"",saleWeightKg:""});
+    scenario.plannedBatches.push({id:"planned-batch-"+Date.now(),name:"",kind:"weaners",date:scenario.settings.startDate,quantity:"",ageWeeks:"",targetSaleAgeWeeks:"",unitCostUGX:"",mortalityPercent:"",sellingBasis:"",sellingPrice:"",saleWeightKg:"",feedFormulaSelections:{}});
     const target=$("#pigProjectPlannedBatches",host);
     if(target)target.innerHTML=plannedBatchRows();
     scheduleSave();recalculate(false);
