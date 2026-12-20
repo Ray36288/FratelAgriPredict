@@ -508,6 +508,7 @@
           forecastStartDate:entryDate, purchaseCostUGX:purchaseCost, requiresPurchaseCost:true,
           mortalityPercent:row.mortalityPercent,targetWeeks:row.targetSaleAgeWeeks,
           sellingBasis:row.sellingBasis,sellingPrice:row.sellingPrice,saleWeightKg:row.saleWeightKg,
+          feedFormulaSelections:row.feedFormulaSelections||{},
           historicalCostUGX:0, historicalRevenueUGX:0
         });
       });
@@ -703,7 +704,8 @@
           mother.offspringSellingBasis||settings.sellingBasis||"per_pig",
           mother.offspringSellingPrice??settings.sellingPrice??"",
           mother.offspringSaleWeightKg??settings.saleWeightKg??"",
-          mother.offspringTargetSaleAgeWeeks??settings.targetWeeks??""
+          mother.offspringTargetSaleAgeWeeks??settings.targetWeeks??"",
+          mother.offspringFormulaSelections||{}
         ]);
         const key=JSON.stringify([sourceBatchId,date,settingsSignature]);
         let group=projectedLitterGroups.get(key);
@@ -717,7 +719,8 @@
             sellingBasis:mother.offspringSellingBasis,
             sellingPrice:mother.offspringSellingPrice,
             saleWeightKg:mother.offspringSaleWeightKg,
-            targetWeeks:mother.offspringTargetSaleAgeWeeks
+            targetWeeks:mother.offspringTargetSaleAgeWeeks,
+            offspringFormulaSelections:mother.offspringFormulaSelections||{}
           };
           projectedLitterGroups.set(key,group);
         }
