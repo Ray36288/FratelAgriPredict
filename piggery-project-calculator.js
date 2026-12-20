@@ -135,6 +135,8 @@
       expectedFarrowingDate:validFarmDate(expected)?expected:"",expectedFarrowingDateEstimated:expectedEstimated,
       lastFarrowingDate:validFarmDate(lastFarrow)?lastFarrow:"",gestationWeek:n(sow.gestationWeek)??"",
       dailyFeedKgPerDay:n(sow.dailyFeedKgPerDay)??"",feedCostPerKgUGX:n(sow.feedCostPerKgUGX)??"",
+      offspringMortalityPercent:sow.offspringMortalityPercent??"",offspringSellingBasis:sow.offspringSellingBasis||"",
+      offspringSellingPrice:sow.offspringSellingPrice??"",offspringSaleWeightKg:sow.offspringSaleWeightKg??"",
       historicalLitterCount:farrowings.length,historicalBornAlive:bornAlive,
       historicalAverageBornAlive:farrowings.length?Math.round(bornAlive/farrowings.length*100)/100:"",
       identityStatus:sow.identityStatus||"confirmed"
@@ -219,7 +221,7 @@
       farmType:"operating",
       farmEstablishedDate:today(),
       motherPlans:{},mothers:[],breedingStock:[],openingBatches:[],
-      plannedBatches:[],labourPlan:[],
+      plannedBatches:[],labourPlan:[],salesPlan:[],
       settings:{
         startDate:today(),periodValue:"24",periodUnit:"months",targetWeeks:"30",
         mortalityPercent:"",newPigsPerBatch:"",firstBatchDate:today(),batchIntervalWeeks:"",
@@ -275,6 +277,7 @@
         openingBatches:Array.isArray(saved.scenario.openingBatches)?saved.scenario.openingBatches.map(row=>({...row})):[],
         plannedBatches:Array.isArray(saved.scenario.plannedBatches)?saved.scenario.plannedBatches.map(row=>({...row})):[],
         labourPlan:Array.isArray(saved.scenario.labourPlan)?saved.scenario.labourPlan.map(row=>({...row})):[],
+        salesPlan:Array.isArray(saved.scenario.salesPlan)?saved.scenario.salesPlan.map(row=>({...row})):[]
       };
     } catch (_) { scenario = fresh; }
   }
@@ -349,6 +352,31 @@
     const total=n(row?.purchaseCostUGX),count=collection==="openingBatches"?n(row?.originalCount):n(row?.count);
     return total!==null&&count!==null&&count>0?total/count:"";
   }
+  function cohortSalesDefaultsHtml(row,collection) {
+    if(!["mothers","openingBatches"].includes(collection))return "";
+    const mother=collection==="mothers";
+    const fields=mother?[
+      ["offspringMortalityPercent","Expected mortality in offspring (%)","number"],
+      ["offspringSellingBasis","Offspring sale price basis","select"],
+      ["offspringSellingPrice","Expected offspring selling price (UGX)","number"],
+      ["offspringSaleWeightKg","Expected sale weight per offspring pig (kg)","number"]
+    ]:[
+      ["mortalityPercent","Expected batch mortality (%)","number"],
+      ["sellingBasis","Sale price basis","select"],
+      ["sellingPrice","Expected selling price (UGX)","number"],
+      ["saleWeightKg","Expected sale weight per pig (kg)","number"]
+    ];
+    const label=mother?"Default sales assumptions for offspring batches from this mother group":"Sales assumptions for this production batch";
+    return '<details class="pig-project-sales-defaults"><summary>'+label+'</summary><div class="pig-project-sales-default-grid">'+fields.map(([field,title,type])=>{
+      const value=esc(row[field]??"");
+      if(type==="select"){
+        const selected=row[field]||"";
+        return '<label class="pig-form-field"><span>'+title+'</span><select data-project-sales-field="'+field+'"><option value="">Use project default</option><option value="per_pig" '+(selected==="per_pig"?"selected":"")+'>Per pig</option><option value="per_kg" '+(selected==="per_kg"?"selected":"")+'>Per kilogram</option></select></label>';
+      }
+      const max=field.toLowerCase().includes("mortality")?' max="100"':"";
+      return '<label class="pig-form-field"><span>'+title+'</span><input type="number" min="0"'+max+' step="any" data-project-sales-field="'+field+'" value="'+value+'" placeholder="Use project default"></label>';
+    }).join("")+'</div><p class="pig-project-note">Leave blank to use the farm default. Mother-group assumptions are copied to each offspring batch when it is forecast.</p></details>';
+  }
   function projectEntryRows(collection) {
     const rows=scenario[collection]||[],fields=projectEntryConfig[collection]||[];
     if(!rows.length)return '<p class="pig-project-empty">No entries yet. Use the button below to add one.</p>';
@@ -376,7 +404,8 @@
         row.historicalAverageBornAlive!==""&&row.historicalAverageBornAlive!==undefined?"Historical average live-born: "+row.historicalAverageBornAlive:""
       ].filter(Boolean).map(v=>'<span>'+esc(v)+'</span>').join(" · "):"";
       const sourceNote=imported?'<p class="pig-project-note" style="grid-column:1/-1">Farm record · read-only in the calculator. Update the original sow under Breeding & reproduction, then refresh this section.'+(details?'<br>'+details:'')+'</p>':'<button type="button" class="pig-project-remove" data-remove-project-entry="'+collection+':'+index+'">Remove</button>';
-      return '<div class="pig-project-expense-row" data-project-entry-row="'+collection+'" data-project-entry-index="'+index+'">'+controls+sourceNote+'</div>';
+      const salesDefaults=cohortSalesDefaultsHtml(row,collection);
+      return '<div class="pig-project-expense-row" data-project-entry-row="'+collection+'" data-project-entry-index="'+index+'">'+controls+sourceNote+salesDefaults+'</div>';
     }).join("");
   }
   function collectProjectEntryRows() {
@@ -384,6 +413,7 @@
       scenario[collection]=$$('[data-project-entry-row="'+collection+'"]',host).map(row=>{
         const index=Number(row.dataset.projectEntryIndex),old=(scenario[collection]||[])[index]||{},next={...old};
         projectEntryConfig[collection].forEach(([field])=>{const el=row.querySelector('[data-project-entry-field="'+field+'"]');if(el)next[field]=el.value;});
+        row.querySelectorAll("[data-project-sales-field]").forEach(el=>{next[el.dataset.projectSalesField]=el.value;});
         if(projectEntryConfig[collection].some(([field])=>field==="purchaseCostPerAnimalUGX")){
           const unit=n(next.purchaseCostPerAnimalUGX),quantity=collection==="openingBatches"?n(next.originalCount):n(next.count);
           next.purchaseCostUGX=unit===null||quantity===null?"":unit*quantity;
@@ -399,6 +429,7 @@
       ageWeeks:n(x.ageWeeks),forecastStartDate:scenario.settings.startDate,source:x.source==="farm-born"?"Farm-born":x.source==="transferred"?"Transferred":"Purchased",
       motherSowId:x.parentBreedingBatch?String(x.parentBreedingBatch):null,motherSowTag:String(x.parentBreedingBatch||""),
       purchaseCostUGX:n(x.purchaseCostUGX),requiresPurchaseCost:x.source==="purchased",
+      mortalityPercent:n(x.mortalityPercent),sellingBasis:x.sellingBasis||"",sellingPrice:n(x.sellingPrice),saleWeightKg:n(x.saleWeightKg),allowHistoricalSales:true,
       historicalCostUGX:number(x.historicalCostUGX),historicalRevenueUGX:number(x.historicalRevenueUGX),historicalSoldCount:number(x.historicalSoldCount)
     }));
   }
@@ -893,7 +924,9 @@
         farrowingDate:validFarmDate(recordedFarrowingDate)?recordedFarrowingDate:"",
         lastMatingDate:String(x.lastMatingDate||""),expectedFarrowingDate:String(x.expectedFarrowingDate||""),
         expectedFarrowingDateEstimated:x.expectedFarrowingDateEstimated===true,lastFarrowingDate:String(x.lastFarrowingDate||""),
-        gestationWeek:n(x.gestationWeek),lactationWeeks:null,expectedPigletsPerLitter:null};
+        gestationWeek:n(x.gestationWeek),lactationWeeks:null,expectedPigletsPerLitter:null,
+        offspringMortalityPercent:x.offspringMortalityPercent,offspringSellingBasis:x.offspringSellingBasis,
+        offspringSellingPrice:x.offspringSellingPrice,offspringSaleWeightKg:x.offspringSaleWeightKg};
     });
     const formulas=formulaList().map(formulaSnapshot),formulaSelections={...scenario.formulaSelections};
     BREEDING_GROUPS.forEach(([key])=>{formulaSelections["group:"+key]=scenario.breedingGroups[key]?.formulaId||"";});
@@ -911,6 +944,7 @@
       openingBatches:(scenario.openingBatches||[]).map(x=>({...x})),breedingPurchases,
       historicalFarmCostUGX:number(scenario.settings.historicalFarmCostUGX),historicalFarmRevenueUGX:number(scenario.settings.historicalFarmRevenueUGX),
       labourPlan:(scenario.labourPlan||[]).map(row=>({...row})),
+      salesPlan:(scenario.salesPlan||[]).map(row=>({...row})),
       breedingDailyIntake:{ ...scenario.breedingDailyIntake },otherCosts:scenario.otherCosts.map(x=>({...x})),capitalCosts:scenario.capitalCosts.map(x=>({...x}))};
   }
   function motherLifecyclePreviewHtml(result) {
@@ -1287,6 +1321,7 @@
       fresh.mothers = scenario.mothers || [];
       fresh.breedingStock = scenario.breedingStock || [];
       fresh.openingBatches = scenario.openingBatches || [];
+      fresh.salesPlan = scenario.salesPlan || [];
       fresh.farmType = scenario.farmType || fresh.farmType;
       fresh.farmEstablishedDate = scenario.farmEstablishedDate || fresh.farmEstablishedDate;
       fresh.priceOverrides = {};
