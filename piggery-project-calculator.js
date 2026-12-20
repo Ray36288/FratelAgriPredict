@@ -46,19 +46,13 @@
   }
   function profile() { return feed()?.getFeedingProfile?.() || {}; }
   function actualFarmHistory() {
-    const app=feed(), state=app?.state||{}, batches=Array.isArray(state.batches)?state.batches:[];
+    const state=feed()?.state||{}, batches=Array.isArray(state.batches)?state.batches:[];
     const cutoff=String(scenario?.settings?.startDate||today());
     const costTypes=new Set(["feed","expense","health","treatment","vaccination","purchase","other_cost"]);
-    const completedPlanSignatures=new Set();
-    const saleSignature=(date,quantity,amount)=>[String(date||""),String(Math.floor(Number(quantity)||0)),String(Math.round(Number(amount)||0))].join("|");
-    (scenario?.salesPlan||[]).filter(row=>String(row.status||"") === "completed").forEach(row=>{
-      const quantity=Number(row.quantity),price=n(row.sellingPrice),basis=row.sellingBasis||scenario?.settings?.sellingBasis||"per_pig";
-      const weight=n(row.saleWeightKg)||n(scenario?.settings?.saleWeightKg);
-      const amount=price===null?null:(basis==="per_kg"?(weight&&weight>0?quantity*price*weight:null):quantity*price);
-      if(amount!==null)completedPlanSignatures.add(saleSignature(row.saleDate,quantity,amount));
-    });
+    const activeProductionIds=new Set((scenario?.openingBatches||[])
+      .filter(row=>row.sourceFarmKey&&row.sourceFarmId)
+      .map(row=>String(row.sourceFarmId)));
     let batchCostsUGX=0, actualSalesUGX=0, pigsSold=0, bornAlive=0, batchExpenseCount=0, actualSaleCount=0;
-    const sourceBatchNames=new Set(batches.map(row=>String(row?.name||"").trim().toLowerCase()).filter(Boolean));
     for(const batch of batches){
       for(const record of (batch?.records||[])){
         const date=String(record.date||"");
@@ -71,52 +65,56 @@
           pigsSold+=quantity;
           if(amount!==null){
             actualSaleCount++;
-            if(!completedPlanSignatures.has(saleSignature(date,quantity,amount)))actualSalesUGX+=Math.max(0,amount);
+            // Current live batches carry their own completed sales into the cohort ledger.
+            // Closed and unrelated batches remain part of the whole-farm historical income.
+            if(!activeProductionIds.has(String(batch.id)))actualSalesUGX+=Math.max(0,amount);
           }
-        } else if(costTypes.has(type) && amount!==null && !(type==="feed"&&record.source==="piggery-feed-management")){
+        } else if(costTypes.has(type)&&amount!==null){
+          // Feed Management writes the actual consumed-feed cost to this batch record.
+          // It is a real consumed cost and must be included; ingredient purchases are
+          // procurement/inventory and are displayed separately below, not expensed again.
           batchCostsUGX+=Math.max(0,amount);batchExpenseCount++;
         }
       }
     }
-    const purchases=(Array.isArray(state.purchases)?state.purchases:[]).filter(row=>!row.voidedAt&&validFarmDate(String(row.date||""))&&String(row.date)<cutoff);
+    const purchases=(Array.isArray(state.purchases)?state.purchases:[])
+      .filter(row=>!row.voidedAt&&validFarmDate(String(row.date||""))&&String(row.date)<cutoff);
     let ingredientPurchasesUGX=0, ingredientPaidUGX=0, supplierBalanceUGX=0;
     purchases.forEach(row=>{
       const total=Math.max(0,Number(row.totalCost??(Number(row.quantity||0)*Number(row.unitPrice||0)))||0);
       const paid=row.paidAmount!==undefined?Math.max(0,Number(row.paidAmount)||0):
         (Array.isArray(row.payments)?row.payments.reduce((sum,p)=>sum+Math.max(0,Number(p.amount)||0),0):(row.paymentStatus==="Paid"?total:0));
-      ingredientPurchasesUGX+=total;ingredientPaidUGX+=Math.min(total,paid);
+      ingredientPurchasesUGX+=total;
+      ingredientPaidUGX+=Math.min(total,paid);
       supplierBalanceUGX+=Math.max(0,Number(row.balanceDue??(total-paid))||0);
     });
     let manualOpeningCosts=0,manualOpeningRevenue=0,manualOpeningSold=0;
-    (scenario?.openingBatches||[]).forEach(row=>{
-      const hasSource=sourceBatchNames.has(String(row.name||"").trim().toLowerCase());
-      if(!hasSource){
-        manualOpeningCosts+=Math.max(0,Number(row.purchaseCostUGX)||0)+Math.max(0,Number(row.historicalCostUGX)||0);
-        manualOpeningRevenue+=Math.max(0,Number(row.historicalRevenueUGX)||0);
-        manualOpeningSold+=Math.max(0,Number(row.historicalSoldCount)||0);
-      }
+    (scenario?.openingBatches||[]).filter(row=>!row.sourceFarmKey).forEach(row=>{
+      manualOpeningCosts+=Math.max(0,Number(row.purchaseCostUGX)||0)+Math.max(0,Number(row.historicalCostUGX)||0);
+      manualOpeningRevenue+=Math.max(0,Number(row.historicalRevenueUGX)||0);
+      manualOpeningSold+=Math.max(0,Number(row.historicalSoldCount)||0);
     });
     (scenario?.mothers||[]).filter(row=>!row.sourceFarmKey&&String(row.entryDate||"")<cutoff)
       .forEach(row=>{manualOpeningCosts+=Math.max(0,Number(row.purchaseCostUGX)||0);});
     (scenario?.breedingStock||[]).filter(row=>String(row.entryDate||"")<cutoff)
       .forEach(row=>{manualOpeningCosts+=Math.max(0,Number(row.purchaseCostUGX)||0);});
-    const costUGX=batchCostsUGX+ingredientPurchasesUGX+manualOpeningCosts;
+    const costUGX=batchCostsUGX+manualOpeningCosts;
     return {
-      asOfDate:cutoff, batchCostsUGX, ingredientPurchasesUGX,
-      manualOpeningCostsUGX:manualOpeningCosts, costUGX,
-      revenueUGX:actualSalesUGX+manualOpeningRevenue,
-      pigsSold:pigsSold+manualOpeningSold, bornAlive,
-      ingredientPaidUGX, supplierBalanceUGX,
-      batchExpenseCount, feedPurchaseCount:purchases.length, actualSaleCount
+      asOfDate:cutoff,batchCostsUGX,manualOpeningCostsUGX:manualOpeningCosts,costUGX,
+      revenueUGX:actualSalesUGX+manualOpeningRevenue,pigsSold:pigsSold+manualOpeningSold,bornAlive,
+      ingredientPurchasesUGX,ingredientPaidUGX,supplierBalanceUGX,
+      batchExpenseCount,feedPurchaseCount:purchases.length,actualSaleCount
     };
   }
   function actualHistorySummaryHtml() {
     const h=actualFarmHistory();
-    return '<div class="pig-project-history-strip"><div><b>'+money(h.costUGX)+'</b><span>Recorded costs before '+esc(h.asOfDate)+'</span></div>'+
-      '<div><b>'+money(h.revenueUGX)+'</b><span>Recorded sales before projection</span></div>'+
+    return '<div class="pig-project-history-strip"><div><b>'+money(h.costUGX)+'</b><span>Actual farm costs before '+esc(h.asOfDate)+'</span></div>'+
+      '<div><b>'+money(h.revenueUGX)+'</b><span>Actual sales before projection</span></div>'+
       '<div><b>'+fmt(h.pigsSold)+'</b><span>Pigs already sold</span></div>'+
-      '<div><b>'+money(h.supplierBalanceUGX)+'</b><span>Outstanding ingredient supplier balance</span></div></div>'+
-      '<p class="pig-project-note">Fetched from Piggery Management batch records and Feed Management purchases. Feed consumption entries posted automatically from Feed Management are excluded here because the ingredient purchase ledger already records that spend. Only transactions dated before the projection start are treated as historical.</p>';
+      '<div><b>'+money(h.ingredientPurchasesUGX)+'</b><span>Ingredient purchases (inventory)</span></div>'+
+      '<div><b>'+money(h.ingredientPaidUGX)+'</b><span>Paid to ingredient suppliers</span></div>'+
+      '<div><b>'+money(h.supplierBalanceUGX)+'</b><span>Outstanding supplier balance</span></div></div>'+
+      '<p class="pig-project-note">Actual pig-batch costs and sales are fetched from Piggery Management. Feed already consumed is counted from its batch cost record. Ingredient purchases are shown as stock procurement, not expensed a second time; supplier balances are shown separately. Only records dated before the projection start are treated as historical.</p>';
   }
   function reportReadyForPrint(result) {
     return !!(result && result.costComplete && result.revenueComplete &&
