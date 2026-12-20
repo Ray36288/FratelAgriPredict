@@ -683,6 +683,8 @@
         missing.push((mother.tag||"A breeding mother batch")+": enter the number of weeks from farrowing until the next service.");
       }
       if (!parseDate(rawFarrowDate) || motherPigletSize === null) continue;
+      const lactationWeeks = finite(mother.lactationWeeks) && Number(mother.lactationWeeks)>0 &&
+        Number.isInteger(Number(mother.lactationWeeks)) ? Number(mother.lactationWeeks) : null;
       const dates = motherFarrowingDates(mother, horizonEndDate);
       if(lactationWeeks!==null&&repeatWeeks!==null){
         dates.filter(date=>date<=horizonEndDate).forEach(date=>{
