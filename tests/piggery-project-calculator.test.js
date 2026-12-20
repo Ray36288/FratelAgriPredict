@@ -471,9 +471,9 @@ test("variable labour changes with staffing dates and is included in monthly far
   input.labourPlan=[{name:"Early piglet care",startDate:"2026-12-16",endDate:"2026-12-23",workers:"2",monthlyPayPerWorkerUGX:"100000"}];
   const result=Engine.calculateProject(input);
   const december=result.cashflow.find(row=>row.month==="2026-12");
-  assert.equal(result.labourCostUGX,51613);
-  assert.equal(december.labourCostUGX,51613);
-  assert.equal(december.totalSpendUGX,93613);
+  assert.equal(result.labourCostUGX,51612.9);
+  assert.equal(december.labourCostUGX,51612.9);
+  assert.equal(december.totalSpendUGX,93612.9);
   assert.equal(december.incomeUGX,100000);
   assert.equal(result.costComplete,true);
 });
@@ -484,4 +484,18 @@ test("labour remains incomplete when no staffing assumption is supplied", () => 
   const result=Engine.calculateProject(input);
   assert.equal(result.costComplete,false);
   assert.ok(result.missingInputs.some(value=>value.includes("labour staffing period")));
+});
+
+
+test("ingredient kilograms remain forecastable when an ingredient price is missing", () => {
+  const input=baseInput({periodValue:"7",periodUnit:"days"});
+  input.currentBatches=[{id:"b1",name:"FB-001",kind:"piglets",liveCount:10,ageWeeks:0,forecastStartDate:"2026-12-16"}];
+  input.priceOverrides={"f1::soy":""};
+  const result=Engine.calculateProject(input);
+  assert.equal(result.monthlyIngredientUsage.reduce((sum,row)=>sum+row.requiredKg,0),35);
+  const soy=result.monthlyIngredientUsage.find(row=>row.name==="Soy meal");
+  assert.equal(soy.requiredKg,7);
+  assert.equal(soy.weightedPrice,null);
+  assert.equal(soy.estimatedCostUGX,null);
+  assert.equal(result.costComplete,false);
 });
