@@ -556,7 +556,8 @@
     // into the dry phase. The next gestation starts from the saved gestation curve length.
     const motherRecords = Array.isArray(p.motherRecords) ? p.motherRecords : [];
     const projectedLitters = [];
-    const cycleRate = [2.2,2.3,2.5].includes(Number(settings.littersPerSowPerYear))
+    const cycleRate = finite(settings.littersPerSowPerYear) &&
+      Number(settings.littersPerSowPerYear) >= 1 && Number(settings.littersPerSowPerYear) <= 3
       ? Number(settings.littersPerSowPerYear) : null;
     const cycleDays = cycleRate === null ? null : 365.25 / cycleRate;
     const averagePiglets = finite(settings.pigletsPerLitter) && Number(settings.pigletsPerLitter)>0
@@ -573,38 +574,62 @@
     };
     const dateAfter = (date, days) => addDays(date, Math.round(days));
     const motherCountOf = mother => mother.count === undefined ? 1 : positiveInt(mother.count);
-    const motherFarrowDate = mother => String(mother.farrowingDate || mother.nextFarrowingDate || "");
+    const motherFarrowDate = mother => {
+      const status=motherStatus(mother);
+      const direct=String(mother.farrowingDate||mother.nextFarrowingDate||"");
+      if(parseDate(direct))return direct;
+      if(["pregnant","served"].includes(status)){
+        const expected=String(mother.expectedFarrowingDate||"");
+        if(parseDate(expected))return expected;
+        const mating=String(mother.lastMatingDate||"");
+        if(parseDate(mating)&&gestationDays>0)return addDays(mating,gestationDays);
+        return "";
+      }
+      const lastFarrow=String(mother.lastFarrowingDate||"");
+      if(parseDate(lastFarrow))return lastFarrow;
+      if(status==="dry")return "";
+      if(!["open","uncertain"].includes(status))return "";
+      const age=finite(mother.ageWeeks)?Number(mother.ageWeeks):null;
+      const serviceAge=finite(mother.serviceAgeWeeks)?Number(mother.serviceAgeWeeks):
+        (finite(settings.serviceAgeWeeks)?Number(settings.serviceAgeWeeks):null);
+      if(age===null||serviceAge===null||gestationDays<=0)return "";
+      const entryDate=String(mother.entryDate||startDate);
+      const baseline=entryDate>startDate?entryDate:startDate;
+      const ageAtBaseline=age;
+      const daysToService=Math.max(0,Math.ceil((serviceAge-ageAtBaseline)*7));
+      return addDays(addDays(baseline,daysToService),gestationDays);
+    };
     const motherStatus = mother => String(mother.status || "unclassified").toLowerCase();
 
     function motherFarrowingDates(mother, throughDate) {
-      const rawDate = motherFarrowDate(mother);
-      if (!parseDate(rawDate)) return [];
-      const status = motherStatus(mother);
-      const isCurrentlyLactating = status === "lactating";
-      const entryDate = String(mother.entryDate || startDate);
-      let firstCycleIndex = 0;
-      if (!isCurrentlyLactating) {
-        const lowerBound = entryDate > startDate ? entryDate : startDate;
-        if (rawDate < lowerBound) {
-          if (cycleDays === null) return [];
-          let found = false;
-          for (let i = 1; i <= 500; i++) {
-            const candidate = dateAfter(rawDate, cycleDays * i);
-            if (candidate >= lowerBound) {
-              firstCycleIndex = i;
-              found = true;
-              break;
-            }
+      const rawDate=motherFarrowDate(mother);
+      if(!parseDate(rawDate))return [];
+      const status=motherStatus(mother);
+      const isCurrentlyLactating=status==="lactating";
+      const entryDate=String(mother.entryDate||startDate);
+      const restWeeks=finite(mother.farrowingToNextServiceWeeks)
+        ?Number(mother.farrowingToNextServiceWeeks):null;
+      const repeatCycleDays=restWeeks!==null&&restWeeks>=1&&Number.isInteger(restWeeks)&&gestationDays>0
+        ?restWeeks*7+gestationDays:null;
+      let firstCycleIndex=0;
+      if(!isCurrentlyLactating){
+        const lowerBound=entryDate>startDate?entryDate:startDate;
+        if(rawDate<lowerBound){
+          if(repeatCycleDays===null)return [];
+          let found=false;
+          for(let i=1;i<=500;i++){
+            const candidate=dateAfter(rawDate,repeatCycleDays*i);
+            if(candidate>=lowerBound){firstCycleIndex=i;found=true;break;}
           }
-          if (!found) return [];
+          if(!found)return [];
         }
       }
-      const dates = [];
-      for (let i = firstCycleIndex; i < firstCycleIndex + 500; i++) {
-        const candidate = dateAfter(rawDate, cycleDays === null ? 0 : cycleDays * i);
-        if (candidate > throughDate) break;
+      const dates=[];
+      for(let i=firstCycleIndex;i<firstCycleIndex+500;i++){
+        const candidate=dateAfter(rawDate,repeatCycleDays===null?0:repeatCycleDays*i);
+        if(candidate>throughDate)break;
         dates.push(candidate);
-        if (cycleDays === null) break;
+        if(repeatCycleDays===null)break;
       }
       return dates;
     }
@@ -628,13 +653,12 @@
       }
       if (!parseDate(rawFarrowDate)) {
         mothersWithoutFarrowDate += motherCount;
-        if (status === "pregnant" || status === "lactating") {
-          missing.push((mother.tag || "A breeding mother batch") +
-            (status === "lactating"
-              ? ": enter the last farrowing date to calculate its lactation period."
-              : ": enter the expected farrowing date to calculate gestation feeding."));
-        } else if (cycleRate !== null) {
-          missing.push((mother.tag || "A breeding mother batch") + ": enter the next expected farrowing date to project future litters.");
+        if (status === "pregnant" || status === "served") {
+          missing.push((mother.tag || "A breeding mother batch") + ": enter its last mating date or expected farrowing date.");
+        } else if (status === "lactating" || status === "dry") {
+          missing.push((mother.tag || "A breeding mother batch") + ": enter its last farrowing date.");
+        } else {
+          missing.push((mother.tag || "A breeding mother batch") + ": enter its service age and current age, or its last farrowing date, to calculate the first/next farrowing.");
         }
       }
 
@@ -645,7 +669,14 @@
         missing.push((mother.tag || "A breeding mother batch") + ": enter expected live-born piglets per mother per litter.");
       }
 
-      if (cycleRate === null) continue;
+      if (cycleRate === null) {
+        missing.push((mother.tag || "A breeding mother batch") + ": enter the expected litters per sow per year (between 1.0 and 3.0).");
+        continue;
+      }
+      const repeatWeeks=finite(mother.farrowingToNextServiceWeeks)?Number(mother.farrowingToNextServiceWeeks):null;
+      if(repeatWeeks===null||!Number.isInteger(repeatWeeks)||repeatWeeks<1){
+        missing.push((mother.tag||"A breeding mother batch")+": enter the number of weeks from farrowing until the next service.");
+      }
       if (!parseDate(rawFarrowDate) || motherPigletSize === null) continue;
       const dates = motherFarrowingDates(mother, horizonEndDate);
       dates.forEach((date, index) => {
@@ -807,6 +838,7 @@
 
     const motherLifecycle = [];
     const motherFeedCostsById = new Map();
+    const scheduleWarnings = [];
     const gestationExtension = gestationDays > 0 ? gestationDays : 0;
     const lifecycleThroughDate = dateAfter(forecastEndDate, gestationExtension);
     for (const mother of eligibleMotherRecords) {
@@ -830,16 +862,20 @@
         breedingComplete = false;
         missing.push((mother.tag || "A breeding mother batch") + ": enter the planned lactation duration in whole weeks, counted from farrowing.");
       }
-      if (farrowDates.length > 1 && cycleDays !== null && gestationDays > 0 && lactationDays !== null &&
-          cycleDays < gestationDays + lactationDays) {
-        const overlapDays = Math.ceil(gestationDays + lactationDays - cycleDays);
-        breedingComplete = false;
-        missing.push((mother.tag || "A breeding mother batch") + ": the selected " +
-          String(cycleRate) + " litters per sow per year gives an estimated " +
-          String(Math.round(cycleDays)) + "-day farrowing interval, shorter than the " +
-          String(gestationDays) + " gestation days plus " + String(lactationDays) +
-          " planned lactation days. This overlaps by about " + String(overlapDays) +
-          " day(s); adjust the lactation duration or reproductive cycle rate.");
+      if(farrowDates.length>1&&repeatWeeks!==null&&gestationDays>0){
+        if(lactationWeeks!==null&&repeatWeeks<lactationWeeks){
+          breedingComplete=false;
+          missing.push((mother.tag||"A breeding mother batch")+": the farrowing-to-next-service interval ("+repeatWeeks+
+            " weeks) is shorter than the planned lactation period ("+lactationWeeks+
+            " weeks). Increase the interval or revise lactation duration.");
+        }
+        const intervalImpliedRate=365.25/(gestationDays+repeatWeeks*7);
+        if(cycleRate!==null&&Math.abs(intervalImpliedRate-cycleRate)>0.25){
+          scheduleWarnings.push((mother.tag||"A breeding mother batch")+": the "+repeatWeeks+
+            "-week farrowing-to-next-service interval implies about "+intervalImpliedRate.toFixed(2)+
+            " litters per sow per year, while the farm target is "+cycleRate.toFixed(2)+
+            ". The dated schedule drives the batch count; review the difference from the annual target.");
+        }
       }
       if ((status === "pregnant" || status === "lactating") && !gestationDays) {
         breedingComplete = false;
@@ -1065,8 +1101,9 @@
         ?Number(mother.expectedPigletsPerLitter):pigletsPerLitter;
       const pigletsPerYear = included && littersPerSowPerYear!==null && sowLitterSize!==null
         ? round(littersPerSowPerYear*sowLitterSize*groupCount,1) : null;
-      const hasIndividualDate=!!(mother.nextFarrowingDate&&parseDate(mother.nextFarrowingDate));
       const scheduled=scheduledLitterSummary.get(String(mother.id||""))||{litters:0,piglets:0};
+      const firstScheduledDate=motherFarrowingDates(mother,horizonEndDate).find(date=>date>=startDate)||"";
+      const hasIndividualDate=!!parseDate(firstScheduledDate);
       const joined=String(mother.entryDate||startDate),from=joined>startDate?joined:startDate;
       const days=parseDate(from)&&parseDate(horizonEndDate)?Math.max(0,(parseDate(horizonEndDate)-parseDate(from))/DAY_MS+1):0;
       const estimatedLitters=littersPerSowPerYear===null?null:round(littersPerSowPerYear*groupCount*days/365.25,1);
@@ -1080,7 +1117,7 @@
         includedInForecast:included,
         motherFeedCostUGX:motherFeedCost?(motherFeedCost.complete?round(motherFeedCost.costUGX):null):(included?null:0),
         motherFeedCostComplete:motherFeedCost?motherFeedCost.complete:!included,
-        nextFarrowingDate:String(mother.nextFarrowingDate||"")||null,
+        nextFarrowingDate:firstScheduledDate||null,
         expectedLittersInPeriod:included?litterCount:null,
         expectedPigletsPerYear:pigletsPerYear,
         expectedPigletsInPeriod:included?pigletCount:null
@@ -1345,6 +1382,7 @@
       knownLabourCostUGX: round(labourCost),
       cashflow: monthRows,
       missingInputs: Array.from(new Set(missing)),
+      scheduleWarnings,
       costComplete: investmentComplete,
       revenueComplete: revenueComplete && revenue !== null,
       formulaSummaries: Array.from(formulas.values()).map(formula => ({
