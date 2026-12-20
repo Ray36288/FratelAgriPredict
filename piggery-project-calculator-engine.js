@@ -1197,10 +1197,6 @@
     const cashAvailable = finite(settings.cashAvailableUGX) ? Number(settings.cashAvailableUGX) : null;
     const fundingGap = totalInvestment === null || cashAvailable === null ? null : Math.max(0, totalInvestment - cashAvailable);
 
-    if (settings.sellingBasis === "per_kg" && !(number(settings.saleWeightKg) > 0)) {
-      revenueComplete = false;
-      missing.push("Enter expected sale weight per pig to calculate sales by kilogram.");
-    }
     const unmatchedSales = (Array.isArray(p.salesPlan) ? p.salesPlan : []).filter(row =>
       !processedCohortIds.has(String(row.batchId || "")));
     unmatchedSales.forEach(row => {
