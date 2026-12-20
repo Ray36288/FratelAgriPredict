@@ -15,7 +15,7 @@
     const date = new Date();
     return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
   };
-  const ACTIVE = new Set(["piglets", "weaners", "growers", "finishers"]);
+  const ACTIVE = new Set(["piglets", "weaners", "growers", "finishers", "mothers"]);
   const BREEDING_GROUPS = [
     ["boars", "Breeding boars"], ["gilts", "Replacement gilts"],
     ["openSows", "Open / served sows"], ["pregnantSows", "Pregnant sows"],
@@ -255,7 +255,7 @@
   }
   function buildFarmOpeningImport() {
     const sourceBatches=(feed()?.state?.batches||[]).filter(batch=>
-      batch&&["piglets","weaners","growers","finishers"].includes(String(batch.kind||""))&&
+      batch&&["piglets","weaners","growers","finishers","mothers"].includes(String(batch.kind||""))&&
       !["closed","completed","archived"].includes(String(batch.status||"active").toLowerCase()));
     const asOf=String(scenario?.settings?.startDate||today()),rows=[],sales=[],warnings=[];
     let liveAnimals=0,plannedAnimals=0,activeBatchCount=0;
@@ -347,8 +347,8 @@
     const s=scenario?.farmProductionSourceSummary;
     if(!s)return '<p class="pig-project-note">Checking current production batches…</p>';
     if(s.newFarmMode)return '<p class="pig-project-note">New-farm plan selected. Existing production batches are not included in this opening position.</p>';
-    if(!s.hasFarmProductionBatches)return '<p class="pig-project-note">No active piglet, weaner, grower or finisher batches were found in Piggery Management. Add a project-only batch below only when it is not already in farm records.</p>';
-    return '<div class="pig-project-source-summary"><b>Production batches imported from Piggery Management</b><span>'+fmt(s.liveAnimals)+' live pigs · '+fmt(s.plannedAnimals)+' planned arrivals · '+fmt(s.batchCount)+' batch records</span><small>Batch age, live count, origin, historical costs and completed sales are imported from dated farm records.</small><button type="button" class="pig-btn pig-btn-outline" data-project-refresh-production>Refresh production batches</button></div>'+
+    if(!s.hasFarmProductionBatches)return '<p class="pig-project-note">No active pig batches, including purchased mature pigs, were found in Piggery Management. Add a project-only batch below only when it is not already in farm records.</p>';
+    return '<div class="pig-project-source-summary"><b>Purchased and farm-born batches imported from Piggery Management</b><span>'+fmt(s.liveAnimals)+' live pigs · '+fmt(s.plannedAnimals)+' planned arrivals · '+fmt(s.batchCount)+' batch records</span><small>Batch age, live count, origin, historical costs and completed sales are imported from dated farm records. Enter a project age where the farm register has none.</small><button type="button" class="pig-btn pig-btn-outline" data-project-refresh-production>Refresh production batches</button></div>'+
       (s.warnings||[]).map(item=>'<p class="pig-project-note" role="status">'+esc(item)+'</p>').join("");
   }
   function latestSowEvent(batch,sow,type) {
@@ -656,7 +656,7 @@
       const imported=!!row.sourceFarmKey;
       const controls=fields.map(([field,label,type,options])=>{
         const rawValue=field==="purchaseCostPerAnimalUGX"?acquisitionUnitValue(row,collection):row[field];
-        const value=esc(rawValue??""),locked=imported?" disabled":"";
+        const value=esc(rawValue??""),locked=imported&&field!=="ageWeeks"?" disabled":"";
         if(type==="select")return '<label class="pig-form-field"><span>'+label+'</span><select data-project-entry-field="'+field+'"'+locked+'>'+(options||[]).map(option=>{const [v,t]=option.split(":");return '<option value="'+v+'" '+(String(row[field]||"")===v?"selected":"")+'>'+t+'</option>';}).join("")+'</select></label>';
         const numeric=type==="number",step=field==="count"?"1":"any",minimum=field==="count"?"1":"0";
         return '<label class="pig-form-field"><span>'+label+'</span><input type="'+type+'" '+(numeric?'min="'+minimum+'" step="'+step+'"':'')+' data-project-entry-field="'+field+'" value="'+value+'"'+locked+'></label>';
@@ -1319,7 +1319,7 @@
       if(!validCount(row.liveCount))entryMissing.push(label+": enter the number of live pigs at the project start.");
       if(validCount(row.originalCount)&&validCount(row.liveCount)&&Number(row.liveCount)>Number(row.originalCount))entryMissing.push(label+": live pigs cannot exceed the original batch count.");
       if(n(row.ageWeeks)===null||Number(row.ageWeeks)<0)entryMissing.push(label+": enter the pigs' current age in weeks.");
-      if(row.source==="purchased"&&n(row.purchaseCostPerAnimalUGX)===null)entryMissing.push(label+": enter the original acquisition cost per animal, or select a different origin.");
+      if(row.source==="purchased"&&!row.sourceFarmKey&&n(row.purchaseCostPerAnimalUGX)===null)entryMissing.push(label+": enter the original acquisition cost per animal.");
       if(row.source==="farm-born"&&!String(row.parentBreedingBatch||"").trim())entryMissing.push(label+": enter the parent breeding batch for traceability.");
     });
     (scenario.plannedBatches||[]).forEach((row,index)=>{
