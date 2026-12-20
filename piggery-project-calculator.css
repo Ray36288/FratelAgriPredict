@@ -219,3 +219,14 @@
  .pig-project-cover{min-height:9.1in}
  .pig-project-cover-footnote{margin-bottom:20px}
 }
+
+
+/* Mother-batch reproductive planning inputs */
+.pig-project-mother-cycle-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;padding:12px;margin:8px 0;border:1px solid #e1ebe4;border-radius:10px;background:#f8fbf8}
+.pig-project-mother-cycle-grid .pig-form-field{min-width:0}
+.pig-project-schedule-warnings{border-left:4px solid #c08a38;background:#fffaf1}
+.pig-project-schedule-warnings>b{display:block;color:#76521e;font-size:12px}
+.pig-project-schedule-warnings ul{margin:8px 0 6px;padding-left:20px}
+.pig-project-schedule-warnings li{margin:4px 0;color:#76521e;font-size:10px;line-height:1.5}
+.pig-project-schedule-warnings p{margin:5px 0 0;color:#806a48;font-size:9px}
+@media(max-width:600px){.pig-project-mother-cycle-grid{grid-template-columns:1fr}}
