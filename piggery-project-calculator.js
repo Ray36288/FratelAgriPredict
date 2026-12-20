@@ -622,7 +622,7 @@
       ["name","Batch name / reference","text"],["kind","Animal category","select",["boars:Breeding boars","gilts:Replacement gilts"]],["count","Number of animals","number"],["ageWeeks","Average age (weeks)","number"],["entryDate","Date joined / planned arrival","date"],["purchaseCostPerAnimalUGX","Acquisition cost per animal (UGX)","number"]
     ],
     openingBatches:[
-      ["name","Batch name / reference","text"],["kind","Animal stage","select",["piglets:Piglets","weaners:Weaners","growers:Growers","finishers:Finishers"]],
+      ["name","Batch name / reference","text"],["kind","Animal stage","select",["piglets:Piglets","weaners:Weaners","growers:Growers","finishers:Finishers","mothers:Mature pigs (fattening)"]],
       ["source","Origin","select",["purchased:Purchased","farm-born:Born on farm","transferred:Transferred"]],
       ["originalCount","Original number of animals","number"],["liveCount","Live animals at project start","number"],["ageWeeks","Current age (weeks)","number"],
       ["date","Date started / entered stage","date"],["parentBreedingBatch","Parent breeding batch (if farm-born)","text"],["purchaseCostUGX","Original animal purchase cost (UGX)","number"],
@@ -1415,7 +1415,7 @@
           metric("Expected total sales",money(result.totalProjectRevenueUGX),result.revenueComplete?(result.projectedHarvestPigs==null?"Harvest count incomplete":fmt(result.projectedHarvestPigs)+" future pigs at sale"):"Add selling price and mortality to complete the sales estimate") +
           metric("Expected result from start to finish",money(result.projectedProfitUGX),"Recorded sales + expected sales − recorded and future costs") +
           metric("Animals expected at harvest",result.projectedHarvestPigs==null?"Not complete":fmt(result.projectedHarvestPigs),"Enter expected mortality to calculate sale numbers") +
-          metric("Projected offspring batches",fmt(result.projectedLitterBatchCount||0),"Future litters with a recorded next-farrowing date") +
+          metric("Production batches",fmt(result.projectedGrowOutBatchCount),fmt(result.currentBatchCount)+" current · "+fmt(result.plannedBatchCount)+" planned purchases") +
           '</div><div class="pig-project-inline-summary"><span>Farm established: <b>'+esc(scenario.farmEstablishedDate||"Not recorded")+'</b></span><span>Forecast finishes: <b>'+esc(result.projectEndDate)+'</b></span><span>Projected feed: <b>'+fmt(result.totalKnownFeedKg)+' kg</b></span><span>Funding gap: <b>'+money(result.additionalFundingRequiredUGX)+'</b></span></div>' +
           (result.mothersWithoutFarrowDate?'<p class="pig-project-note">'+fmt(result.mothersWithoutFarrowDate)+' mother(s) have no next-farrowing date. Their dates were not guessed, so their future litters are not yet included as dated batches.</p>':"")+
           (result.mothersWithoutLitterSize?'<p class="pig-project-note">'+fmt(result.mothersWithoutLitterSize)+' mother(s) still need an expected live-born piglet count per litter. Their offspring batches are not forecast until this is entered.</p>':"")+
