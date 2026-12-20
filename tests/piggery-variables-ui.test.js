@@ -97,53 +97,25 @@ test("Project Calculator edits a private copy of Variables without writing to th
   assert.doesNotMatch(calculator, /scenario\.growOutIntake = fresh\.growOutIntake/);
 });
 
-test("Project Calculator has separate reproductive intake, cycle estimates and detailed report sections", () => {
-  assert.match(calculator, /data-breeding-intake=/);
-  assert.match(calculator, /scenario\.breedingDailyIntake\[key\]=raw===""\?"":Number\(raw\)/);
-  assert.match(calculator, /breedingDailyIntake:\{ \.\.\.scenario\.breedingDailyIntake \}/);
-  assert.match(calculator, /pcLittersPerSowYear/);
-  assert.match(calculator, /littersPerSowPerYear/);
-  assert.match(calculator, /Expected litters per sow per year/);
-  assert.match(calculator, /pcServiceAgeWeeks/);
-  assert.match(calculator, /farrowingToNextServiceWeeks/);
-  assert.match(calculator, /lactationWeeks/);
-  assert.match(calculator, /expectedPigletsPerLitter/);
-  assert.match(calculator, /type="number" min="1" max="3" step="0.1"/);
-  assert.match(calculator, /pigletsPerLitter:""/);
-  assert.match(calculator, /Expected piglets in period/);
-  assert.match(calculator, /Piglets per sow in period/);
-  assert.match(calculator, /Expected piglet production by breeding group/);
-  assert.match(calculator, /motherOutputs/);
-  assert.match(calculator, /motherRecords/);
-  assert.doesNotMatch(calculator, /Farrowing and lactation plan by mother batch/);
-  assert.doesNotMatch(calculator, /data-mother-farrow-date=|data-mother-lactation-weeks=|data-mother-litter-size=/);
-  assert.match(calculator, /feed\(\)\?\.state\?\.batches/);
-  assert.match(calculator, /batch\.sows/);
-  assert.match(calculator, /sourceFarmSowId/);
-  assert.match(calculator, /lastFarrowingDate/);
-  assert.match(calculator, /lastMatingDate/);
-  assert.match(calculator, /historicalAverageBornAlive/);
-  assert.match(calculator, /data-project-refresh-mothers/);
-  assert.match(calculator, /Farm record · read-only in the calculator/);
-  assert.doesNotMatch(calculator, /Mother reproductive events are not yet connected to this calculator as farm records/);
-  assert.match(calculator, /Age source:/);
-  assert.match(calculator, /farrowingDate:validFarmDate/);
-  assert.match(calculator, /lactationWeeks:n\(x\.lactationWeeks\),expectedPigletsPerLitter:n\(x\.expectedPigletsPerLitter\)/);
-  assert.match(calculator, /farrowingToNextServiceWeeks:n\(x\.farrowingToNextServiceWeeks\)/);
-  assert.match(calculator, /data-breeding-curve=/);
-  assert.match(calculator, /data-extend-lactation-week/);
-  assert.match(calculator, /Mother reproductive lifecycle timeline/);
-  assert.match(calculator, /the original Variables remain unchanged/);
-  assert.match(calculator, /breedingCurves/);
-  assert.match(calculator, /expectedPigletsPerMotherInPeriod/);
-  assert.match(calculator, /Reproductive output and feed budget/);
-  assert.match(calculator, /Stage cost \/ harvested pig/);
-  assert.match(calculator, /Direct cost \/ pig sold/);
-  assert.match(calculator, /Total mothers on farm/);
-  assert.match(calculator, /Grow-out feed expenditure by batch and stage/);
-  assert.ok(calculator.indexOf("Daily feed intake sheet · calculator copy") > calculator.indexOf("Monthly cashflow detail"));
-  assert.doesNotMatch(calculator, /Calculation warnings and missing information/);
-  assert.doesNotMatch(calculator, /Inputs still needed/);
+test("Project Calculator treats external batches as purchased fattening groups, not breeders", () => {
+  assert.match(calculator, /External batches bought for fattening and sale/);
+  assert.match(calculator, /Mature pigs \\(fattening\\)/);
+  assert.match(calculator, /migrateLegacyMotherBatchesToFattening/);
+  assert.match(calculator, /scenario\\.mothers=\\[\\]/);
+  assert.match(calculator, /currentBatches,breedingGroups:groups,motherRecords,breedingCurves:\\{gestation:\\[\\],lactation:\\[\\]\\}/);
+  assert.match(calculator, /requiresPurchaseCost:row\\.source==="purchased"/);
+  assert.match(calculator, /purchaseCostRecordedInHistory/);
+  assert.match(calculator, /missingImportedPurchaseCost/);
+  const renderStart = calculator.indexOf("function render()");
+  const renderEnd = calculator.indexOf("function updateFormulaPriceSection", renderStart);
+  const inputScreen = calculator.slice(renderStart, renderEnd);
+  assert.doesNotMatch(inputScreen, /Last mating date|First service age|Expected litters per sow|Mother reproductive lifecycle/);
+  assert.match(calculator, /id="pig-report-external"/);
+  assert.match(calculator, /id="pig-report-internal"/);
+  assert.doesNotMatch(calculator, /id="pig-report-originals"|id="pig-report-offspring"/);
+  assert.match(calculator, /Provisional report · inputs incomplete/);
+  assert.match(engine, /currentBatchPurchaseCostsComplete/);
+  assert.match(engine, /enter its original acquisition cost/);
 });
 
 test("Variables are cloud-backed and the refreshed calculator scripts are loaded", () => {
@@ -182,7 +154,7 @@ test("Feed Management refresh waits for pending Variables autosave before reload
 });
 
 
-test("Investment report has readable monthly graphs, source-batch analysis, and variable staffing", () => {
+test("Investment report separates bought and farm-born batches and discloses incomplete projections", () => {
   assert.match(calculator, /function monthlyIncomeExpenseChart/);
   assert.match(calculator, /function actualFarmHistory/);
   assert.match(calculator, /function reportReadyForPrint/);
@@ -191,56 +163,40 @@ test("Investment report has readable monthly graphs, source-batch analysis, and 
   assert.match(calculator, /farmSalesSnapshot/);
   assert.match(calculator, /buildFarmOpeningImport/);
   assert.match(calculator, /data-project-refresh-production/);
-  assert.match(calculator, /motherFormula:/);
-  assert.match(calculator, /offspringFormula:/);
   assert.match(calculator, /feedFormula:/);
   assert.match(calculator, /data-planned-feed-formula/);
-  assert.match(engine, /batchFormulaSelections/);
   assert.match(engine, /feedFormulaSelections/);
   assert.match(calculator, /refreshFarmSourceAfterFarmTypeChange/);
-  assert.match(calculator, /String\(record\.date\)<=asOf/);
-  assert.match(calculator, /loadPortfolioData\(false\)/);
+  assert.match(calculator, /String\\(record\\.date\\)<=asOf/);
+  assert.match(calculator, /loadPortfolioData\\(false\\)/);
   assert.match(calculator, /sharedFarmExpensesUGX/);
   assert.match(calculator, /piggeryLedgerExpensesUGX/);
   assert.match(calculator, /portfolioHistoryOwner===ownerId/);
   assert.match(calculator, /portfolioHistoryRequestOwner/);
-  assert.match(calculator, /sharedFarmExpensesUGX/);
   assert.match(calculator, /ingredientPurchasesUGX/);
-  assert.doesNotMatch(calculator, /Mother lifecycle and litter-level feed projections remain incomplete/);
-  assert.match(calculator, /External batches · breeding mothers/);
-  assert.match(calculator, /originalGroupByBatchId/);
-  assert.match(engine, /motherBatchId/);
-  assert.match(engine, /cohortTargetWeeks/);
-  assert.match(engine, /costRecoveryDate/);
-  assert.match(engine, /farrowingToNextServiceWeeks/);
-  assert.match(engine, /scheduleWarnings/);
   assert.match(calculator, /pig-project-bar-expense/);
   assert.match(calculator, /pig-project-bar-income/);
-  assert.match(calculator, /monthlyIncomeExpenseChart\(result\.cashflow\)/);
+  assert.match(calculator, /monthlyIncomeExpenseChart\\(result\\.cashflow\\)/);
   assert.match(calculator, /consultantFindingsHtml/);
   assert.match(calculator, /peakWorkingCapitalRequirementUGX/);
   assert.match(calculator, /breakEvenSalePriceUGX/);
   assert.match(calculator, /returnOnInvestmentPercent/);
   assert.match(calculator, /function monthlyIngredientChart/);
-  assert.match(calculator, /monthlyIngredientChart\(result\.monthlyIngredientUsage\)/);
-  assert.match(calculator, /id="pig-report-originals"/);
+  assert.match(calculator, /monthlyIngredientChart\\(result\\.monthlyIngredientUsage\\)/);
+  assert.match(calculator, /id="pig-report-external"/);
+  assert.match(calculator, /id="pig-report-internal"/);
   assert.match(calculator, /Expected sales/);
-  assert.match(calculator, /Offspring direct costs/);
-  assert.match(calculator, /Mother feed cost \(forecast\)/);
-  assert.match(calculator, /Direct contribution before shared overheads/);
-  assert.match(calculator, /originalBatchSummary/);
-  assert.match(calculator, /offspringBatches/);
-  assert.match(calculator, /id="pig-report-offspring"/);
   assert.match(calculator, /projectedRevenueUGX/);
   assert.match(calculator, /projectedBatchProfitUGX/);
   assert.match(calculator, /data-labour-workers/);
   assert.match(calculator, /monthlyPayPerWorkerUGX/);
   assert.match(calculator, /purchaseCostPerAnimalUGX/);
+  assert.match(calculator, /purchaseCostRecordedInHistory/);
   assert.match(engine, /monthlyIngredientUsage/);
   assert.match(engine, /incomeUGX/);
   assert.match(engine, /labourCostUGX/);
+  assert.match(engine, /currentBatchPurchaseCostsComplete/);
 });
-
 
 test("Project Calculator collects all labour rows with the multi-element selector", () => {
   assert.match(calculator, /scenario\.labourPlan=\$\$\("\[data-labour-row\]",host\)\.map\(/);
