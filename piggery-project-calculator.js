@@ -101,7 +101,8 @@
           const quantity=Math.max(0,Math.floor(Number(record.quantity)||0));pigsSold+=quantity;
           if(amount!==null){actualSaleCount++;if(!activeProductionIds.has(String(batch.id)))actualSalesUGX+=Math.max(0,amount);}
         } else if(date<=cutoff&&costTypes.has(type)&&amount!==null){
-          if(type==="purchase"&&activeProductionIds.has(String(batch.id)))continue;
+          // Acquisition is part of actual money already spent. The batch detail also
+          // displays it, but the whole-project historical ledger includes this once.
           batchCostsUGX+=Math.max(0,amount);batchExpenseCount++;
         }
       }
