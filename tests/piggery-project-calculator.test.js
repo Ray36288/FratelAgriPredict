@@ -566,6 +566,25 @@ test("sales by kilogram use sale weight and price from the batch", () => {
   assert.equal(result.breakEvenSalePriceUnit,"per kg");
 });
 
+
+
+test("a scheduled sale inherits the batch selling basis, price and weight when left blank", () => {
+  const input=baseInput({sellingBasis:"per_pig",sellingPrice:"10000"});
+  input.currentBatches=[{
+    id:"batch-kg",name:"Weight sale batch",kind:"finishers",liveCount:10,
+    ageWeeks:0,sellingBasis:"per_kg",sellingPrice:"5000",saleWeightKg:"80"
+  }];
+  input.salesPlan=[{
+    id:"sale-defaults",batchId:"batch-kg",saleDate:"2026-12-23",status:"planned",
+    quantity:"10",sellingBasis:"",sellingPrice:"",saleWeightKg:""
+  }];
+  const result=Engine.calculateProject(input);
+  assert.equal(result.cohorts[0].projectedRevenueUGX,4000000);
+  assert.equal(result.cohorts[0].saleEvents[0].sellingBasis,"per_kg");
+  assert.equal(result.cohorts[0].saleEvents[0].sellingPriceUGX,5000);
+  assert.equal(result.cohorts[0].saleEvents[0].saleWeightKg,80);
+});
+
 test("sales cannot exceed the number of pigs expected to survive", () => {
   const input=baseInput({mortalityPercent:"20"});
   input.currentBatches=[{
