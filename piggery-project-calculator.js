@@ -1566,7 +1566,7 @@
     const report=$("#pigProjectReport",host); if(!report)return;
     const history=payload.actualFarmHistory||actualFarmHistory();
     const reportReady=reportReadyForPrint(result);
-    const externalBatchCount=(payload.openingBatches||[]).filter(row=>row.source==="purchased").length+(payload.plannedBatches||[]).length;
+    const externalBatchCount=(payload.openingBatches||[]).filter(row=>row.source==="purchased").length+(Number(result.plannedBatchCount)||0);
     const internalBatchCount=(payload.openingBatches||[]).filter(row=>row.source==="farm-born").length;
     const expectedPigletsBorn=Number(history.bornAlive)||0;
     const expectedPigsSold=result.projectedHarvestPigs===null?null:(Number(result.projectedHarvestPigs)||0)+(Number(history.pigsSold)||0);
@@ -1598,7 +1598,7 @@
     const openingBatchDetails=(payload.openingBatches||[]).map(row=>'<tr><td>'+esc(row.name||"Unnamed batch")+'</td><td>'+esc(row.kind==="mothers"?"Mature pigs (fattening)":row.kind||"Not entered")+'</td><td>'+esc(row.source||"Not entered")+'</td><td>'+esc(row.parentBreedingBatch||"—")+'</td><td>'+fmt(row.originalCount)+'</td><td>'+fmt(row.liveCount)+'</td><td>'+(row.ageWeeks==null?"Not entered":fmt(row.ageWeeks)+" weeks")+'</td><td>'+esc(row.date||"Not entered")+'</td><td>'+money(row.purchaseCostUGX)+'</td><td>'+money(row.historicalCostUGX)+'</td><td>'+money(row.historicalRevenueUGX)+'</td></tr>').join("");
     const cohortRowHtml=row=>'<tr><td><b>'+esc(row.name)+'</b></td><td>'+esc(row.source||row.kind)+(row.motherSowTag?'<small>Parent: '+esc(row.motherSowTag)+'</small>':"")+'</td><td>'+fmt(row.startingPigs)+'</td><td>'+fmt(row.currentLivePigs??row.startingPigs)+'</td><td>'+(row.harvestPigs==null?"—":fmt(row.harvestPigs))+'</td><td>'+(row.requiredFeedKg==null?"Not complete":fmt(row.requiredFeedKg)+" kg")+'</td><td>'+money(row.feedCostUGX)+'</td><td>'+money(row.purchaseCostUGX)+'</td><td>'+money(row.batchCostUGX)+'</td><td>'+money(row.projectedRevenueUGX)+'</td><td>'+money(row.totalBatchRevenueUGX)+'</td><td>'+money(row.projectedBatchProfitUGX)+'</td><td>'+money(row.unitTotalCostPerPigUGX)+'</td><td>'+esc(row.harvestDate||"—")+'</td></tr>';
     const cohorts=(result.cohorts||[]).map(cohortRowHtml).join("");
-    const externalCohortRows=(result.cohorts||[]).filter(row=>row.source!=="Farm-born").map(cohortRowHtml).join("");
+    const externalCohortRows=(result.cohorts||[]).filter(row=>row.source==="Purchased").map(cohortRowHtml).join("");
     const internalCohortRows=(result.cohorts||[]).filter(row=>row.source==="Farm-born").map(cohortRowHtml).join("");
     const salesReportRows=(result.cohorts||[]).flatMap(cohort=>(cohort.saleEvents||[]).map(event=>
       '<tr><td><b>'+esc(cohort.name)+'</b></td><td>'+esc(cohort.motherSowTag||cohort.source||cohort.kind)+'</td><td>'+esc(event.date)+'</td><td>'+esc(event.status==="completed"?"Completed sale":event.status==="planned"?"Planned sale":"Expected final sale")+'</td><td>'+fmt(event.quantity)+'</td><td>'+esc(event.sellingBasis==="per_kg"?"Per kg":"Per pig")+'</td><td>'+money(event.sellingPriceUGX)+'</td><td>'+(event.sellingBasis==="per_kg"?fmt(event.saleWeightKg)+" kg":"—")+'</td><td>'+money(event.revenueUGX)+'</td></tr>'
