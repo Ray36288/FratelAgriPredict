@@ -570,6 +570,7 @@
     const choices=salesBatchChoices();
     return rows.map((row,index)=>{
       const selected=String(row.batchId||"");
+      const saleBasis=row.sellingBasis||scenario.settings.sellingBasis||"per_pig";
       const selectedExists=choices.some(choice=>choice.id===selected);
       const fallback=selected&&!selectedExists?'<option value="'+esc(selected)+'" selected>'+esc(row.batchName||"Previously selected batch")+'</option>':"";
       const options='<option value="">Choose a batch</option>'+fallback+choices.map(choice=>'<option value="'+esc(choice.id)+'" '+(selected===choice.id?"selected":"")+'>'+esc(choice.name)+(choice.detail?" · "+esc(choice.detail):"")+'</option>').join("");
@@ -578,7 +579,7 @@
         '<label class="pig-form-field"><span>Sale date</span><input type="date" data-sales-date value="'+esc(row.saleDate||"")+'"></label>'+
         '<label class="pig-form-field"><span>Sale status</span><select data-sales-status><option value="completed" '+(row.status==="completed"?"selected":"")+'>Already sold</option><option value="planned" '+(row.status!=="completed"?"selected":"")+'>Planned sale</option></select></label>'+
         '<label class="pig-form-field"><span>Number of pigs sold</span><input type="number" min="1" step="1" data-sales-quantity value="'+esc(row.quantity??"")+'" placeholder="Whole pigs"></label>'+
-        '<label class="pig-form-field"><span>Price basis</span><select data-sales-basis><option value="per_pig" '+(row.sellingBasis!=="per_kg"?"selected":"")+'>Per pig</option><option value="per_kg" '+(row.sellingBasis==="per_kg"?"selected":"")+'>Per kg</option></select></label>'+
+        '<label class="pig-form-field"><span>Price basis</span><select data-sales-basis><option value="" '+(!row.sellingBasis?"selected":"")+'>Use batch default</option><option value="per_pig" '+(saleBasis==="per_pig"?"selected":"")+'>Per pig</option><option value="per_kg" '+(saleBasis==="per_kg"?"selected":"")+'>Per kg</option></select></label>'+
         '<label class="pig-form-field"><span>Price (UGX)</span><input type="number" min="0" step="any" data-sales-price value="'+esc(row.sellingPrice??"")+'" placeholder="Sale price"></label>'+
         '<label class="pig-form-field"><span>Average weight / pig (kg)</span><input type="number" min="0.001" step="0.01" data-sales-weight value="'+esc(row.saleWeightKg??"")+'" placeholder="Required per kg"></label>'+
         '<button type="button" class="pig-project-remove" data-remove-sales-plan="'+index+'">Remove sale</button></div>';
@@ -596,7 +597,7 @@
         saleDate:row.querySelector("[data-sales-date]")?.value||"",
         status:row.querySelector("[data-sales-status]")?.value||"planned",
         quantity:row.querySelector("[data-sales-quantity]")?.value??"",
-        sellingBasis:row.querySelector("[data-sales-basis]")?.value||"per_pig",
+        sellingBasis:row.querySelector("[data-sales-basis]")?.value||"",
         sellingPrice:row.querySelector("[data-sales-price]")?.value??"",
         saleWeightKg:row.querySelector("[data-sales-weight]")?.value??""
       };
@@ -621,7 +622,7 @@
   }
   function addSalesPlanRow() {
     collectSalesPlan();
-    scenario.salesPlan.push({id:"sale-"+Date.now(),batchId:"",batchName:"",saleDate:scenario.settings.startDate,status:"planned",quantity:"",sellingBasis:"per_pig",sellingPrice:"",saleWeightKg:""});
+    scenario.salesPlan.push({id:"sale-"+Date.now(),batchId:"",batchName:"",saleDate:scenario.settings.startDate,status:"planned",quantity:"",sellingBasis:"",sellingPrice:"",saleWeightKg:""});
     const target=$("#pigProjectSalesPlan",host);if(target)target.innerHTML=salesPlanRows();
     refreshSalesBatchOptions(lastResult);
     scheduleSave();recalculate(false);
