@@ -655,6 +655,27 @@ test("original mother batch receives its own complete reproductive feed cost", (
   assert.equal(result.motherOutputs[0].batchName,"Original Batch A");
 });
 
+
+
+test("batch sale settings override a per-kilogram farm default without requiring a farm-wide weight", () => {
+  const input=baseInput({
+    sellingBasis:"per_kg",sellingPrice:"1000",saleWeightKg:"",
+    mortalityPercent:"0"
+  });
+  input.currentBatches=[
+    {id:"batch-kg",name:"Weight batch",kind:"finishers",liveCount:10,ageWeeks:0,
+      sellingBasis:"per_kg",sellingPrice:"5000",saleWeightKg:"60"},
+    {id:"batch-head",name:"Per head batch",kind:"finishers",liveCount:4,ageWeeks:0,
+      sellingBasis:"per_pig",sellingPrice:"15000"}
+  ];
+  const result=Engine.calculateProject(input);
+  assert.equal(result.revenueComplete,true);
+  assert.equal(result.cohorts[0].projectedRevenueUGX,3000000);
+  assert.equal(result.cohorts[1].projectedRevenueUGX,60000);
+  assert.equal(result.projectedRevenueUGX,3060000);
+  assert.equal(result.breakEvenSalePriceUnit,"mixed sale bases");
+});
+
 test("investment decision metrics show break-even price and peak cash needed before sales", () => {
   const input=baseInput({periodValue:"7",periodUnit:"days"});
   input.currentBatches=[{id:"b1",name:"FB-001",kind:"piglets",liveCount:10,ageWeeks:0,forecastStartDate:"2026-12-16"}];
