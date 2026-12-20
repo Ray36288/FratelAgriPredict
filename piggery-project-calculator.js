@@ -46,7 +46,8 @@
   }
   function profile() { return feed()?.getFeedingProfile?.() || {}; }
   function actualFarmHistory() {
-    const state=feed()?.state||{}, batches=Array.isArray(state.batches)?state.batches:[];
+    const state=feed()?.state||{}, allBatches=Array.isArray(state.batches)?state.batches:[];
+    const batches=scenario?.farmType==="new"?[]:allBatches;
     const cutoff=String(scenario?.settings?.startDate||today());
     const costTypes=new Set(["feed","expense","health","treatment","vaccination","purchase","other_cost"]);
     const activeProductionIds=new Set((scenario?.openingBatches||[])
@@ -77,7 +78,7 @@
         }
       }
     }
-    const purchases=(Array.isArray(state.purchases)?state.purchases:[])
+    const purchases=(scenario?.farmType==="new"?[]:(Array.isArray(state.purchases)?state.purchases:[]))
       .filter(row=>!row.voidedAt&&validFarmDate(String(row.date||""))&&String(row.date)<cutoff);
     let ingredientPurchasesUGX=0, ingredientPaidUGX=0, supplierBalanceUGX=0;
     purchases.forEach(row=>{
@@ -101,7 +102,7 @@
     const costUGX=batchCostsUGX+manualOpeningCosts;
     return {
       asOfDate:cutoff,batchCostsUGX,manualOpeningCostsUGX:manualOpeningCosts,costUGX,
-      revenueUGX:actualSalesUGX+manualOpeningRevenue,pigsSold:pigsSold+manualOpeningSold,bornAlive,
+      revenueUGX:actualSalesUGX,pigsSold:pigsSold+manualOpeningSold,bornAlive,
       ingredientPurchasesUGX,ingredientPaidUGX,supplierBalanceUGX,
       batchExpenseCount,feedPurchaseCount:purchases.length,actualSaleCount
     };
@@ -217,11 +218,9 @@
       const history=records.filter(record=>validFarmDate(String(record.date||""))&&String(record.date)<asOf);
       const historicalCost=history.reduce((sum,record)=>{
         const amount=n(record.amount??record.cost??record.totalCost);
-        return sum+(costTypes.has(String(record.type||""))&&amount!==null?Math.max(0,amount):0);
+        return sum+(costTypes.has(String(record.type||""))&&record.type!=="purchase"&&amount!==null?Math.max(0,amount):0);
       },0);
       const historicalSales=history.filter(record=>record.type==="sale");
-      const historicalRevenue=historicalSales.reduce((sum,record)=>sum+Math.max(0,Number(record.amount??record.totalCost??0)||0),0);
-      const historicalSold=historicalSales.reduce((sum,record)=>sum+Math.max(0,Math.floor(Number(record.quantity)||0)),0);
       const row={
         id:"farm-production-"+String(batch.id),sourceFarmId:String(batch.id),
         sourceFarmKey:"production:"+String(batch.id),name:String(batch.name||"Production batch"),
@@ -229,7 +228,7 @@
         ageWeeks:age===""?"":age,date:entryDate,
         parentBreedingBatch:parentId,parentBreedingBatchName:parentBatch,
         purchaseCostUGX:history.filter(record=>record.type==="purchase").reduce((sum,record)=>sum+Math.max(0,Number(record.amount??record.totalCost??0)||0),0),
-        historicalCostUGX:historicalCost,historicalRevenueUGX:historicalRevenue,historicalSoldCount:historicalSold,
+        historicalCostUGX:historicalCost,historicalRevenueUGX:0,historicalSoldCount:0,
         mortalityPercent:"",sellingBasis:"",sellingPrice:"",saleWeightKg:"",targetSaleAgeWeeks:""
       };
       rows.push(row);
@@ -610,7 +609,8 @@
     return (scenario.openingBatches||[]).filter(row=>number(row.liveCount)>0).map(row=>({
       id:String(row.sourceFarmId||row.id||row.name||"project-opening-batch"),name:String(row.name||"Unnamed batch"),kind:String(row.kind||"weaners"),
       liveCount:Math.max(0,Math.floor(number(row.liveCount))),originalCount:Math.max(0,Math.floor(number(row.originalCount||row.liveCount))),
-      ageWeeks:n(row.ageWeeks),targetWeeks:n(row.targetSaleAgeWeeks),forecastStartDate:String(row.date||scenario.settings.startDate),
+      ageWeeks:n(row.ageWeeks),targetWeeks:n(row.targetSaleAgeWeeks),
+      forecastStartDate:row.sourceFarmKey&&String(row.date||"")>String(scenario.settings.startDate)?String(row.date):scenario.settings.startDate,
       source:row.source==="farm-born"?"Farm-born":row.source==="transferred"?"Transferred":"Purchased",
       motherBatchId:row.parentBreedingBatch?String(row.parentBreedingBatch):null,
       motherSowId:row.motherSowId?String(row.motherSowId):null,
@@ -1120,11 +1120,11 @@
       '<label class="pig-form-field"><span>Cash available for this project (UGX)</span><input id="pcCashAvailable" type="number" min="0" step="any" value="'+esc(scenario.settings.cashAvailableUGX)+'" placeholder="Leave blank if not known"></label>'+
       '<div class="pig-form-field pig-form-full"><span>Actual farm history · fetched automatically</span><div id="pigProjectActualHistorySummary">'+actualHistorySummaryHtml()+'</div></div>'+
       '</div><p class="pig-project-note">The farm operating date records when the business began. The projection start date is when the forward-looking budget begins. Actual batch costs, sales and ingredient purchases are fetched from the farm records. Feed-consumption entries automatically posted from Feed Management are excluded here because the ingredient purchase ledger already records that spend.</p></section>'+
-      '<section class="pig-panel"><h2>2. Enter animal batches present at the project start</h2><p>Enter groups of animals here rather than registering pigs one at a time. Split a group only when its stage, reproductive status, age or expected farrowing schedule differs. These entries are kept separate from Piggery Management records.</p>'+
+      '<section class="pig-panel"><h2>2. Animal batches present at the project start</h2><p>Current production batches are imported from Piggery Management. Add a project-only batch only when it does not already exist in the farm register. Update actual live counts, ages, mortality, transfers and sales in Batch Management, then refresh this section.</p>'+
       '<div class="pig-project-stock-grid">'+metric("Animals at project start",fmt(liveAnimals),"From this project’s entries","opening-animal-count")+metric("Breeding mothers",fmt(counts.openSows+counts.pregnantSows+counts.lactatingSows+counts.drySows+counts.unclassifiedSows),"Entered as mother batches","opening-mother-count")+metric("Boars and replacement gilts",fmt(counts.boars+counts.gilts),"Entered as stock batches","opening-breeding-count")+metric("Production batches",fmt((scenario.openingBatches||[]).length),"Manually entered batches","opening-production-count")+'</div>'+
       '<h3>Breeding mothers from the farm register</h3><div id="pigProjectMotherSourceSummary">'+farmMotherSourceSummaryHtml()+'</div><p class="pig-project-note">Existing mother groups and registered sows are imported from Piggery Management. Individual sow records retain identity, status, age source, parity, mating and farrowing details. Mothers without individual profiles remain visible as an unclassified group; no identities or ages are invented.</p><div id="pigProjectMothers">'+projectEntryRows("mothers")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-project-entry="mothers">＋ Add project-only mother group</button>'+
       '<h3>Boars and replacement gilt batches</h3><div id="pigProjectBreedingStock">'+projectEntryRows("breedingStock")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-project-entry="breedingStock">＋ Add breeding stock batch</button>'+
-      '<h3>Existing piglet, weaner, grower and finisher batches</h3><div id="pigProjectOpeningBatches">'+projectEntryRows("openingBatches")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-project-entry="openingBatches">＋ Add existing production batch</button>'+
+      '<h3>Existing piglet, weaner, grower and finisher batches</h3><div id="pigProjectProductionSourceSummary">'+farmProductionSourceSummaryHtml()+'</div><div id="pigProjectOpeningBatches">'+projectEntryRows("openingBatches")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-project-entry="openingBatches">＋ Add a batch not yet in farm records</button>'+
       '<p class="pig-project-note">For operating farms, enter every opening group’s original and live numbers, age, origin and acquisition cost. Enter historical total spending and sales in Section 1; do not count these amounts twice.</p></section>'+
       '<section class="pig-panel"><div class="pig-project-heading-row"><div><h2>3. Daily feed intake · calculator copy</h2><p>Copied from Feed Management → Variables. Edits here apply only to this project and do not change the original intake list.</p></div><button type="button" class="pig-btn pig-btn-outline" data-project-reload-intake>Reload intake from Variables</button></div><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Age</th><th>Feed stage</th><th>Daily intake (kg/pig)</th><th>Equivalent (g/pig/day)</th></tr></thead><tbody>'+intakeRows()+'</tbody></table></div><p class="pig-project-note">Blank weeks stay blank. Missing intake is shown in the results; it is never filled with an assumed value.</p></section>'+
       '<section class="pig-panel"><h2>4. Feed formulas by stage</h2><p>Stage ranges and saved formulas come from Feed Management Variables. The calculator uses a private price copy for project testing.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Grow-out stage</th><th>Age range</th><th>Saved formula</th></tr></thead><tbody>'+stageRows()+'</tbody></table></div></section>'+
@@ -1202,6 +1202,7 @@
         (["open","dry"].includes(status) ? String(x.lastFarrowingDate||"") : ""));
       return {id:String(x.sourceFarmKey||x.sourceFarmSowId||x.id||("mother-batch-"+(index+1))),
         tag:String(x.name||("Breeding group "+(index+1))),batchName:String(x.sourceFarmBatchName||x.name||"Project breeding herd"),
+        sourceFarmBatchId:String(x.sourceFarmBatchId||""),
         count:n(x.count),status,includedInForecast:["open","served","uncertain","pregnant","lactating","dry"].includes(status),
         entryDate:String(x.entryDate||scenario.settings.startDate||""),ageWeeks:n(x.ageWeeks),purchaseCostUGX:n(x.purchaseCostUGX),
         farrowingDate:validFarmDate(recordedFarrowingDate)?recordedFarrowingDate:"",
