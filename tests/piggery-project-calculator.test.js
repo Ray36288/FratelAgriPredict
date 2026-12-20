@@ -501,6 +501,105 @@ test("ingredient kilograms remain forecastable when an ingredient price is missi
 });
 
 
+
+
+test("batch-specific mortality and selling price override farm-wide defaults", () => {
+  const input=baseInput({mortalityPercent:"0",sellingPrice:"10000"});
+  input.currentBatches=[{
+    id:"batch-a",name:"Batch A",kind:"growers",liveCount:10,originalCount:10,
+    ageWeeks:0,mortalityPercent:"20",sellingBasis:"per_pig",sellingPrice:"15000"
+  }];
+  const result=Engine.calculateProject(input);
+  assert.equal(result.cohorts[0].mortalityPercentUsed,20);
+  assert.equal(result.cohorts[0].harvestPigs,8);
+  assert.equal(result.cohorts[0].projectedRevenueUGX,120000);
+  assert.equal(result.projectedRevenueUGX,120000);
+});
+
+test("multiple partial sales from one batch use their own dates and prices", () => {
+  const input=baseInput({mortalityPercent:"10"});
+  input.currentBatches=[{
+    id:"batch-a",name:"Batch A",kind:"growers",liveCount:10,originalCount:10,
+    ageWeeks:0,sellingBasis:"per_pig",sellingPrice:"10000"
+  }];
+  input.salesPlan=[
+    {id:"sale-a",batchId:"batch-a",saleDate:"2026-12-18",status:"planned",quantity:"3",sellingBasis:"per_pig",sellingPrice:"12000"},
+    {id:"sale-b",batchId:"batch-a",saleDate:"2026-12-23",status:"planned",quantity:"6",sellingBasis:"per_pig",sellingPrice:"11000"}
+  ];
+  const result=Engine.calculateProject(input);
+  const cohort=result.cohorts[0];
+  const december=result.cashflow.find(row=>row.month==="2026-12");
+  assert.equal(cohort.harvestPigs,9);
+  assert.equal(cohort.remainingHarvestPigs,0);
+  assert.equal(cohort.projectedRevenueUGX,102000);
+  assert.equal(cohort.saleEvents.length,2);
+  assert.equal(december.incomeUGX,102000);
+  assert.ok(cohort.requiredFeedKg<35);
+});
+
+test("completed historic sales are attributed to their original production batch", () => {
+  const input=baseInput({});
+  input.currentBatches=[{
+    id:"batch-a",name:"Batch A",kind:"growers",liveCount:10,originalCount:10,
+    ageWeeks:0,allowHistoricalSales:true
+  }];
+  input.salesPlan=[{
+    id:"sale-old",batchId:"batch-a",saleDate:"2026-12-15",status:"completed",
+    quantity:"2",sellingBasis:"per_pig",sellingPrice:"9000"
+  }];
+  const result=Engine.calculateProject(input);
+  assert.equal(result.cohorts[0].historicalSoldCount,2);
+  assert.equal(result.cohorts[0].historicalRevenueUGX,18000);
+  assert.equal(result.cohorts[0].totalBatchRevenueUGX,118000);
+  assert.equal(result.historicalBatchRevenueUGX,18000);
+  assert.equal(result.totalProjectRevenueUGX,118000);
+});
+
+test("sales by kilogram use sale weight and price from the batch", () => {
+  const input=baseInput({});
+  input.currentBatches=[{
+    id:"batch-kg",name:"Weight sale batch",kind:"finishers",liveCount:10,
+    ageWeeks:0,sellingBasis:"per_kg",sellingPrice:"5000",saleWeightKg:"80"
+  }];
+  const result=Engine.calculateProject(input);
+  assert.equal(result.cohorts[0].projectedRevenueUGX,4000000);
+  assert.equal(result.breakEvenSalePriceUnit,"per kg");
+});
+
+test("sales cannot exceed the number of pigs expected to survive", () => {
+  const input=baseInput({mortalityPercent:"20"});
+  input.currentBatches=[{
+    id:"batch-a",name:"Batch A",kind:"growers",liveCount:10,ageWeeks:0
+  }];
+  input.salesPlan=[{
+    id:"sale-too-many",batchId:"batch-a",saleDate:"2026-12-23",status:"planned",
+    quantity:"9",sellingBasis:"per_pig",sellingPrice:"10000"
+  }];
+  const result=Engine.calculateProject(input);
+  assert.equal(result.revenueComplete,false);
+  assert.equal(result.totalProjectRevenueUGX,null);
+  assert.ok(result.missingInputs.some(value=>value.includes("scheduled sales exceed")));
+});
+
+test("offspring inherit sales assumptions from their original mother group", () => {
+  const input=baseInput({
+    mortalityPercent:"0",sellingPrice:"10000",
+    littersPerSowPerYear:"2.3",pigletsPerLitter:"10"
+  });
+  input.motherRecords=[{
+    id:"sow-001",tag:"SOW-001",batchName:"Original Batch A",count:1,
+    status:"open",includedInForecast:true,entryDate:"2026-12-16",
+    ageWeeks:80,nextFarrowingDate:"2026-12-16",expectedPigletsPerLitter:10,
+    offspringMortalityPercent:"20",offspringSellingBasis:"per_pig",
+    offspringSellingPrice:"15000"
+  }];
+  const result=Engine.calculateProject(input);
+  assert.equal(result.projectedLitterBatchCount,1);
+  assert.equal(result.cohorts[0].harvestPigs,8);
+  assert.equal(result.cohorts[0].projectedRevenueUGX,120000);
+  assert.equal(result.cohorts[0].motherSowTag,"SOW-001");
+});
+
 test("investment decision metrics show break-even price and peak cash needed before sales", () => {
   const input=baseInput({periodValue:"7",periodUnit:"days"});
   input.currentBatches=[{id:"b1",name:"FB-001",kind:"piglets",liveCount:10,ageWeeks:0,forecastStartDate:"2026-12-16"}];
