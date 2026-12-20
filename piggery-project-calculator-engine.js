@@ -252,7 +252,18 @@
         return;
       }
       const ageWeeks = Number(cohort.ageWeeks);
-      const daysToHarvest = Math.max(0, Math.ceil((targetWeeks - ageWeeks) * 7));
+      const cohortTargetWeeks = finite(cohort.targetWeeks) ? Number(cohort.targetWeeks) : targetWeeks;
+      if (!Number.isInteger(cohortTargetWeeks) || cohortTargetWeeks < 1 || cohortTargetWeeks > 30) {
+        harvestCountComplete = false;
+        revenueComplete = false;
+        growOutFeedComplete = false;
+        missing.push((cohort.name || "Pig batch") + ": target sale age must be a whole week between 1 and 30.");
+        cohorts.push({ name:cohort.name, kind:cohort.kind, startingPigs:live, currentLivePigs:live,
+          harvestPigs:null, requiredFeedKg:null, feedCostUGX:null, harvestDate:null,
+          targetSaleAgeWeeks:null, status:"Invalid sale age" });
+        return;
+      }
+      const daysToHarvest = Math.max(0, Math.ceil((cohortTargetWeeks - ageWeeks) * 7));
       const completionDate = addDays(cohortStartDate, daysToHarvest);
       const cohortId = String(cohort.id || cohort.name || ("cohort-" + cohorts.length));
       processedCohortIds.add(cohortId);
@@ -326,7 +337,7 @@
       const dailyRows = [];
       const stageTotals = new Map();
       for (let day = 0; day < daysToHarvest; day++) {
-        const week = Math.min(targetWeeks, Math.floor(ageWeeks + day / 7) + 1);
+        const week = Math.min(cohortTargetWeeks, Math.floor(ageWeeks + day / 7) + 1);
         const intakeRaw = intake[week - 1];
         const intakeKg = finite(intakeRaw) && Number(intakeRaw) > 0 ? Number(intakeRaw) : null;
         const stage = stageForWeek(week);
@@ -430,6 +441,7 @@
         harvestPigs:saleCount, remainingHarvestPigs, mortalityPercentUsed:mortalityRaw,
         sellingBasis:defaultBasis,sellingPriceUGX:defaultPrice,saleWeightKg:defaultSaleWeight,
         scheduledSaleQuantity:plannedSaleQuantity,saleEvents,
+        targetSaleAgeWeeks:cohortTargetWeeks,
         requiredFeedKg:complete ? round(feedKgTotal,3) : null,
         knownFeedKg:round(feedKgTotal,3), feedCostUGX:complete ? round(costTotal,2) : null,
         knownFeedCostUGX:round(costTotal,2), harvestDate, projectedRevenueUGX:revenue,
@@ -486,7 +498,8 @@
           name, kind:String(row.kind || "weaners"), source:"Purchased",
           liveCount:quantity, originalCount:quantity, ageWeeks:age,
           forecastStartDate:entryDate, purchaseCostUGX:purchaseCost, requiresPurchaseCost:true,
-          mortalityPercent:row.mortalityPercent,sellingBasis:row.sellingBasis,sellingPrice:row.sellingPrice,saleWeightKg:row.saleWeightKg,
+          mortalityPercent:row.mortalityPercent,targetWeeks:row.targetSaleAgeWeeks,
+          sellingBasis:row.sellingBasis,sellingPrice:row.sellingPrice,saleWeightKg:row.saleWeightKg,
           historicalCostUGX:0, historicalRevenueUGX:0
         });
       });
@@ -652,6 +665,7 @@
           forecastStartDate: date, purchaseCostUGX: 0,
           mortalityPercent:mother.offspringMortalityPercent,sellingBasis:mother.offspringSellingBasis,
           sellingPrice:mother.offspringSellingPrice,saleWeightKg:mother.offspringSaleWeightKg,
+          targetWeeks:mother.offspringTargetSaleAgeWeeks,
           historicalCostUGX: 0, historicalRevenueUGX: 0,
           motherSowId: mother.id, motherSowTag: mother.tag, litterDate: date
         });
