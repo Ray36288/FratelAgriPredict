@@ -798,3 +798,16 @@ test("sows in one external batch farrowing on the same date create one internal 
     row.motherBatchId==="external-batch-01"&&row.motherSowIds.length===3
   ));
 });
+
+test("an individual production batch formula overrides the farm-wide stage formula", () => {
+  const input=baseInput({mortalityPercent:"0",sellingPrice:"10000"});
+  input.formulas=[formula,secondFormula];
+  input.currentBatches=[{
+    id:"formula-override-batch",name:"Batch-specific finisher",kind:"growers",
+    liveCount:10,ageWeeks:0,targetWeeks:1,
+    feedFormulaSelections:{"stage:grow":"f2"}
+  }];
+  const result=Engine.calculateProject(input);
+  assert.equal(result.cohorts[0].feedCostUGX,17500);
+  assert.equal(result.feedCostUGX,17500);
+});
