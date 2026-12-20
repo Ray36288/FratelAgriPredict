@@ -499,3 +499,17 @@ test("ingredient kilograms remain forecastable when an ingredient price is missi
   assert.equal(soy.estimatedCostUGX,null);
   assert.equal(result.costComplete,false);
 });
+
+
+test("investment decision metrics show break-even price and peak cash needed before sales", () => {
+  const input=baseInput({periodValue:"7",periodUnit:"days"});
+  input.currentBatches=[{id:"b1",name:"FB-001",kind:"piglets",liveCount:10,ageWeeks:0,forecastStartDate:"2026-12-16"}];
+  input.labourPlan=[{name:"Early piglet care",startDate:"2026-12-16",endDate:"2026-12-23",workers:"2",monthlyPayPerWorkerUGX:"100000"}];
+  const result=Engine.calculateProject(input);
+  assert.equal(result.firstExpenseDate,"2026-12-16");
+  assert.equal(result.firstSalesDate,"2026-12-23");
+  assert.ok(result.peakWorkingCapitalRequirementUGX>0);
+  assert.equal(result.additionalWorkingCapitalRequiredUGX,result.peakWorkingCapitalRequirementUGX);
+  assert.ok(Math.abs(result.breakEvenSalePriceUGX-(result.totalProjectCostUGX/10))<0.01);
+  assert.ok(result.returnOnInvestmentPercent!==null);
+});
