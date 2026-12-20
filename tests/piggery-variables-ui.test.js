@@ -108,9 +108,7 @@ test("Project Calculator has separate reproductive intake, cycle estimates and d
   assert.match(calculator, /farrowingToNextServiceWeeks/);
   assert.match(calculator, /lactationWeeks/);
   assert.match(calculator, /expectedPigletsPerLitter/);
-  assert.match(calculator, /value=\"2.2\"/);
-  assert.match(calculator, /value=\"2.3\"/);
-  assert.match(calculator, /value=\"2.5\"/);
+  assert.match(calculator, /type="number" min="1" max="3" step="0.1"/);
   assert.match(calculator, /pigletsPerLitter:""/);
   assert.match(calculator, /Expected piglets in period/);
   assert.match(calculator, /Piglets per sow in period/);
