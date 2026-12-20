@@ -35,7 +35,7 @@
   ];
   let host = null, ownerId = "", scenario = null, sourceFingerprint = "", lastResult = null, lastPayload = null;
   let bound = false, saveTimer = null, loadedOwnerId = "", savedPlans = [], savedPlansLoaded = false, savedPlansLoading = false;
-  let portfolioHistoryTransactions = [], portfolioHistoryOwner = "", portfolioHistoryPromise = null;
+  let portfolioHistoryTransactions = [], portfolioHistoryOwner = "", portfolioHistoryPromise = null, portfolioHistoryRequestOwner = "";
   let piggeryEnterpriseId = "", portfolioHistoryError = "";
 
   function feed() { return window.PiggeryFeed; }
@@ -50,9 +50,10 @@
   async function refreshPortfolioHistory(force=false) {
     if(!ownerId||!window.FratelCloud?.loadPortfolioData)return false;
     if(!force&&portfolioHistoryOwner===ownerId)return true;
-    if(!force&&portfolioHistoryPromise)return portfolioHistoryPromise;
+    if(!force&&portfolioHistoryPromise&&portfolioHistoryRequestOwner===ownerId)return portfolioHistoryPromise;
     const expectedOwner=ownerId;
-    portfolioHistoryPromise=(async()=>{
+    portfolioHistoryRequestOwner=expectedOwner;
+    const pending=(async()=>{
       const [portfolio,enterprise]=await Promise.all([
         window.FratelCloud.loadPortfolioData(false),
         window.FratelCloud.findEnterprise?.("piggery")
@@ -70,8 +71,14 @@
         statusMessage("Shared farm expenses could not be fetched. Printing remains locked until the farm ledger can be checked.","warning");
       }
       return false;
-    }).finally(()=>{if(ownerId===expectedOwner)portfolioHistoryPromise=null;});
-    return portfolioHistoryPromise;
+    }).finally(()=>{
+      if(portfolioHistoryRequestOwner===expectedOwner){
+        portfolioHistoryPromise=null;
+        portfolioHistoryRequestOwner="";
+      }
+    });
+    portfolioHistoryPromise=pending;
+    return pending;
   }
   function actualFarmHistory() {
     const state=feed()?.state||{}, allBatches=Array.isArray(state.batches)?state.batches:[];
