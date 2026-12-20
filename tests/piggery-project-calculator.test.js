@@ -25,8 +25,8 @@ const secondFormula = {
     { ingredientId: "maize", name: "Maize", quantity: 100, unitPrice: 500 }
   ]
 };
-const baseInput = overrides => ({
-  settings: {
+const baseInput = overrides => {
+  const settings = {
     startDate: "2026-12-16",
     periodValue: "7",
     periodUnit: "days",
@@ -36,17 +36,22 @@ const baseInput = overrides => ({
     sellingPrice: "10000",
     cashAvailableUGX: "0",
     ...overrides
-  },
-  formulas: [formula],
-  stages: [{ id: "grow", name: "Grower", startWeek: 1, endWeek: 30, formulaId: "f1" }],
-  formulaSelections: { "stage:grow": "f1" },
-  priceOverrides: {},
-  growOutIntake: [0.5],
-  currentBatches: [],
-  breedingGroups: [],
-  otherCosts: [],
-  capitalCosts: []
-});
+  };
+  return {
+    settings,
+    formulas: [formula],
+    stages: [{ id: "grow", name: "Grower", startWeek: 1, endWeek: 30, formulaId: "f1" }],
+    formulaSelections: { "stage:grow": "f1" },
+    priceOverrides: {},
+    growOutIntake: [0.5],
+    currentBatches: [],
+    breedingGroups: [],
+    otherCosts: [],
+    capitalCosts: [],
+    // Explicit zero paid labour keeps existing feed-only tests focused on feed.
+    labourPlan: [{ name:"No paid staff", startDate:settings.startDate, endDate:"2099-12-31", workers:"0", monthlyPayPerWorkerUGX:"" }]
+  };
+};
 
 test("calculator ingredient price overrides change formula cost without mutating saved formula data", () => {
   const original = structuredClone(formula);
@@ -443,4 +448,40 @@ test("recorded lactating-sow farrowing dates are used without inventing weaning 
   assert.equal(lifecycle.lactationEndDate,null);
   assert.equal(result.projectedLitters.length,0);
   assert.equal(result.costComplete,false);
+});
+
+
+test("monthly sales income is posted in the projected batch sale month and ingredient quantities are monthly", () => {
+  const input=baseInput({periodValue:"7",periodUnit:"days"});
+  input.currentBatches=[{id:"b1",name:"FB-001",kind:"piglets",liveCount:10,ageWeeks:0,forecastStartDate:"2026-12-16"}];
+  const result=Engine.calculateProject(input);
+  const december=result.cashflow.find(row=>row.month==="2026-12");
+  assert.ok(december);
+  assert.equal(december.incomeUGX,100000);
+  assert.equal(december.totalSpendUGX,42000);
+  assert.equal(december.netCashflowUGX,58000);
+  assert.equal(result.monthlyIngredientUsage.length,2);
+  assert.equal(result.monthlyIngredientUsage.reduce((sum,row)=>sum+row.requiredKg,0),35);
+  assert.equal(result.monthlyIngredientUsage.reduce((sum,row)=>sum+row.estimatedCostUGX,0),42000);
+});
+
+test("variable labour changes with staffing dates and is included in monthly farm expenses", () => {
+  const input=baseInput({periodValue:"7",periodUnit:"days"});
+  input.currentBatches=[{id:"b1",name:"FB-001",kind:"piglets",liveCount:10,ageWeeks:0,forecastStartDate:"2026-12-16"}];
+  input.labourPlan=[{name:"Early piglet care",startDate:"2026-12-16",endDate:"2026-12-23",workers:"2",monthlyPayPerWorkerUGX:"100000"}];
+  const result=Engine.calculateProject(input);
+  const december=result.cashflow.find(row=>row.month==="2026-12");
+  assert.equal(result.labourCostUGX,51613);
+  assert.equal(december.labourCostUGX,51613);
+  assert.equal(december.totalSpendUGX,93613);
+  assert.equal(december.incomeUGX,100000);
+  assert.equal(result.costComplete,true);
+});
+
+test("labour remains incomplete when no staffing assumption is supplied", () => {
+  const input=baseInput({periodValue:"7",periodUnit:"days"});
+  input.labourPlan=[];
+  const result=Engine.calculateProject(input);
+  assert.equal(result.costComplete,false);
+  assert.ok(result.missingInputs.some(value=>value.includes("labour staffing period")));
 });
