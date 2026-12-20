@@ -128,6 +128,7 @@
     const processedCohortIds = new Set();
     const saleBasisUsed = new Set();
     let historicalBatchRevenueUGX = 0, projectedSaleUnits = 0;
+    let currentBatchPurchaseCostsComplete = true;
     let knownGrowOutFeedKg = 0, knownGrowOutFeedCost = 0, growOutFeedComplete = true;
     let plannedPurchaseCost = 0, plannedPurchaseCostComplete = true;
     let totalRevenue = 0, revenueComplete = true;
@@ -434,6 +435,10 @@
       const purchaseCost = finite(cohort.purchaseCostUGX) ? Math.max(0, Number(cohort.purchaseCostUGX)) : null;
       const acquisitionCost = purchaseCost === null ? 0 : purchaseCost;
       const purchaseCostComplete = cohort.requiresPurchaseCost !== true || purchaseCost !== null;
+      if(!purchaseCostComplete){
+        currentBatchPurchaseCostsComplete=false;
+        missing.push((cohort.name||"Purchased pig batch")+": enter its original acquisition cost so the full batch cost and profit are not understated.");
+      }
       const fullBatchCost = complete && purchaseCostComplete ? historicalCost + costTotal + acquisitionCost : null;
       const totalBatchRevenue = revenue === null ? null : historicalRevenue + revenue;
       const pigsSoldAcrossLife = historicalSold + (saleCount===null?0:saleCount);
@@ -1324,7 +1329,7 @@
     const feedCostComplete = growOutFeedComplete && breedingComplete;
     const feedCost = feedCostComplete ? knownFeedCost : null;
     const totalKnownInvestment = knownFeedCost + plannedPurchaseCost + operatingCost + capitalCost;
-    const investmentComplete = entryComplete && feedCostComplete && plannedPurchaseCostComplete && operatingComplete && capitalComplete;
+    const investmentComplete = entryComplete && feedCostComplete && currentBatchPurchaseCostsComplete && plannedPurchaseCostComplete && operatingComplete && capitalComplete;
     const totalInvestment = investmentComplete ? totalKnownInvestment : null;
     const periodSpend = investmentComplete ? Array.from(dailySpendMap.entries()).filter(([date])=>date<=horizonEndDate).reduce((sum,[,amount])=>sum+amount,0) : null;
     const cashAvailable = finite(settings.cashAvailableUGX) ? Number(settings.cashAvailableUGX) : null;
