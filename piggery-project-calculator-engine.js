@@ -588,7 +588,7 @@
       const lastFarrow=String(mother.lastFarrowingDate||"");
       if(parseDate(lastFarrow))return lastFarrow;
       if(status==="dry")return "";
-      if(!["open","uncertain"].includes(status))return "";
+      if(status!=="open")return "";
       const age=finite(mother.ageWeeks)?Number(mother.ageWeeks):null;
       const serviceAge=finite(mother.serviceAgeWeeks)?Number(mother.serviceAgeWeeks):
         (finite(settings.serviceAgeWeeks)?Number(settings.serviceAgeWeeks):null);
@@ -862,7 +862,7 @@
         breedingComplete = false;
         missing.push((mother.tag || "A breeding mother batch") + ": enter the planned lactation duration in whole weeks, counted from farrowing.");
       }
-      if(farrowDates.length>1&&repeatWeeks!==null&&gestationDays>0){
+      if(repeatWeeks!==null&&gestationDays>0){
         if(lactationWeeks!==null&&repeatWeeks<lactationWeeks){
           breedingComplete=false;
           missing.push((mother.tag||"A breeding mother batch")+": the farrowing-to-next-service interval ("+repeatWeeks+
