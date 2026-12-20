@@ -750,3 +750,51 @@ test("first service age and batch repeat-service interval drive successive farro
   assert.equal(result.motherOutputs[0].sourceFarmBatchId,"external-mother-batch-1");
   assert.equal(result.scheduleWarnings.length,0);
 });
+
+test("sows in one external batch farrowing on the same date create one internal batch", () => {
+  const input=baseInput({
+    startDate:"2027-01-01",periodValue:"365",periodUnit:"days",
+    targetWeeks:"30",mortalityPercent:"0",
+    littersPerSowPerYear:"2.5",serviceAgeWeeks:"22",pigletsPerLitter:"10",
+    sellingBasis:"per_pig",sellingPrice:"15000"
+  });
+  input.formulas=[formula];
+  input.formulaSelections={
+    "stage:grow":"f1",
+    "group:openSows":"f1","group:pregnantSows":"f1",
+    "group:lactatingSows":"f1","group:drySows":"f1"
+  };
+  input.stages=[{id:"grow",name:"Grower",startWeek:1,endWeek:30,formulaId:"f1"}];
+  input.growOutIntake=Array(30).fill(0.5);
+  input.breedingGroups=[
+    {key:"openSows",label:"Open / served sows",count:3,formulaId:"f1"},
+    {key:"pregnantSows",label:"Pregnant sows",count:0,formulaId:"f1"},
+    {key:"lactatingSows",label:"Lactating sows",count:0,formulaId:"f1"},
+    {key:"drySows",label:"Dry / resting sows",count:0,formulaId:"f1"}
+  ];
+  input.breedingDailyIntake={openSows:0.5,drySows:0.4};
+  input.breedingCurves={
+    gestation:Array(114).fill(0.2),
+    lactation:Array(28).fill(0.3)
+  };
+  input.motherRecords=["SOW-001","SOW-002","SOW-003"].map((tag,index)=>({
+    id:"mother-"+(index+1),sourceFarmBatchId:"external-batch-01",
+    tag,batchName:"External Batch 1",count:1,status:"open",
+    includedInForecast:true,entryDate:"2027-01-01",ageWeeks:16,
+    serviceAgeWeeks:22,farrowingToNextServiceWeeks:5,lactationWeeks:4,
+    expectedPigletsPerLitter:10,
+    offspringMortalityPercent:"0",offspringSellingBasis:"per_pig",
+    offspringSellingPrice:"15000",offspringTargetSaleAgeWeeks:30
+  }));
+  const result=Engine.calculateProject(input);
+  assert.equal(result.projectedLitterBatchCount,2);
+  assert.equal(result.projectedLitters.length,2);
+  assert.equal(result.projectedLitters[0].motherBatchId,"external-batch-01");
+  assert.equal(result.projectedLitters[0].sowIds.length,3);
+  assert.deepEqual(result.projectedLitters[0].sowTags,["SOW-001","SOW-002","SOW-003"]);
+  assert.equal(result.projectedLitters[0].expectedPiglets,30);
+  assert.equal(result.cohorts.filter(row=>row.source==="Farm-produced litter").length,2);
+  assert.ok(result.cohorts.filter(row=>row.source==="Farm-produced litter").every(row=>
+    row.motherBatchId==="external-batch-01"&&row.motherSowIds.length===3
+  ));
+});
