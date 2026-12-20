@@ -155,8 +155,8 @@ test("Variables are cloud-backed and the refreshed calculator scripts are loaded
   assert.ok(cloud.includes("former assessment-linked location"));
   assert.ok(html.includes("cloud-data.js?v=20261217-1"));
   assert.match(html, /piggery-feed-ui\.js\?v=20261218-1/);
-  assert.match(html, /piggery-project-calculator-engine\.js\?v=20261220-3/);
-  assert.match(html, /piggery-project-calculator\.js\?v=20261220-4/);
+  assert.match(html, /piggery-project-calculator-engine\.js\?v=20261220-4/);
+  assert.match(html, /piggery-project-calculator\.js\?v=20261220-6/);
   assert.match(html, /piggery-dashboard\.js\?v=20261219-4/);
 });
 
