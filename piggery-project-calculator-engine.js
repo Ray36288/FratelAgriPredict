@@ -27,6 +27,12 @@
     return dateText(date);
   };
   const monthKey = value => String(value).slice(0, 7);
+  const dateTextForDay = (startDate, day) => {
+    const date = parseDate(startDate);
+    if (!date) return "";
+    date.setUTCDate(date.getUTCDate() + day);
+    return dateText(date);
+  };
   const daysInPeriod = (value, unit) => {
     const amount = number(value);
     if (!Number.isInteger(amount) || amount < 1) throw new Error("Enter a whole-number planning period.");
@@ -90,9 +96,10 @@
     if (!Number.isInteger(targetWeeks) || targetWeeks < 1 || targetWeeks > 30) {
       throw new Error("Harvest age must be between Week 1 and Week 30 because the saved intake profile ends at Week 30.");
     }
-    const mortalityProvided = finite(settings.mortalityPercent);
-    const mortalityPct = mortalityProvided ? Number(settings.mortalityPercent) : 0;
-    if (mortalityPct < 0 || mortalityPct > 100) throw new Error("Mortality must be between 0% and 100%.");
+    const globalMortalityProvided = finite(settings.mortalityPercent);
+    if (globalMortalityProvided && (Number(settings.mortalityPercent) < 0 || Number(settings.mortalityPercent) > 100)) {
+      throw new Error("Default mortality must be between 0% and 100%.");
+    }
 
     const formulas = new Map((p.formulas || []).map(formula => [String(formula.id), formula]));
     const prices = p.priceOverrides || {};
@@ -118,9 +125,12 @@
     const ingredientTotals = new Map();
     const ingredientMonthMap = new Map();
     const cohorts = [];
+    const processedCohortIds = new Set();
+    const saleBasisUsed = new Set();
+    let historicalBatchRevenueUGX = 0, projectedSaleUnits = 0;
     let knownGrowOutFeedKg = 0, knownGrowOutFeedCost = 0, growOutFeedComplete = true;
     let plannedPurchaseCost = 0, plannedPurchaseCostComplete = true;
-    let totalRevenue = 0, revenueComplete = finite(settings.sellingPrice) && Number(settings.sellingPrice) >= 0;
+    let totalRevenue = 0, revenueComplete = true;
     let harvestPigs = 0, harvestCountComplete = true, numberOfNewBatches = 0, latestHarvestDate = startDate;
 
     function stageForWeek(week) {
@@ -244,7 +254,74 @@
       const ageWeeks = Number(cohort.ageWeeks);
       const daysToHarvest = Math.max(0, Math.ceil((targetWeeks - ageWeeks) * 7));
       const completionDate = addDays(cohortStartDate, daysToHarvest);
-      const finalPigs = mortalityProvided ? Math.max(0, Math.round(live * (1 - mortalityPct / 100))) : null;
+      const cohortId = String(cohort.id || cohort.name || ("cohort-" + cohorts.length));
+      processedCohortIds.add(cohortId);
+      const mortalityRaw = finite(cohort.mortalityPercent)
+        ? Number(cohort.mortalityPercent)
+        : (globalMortalityProvided ? Number(settings.mortalityPercent) : null);
+      const mortalityProvided = mortalityRaw !== null && mortalityRaw >= 0 && mortalityRaw <= 100;
+      if (mortalityRaw !== null && !mortalityProvided) {
+        missing.push((cohort.name || "Pig batch") + ": mortality must be between 0% and 100%.");
+      }
+      const finalPigs = mortalityProvided ? Math.max(0, Math.round(live * (1 - mortalityRaw / 100))) : null;
+      const saleRows = (Array.isArray(p.salesPlan) ? p.salesPlan : [])
+        .filter(row => String(row.batchId || "") === cohortId)
+        .slice()
+        .sort((a,b) => String(a.saleDate || "").localeCompare(String(b.saleDate || "")));
+      const historicalSaleRows = [], forecastSaleRows = [];
+      let historicalSaleRevenue = 0, historicalSaleQuantity = 0, plannedSaleQuantity = 0, scheduledSaleRevenue = 0;
+      const saleEvents = [];
+      for (const sale of saleRows) {
+        const saleDate = String(sale.saleDate || "");
+        const quantity = positiveInt(sale.quantity);
+        if (!parseDate(saleDate) || quantity < 1 || !Number.isInteger(Number(sale.quantity))) {
+          revenueComplete = false;
+          missing.push((cohort.name || "Pig batch") + ": every sales entry needs a valid date and a whole number of pigs sold.");
+          continue;
+        }
+        const status = String(sale.status || "planned") === "completed" ? "completed" : "planned";
+        if (saleDate < cohortStartDate) {
+          if (status !== "completed" || cohort.allowHistoricalSales !== true) {
+            revenueComplete = false;
+            missing.push((cohort.name || "Pig batch") + ": a sale cannot be dated before this batch entered the project.");
+            continue;
+          }
+          const basis = String(sale.sellingBasis || cohort.sellingBasis || settings.sellingBasis || "per_pig");
+          const price = finite(sale.sellingPrice) ? Number(sale.sellingPrice) : null;
+          const weight = finite(sale.saleWeightKg) ? Number(sale.saleWeightKg) :
+            (finite(cohort.saleWeightKg) ? Number(cohort.saleWeightKg) : number(settings.saleWeightKg));
+          const amount = finite(price) && price >= 0
+            ? (basis === "per_kg" ? (weight > 0 ? quantity * weight * price : null) : quantity * price)
+            : null;
+          historicalSaleRows.push({ ...sale, saleDate, quantity, status, sellingBasis:basis, sellingPriceUGX:price, saleWeightKg:weight, revenueUGX:amount });
+          historicalSaleQuantity += quantity;
+          if (amount === null) {
+            revenueComplete = false;
+            missing.push((cohort.name || "Pig batch") + ": enter the price and sale weight for each completed historical sale.");
+          } else {
+            historicalSaleRevenue += amount;
+            saleEvents.push({date:saleDate,quantity,status,sellingBasis:basis,sellingPriceUGX:price,saleWeightKg:weight,revenueUGX:round(amount)});
+          }
+        } else {
+          const harvestDateForSale = daysToHarvest ? completionDate : cohortStartDate;
+          if (saleDate < startDate || saleDate > harvestDateForSale) {
+            revenueComplete = false;
+            missing.push((cohort.name || "Pig batch") + ": each planned sale date must fall between the project start and this batch's expected sale date.");
+            continue;
+          }
+          forecastSaleRows.push({ ...sale, saleDate, quantity, status });
+          plannedSaleQuantity += quantity;
+        }
+      }
+      if (finalPigs === null) {
+        if (saleRows.length) {
+          revenueComplete = false;
+          missing.push((cohort.name || "Pig batch") + ": enter mortality before validating the number of pigs available for its sales.");
+        }
+      } else if (plannedSaleQuantity > finalPigs) {
+        revenueComplete = false;
+        missing.push((cohort.name || "Pig batch") + ": scheduled sales exceed the number expected to survive. Reduce the sale quantities.");
+      }
       let feedKgTotal = 0, costTotal = 0, complete = true;
       const dailyRows = [];
       const stageTotals = new Map();
@@ -256,7 +333,9 @@
         const formulaId = stage ? (selections["stage:" + stage.id] ?? stage.formulaId) : "";
         const priced = selectedFormulaCost(formulaId, intakeKg === null ? "" : "Week " + week);
         const remainingShare = daysToHarvest <= 1 ? 0 : day / (daysToHarvest - 1);
-        const livePigs = finalPigs===null ? null : Math.max(0, Math.round(live - (live - finalPigs) * remainingShare));
+        const mortalityAdjustedLive = finalPigs===null ? null : Math.max(0, Math.round(live - (live - finalPigs) * remainingShare));
+        const soldBeforeDay = forecastSaleRows.reduce((sum,row)=>sum+(row.saleDate < dateTextForDay(cohortStartDate,day) ? row.quantity : 0),0);
+        const livePigs = mortalityAdjustedLive===null ? null : Math.max(0,mortalityAdjustedLive-soldBeforeDay);
         const feedKg = intakeKg === null || livePigs===null ? null : intakeKg * livePigs;
         const dailyCost = feedKg === null || priced.cost === null ? null : feedKg * priced.cost;
         const date = addDays(cohortStartDate, day);
@@ -274,7 +353,7 @@
       }
       if (!mortalityProvided) {
         complete = false;
-        missing.push((cohort.name || "Pig batch") + ": enter the expected mortality percentage; it is not assumed to be zero.");
+        missing.push((cohort.name || "Pig batch") + ": enter its expected mortality percentage, or a default percentage for the farm.");
       }
       if (!complete) {
         growOutFeedComplete = false;
@@ -285,21 +364,57 @@
       const saleCount = finalPigs;
       if(saleCount===null){harvestCountComplete=false;revenueComplete=false;}
       else harvestPigs += saleCount;
-      const saleWeight = number(settings.saleWeightKg);
-      let revenue = null;
-      if (revenueComplete) {
-        revenue = saleCount===null ? null : settings.sellingBasis === "per_kg"
-          ? (saleWeight > 0 ? saleCount * saleWeight * Number(settings.sellingPrice) : null)
-          : saleCount * Number(settings.sellingPrice);
-        if (revenue === null) revenueComplete = false;
-        else {
-          totalRevenue += revenue;
-          addMonthlyIncome(harvestDate, revenue);
+      const defaultBasis = String(cohort.sellingBasis || settings.sellingBasis || "per_pig");
+      const defaultPrice = finite(cohort.sellingPrice) ? Number(cohort.sellingPrice) : (finite(settings.sellingPrice) ? Number(settings.sellingPrice) : null);
+      const defaultSaleWeight = finite(cohort.saleWeightKg) ? Number(cohort.saleWeightKg) : number(settings.saleWeightKg);
+      const saleRevenueFor = (quantity,basis,price,weight) => {
+        if (!finite(price) || Number(price) < 0) return null;
+        if (basis === "per_kg") return weight > 0 ? quantity * weight * Number(price) : null;
+        return quantity * Number(price);
+      };
+      let batchRevenueComplete = saleCount !== null;
+      for (const sale of forecastSaleRows) {
+        const basis = String(sale.sellingBasis || defaultBasis);
+        const price = finite(sale.sellingPrice) ? Number(sale.sellingPrice) : null;
+        const weight = finite(sale.saleWeightKg) ? Number(sale.saleWeightKg) : defaultSaleWeight;
+        const amount = saleRevenueFor(sale.quantity,basis,price,weight);
+        if (amount === null) {
+          batchRevenueComplete = false;
+          revenueComplete = false;
+          missing.push((cohort.name || "Pig batch") + ": enter a valid sale price and, when selling by kilogram, sale weight for every scheduled sale.");
+          saleEvents.push({date:sale.saleDate,quantity:sale.quantity,status:sale.status,sellingBasis:basis,sellingPriceUGX:price,saleWeightKg:weight,revenueUGX:null});
+          continue;
+        }
+        saleBasisUsed.add(basis);
+        projectedSaleUnits += basis === "per_kg" ? sale.quantity * weight : sale.quantity;
+        scheduledSaleRevenue += amount;
+        totalRevenue += amount;
+        addMonthlyIncome(sale.saleDate,amount);
+        saleEvents.push({date:sale.saleDate,quantity:sale.quantity,status:sale.status,sellingBasis:basis,sellingPriceUGX:price,saleWeightKg:weight,revenueUGX:round(amount)});
+      }
+      const remainingHarvestPigs = saleCount===null ? null : Math.max(0,saleCount-plannedSaleQuantity);
+      let remainingRevenue = null;
+      if (remainingHarvestPigs === 0) remainingRevenue = 0;
+      else if (remainingHarvestPigs !== null) {
+        remainingRevenue = saleRevenueFor(remainingHarvestPigs,defaultBasis,defaultPrice,defaultSaleWeight);
+        if (remainingRevenue === null) {
+          batchRevenueComplete = false;
+          revenueComplete = false;
+          missing.push((cohort.name || "Pig batch") + ": enter its expected selling price and, when selling by kilogram, sale weight for the remaining pigs.");
+        } else {
+          saleBasisUsed.add(defaultBasis);
+          projectedSaleUnits += defaultBasis === "per_kg" ? remainingHarvestPigs * defaultSaleWeight : remainingHarvestPigs;
+          totalRevenue += remainingRevenue;
+          addMonthlyIncome(harvestDate,remainingRevenue);
+          saleEvents.push({date:harvestDate,quantity:remainingHarvestPigs,status:"projected-harvest",sellingBasis:defaultBasis,sellingPriceUGX:defaultPrice,saleWeightKg:defaultSaleWeight,revenueUGX:round(remainingRevenue)});
         }
       }
+      const revenue = batchRevenueComplete ? scheduledSaleRevenue + (remainingRevenue || 0) : null;
+      if(revenue===null)revenueComplete=false;
       const historicalCost = Math.max(0, number(cohort.historicalCostUGX));
-      const historicalRevenue = Math.max(0, number(cohort.historicalRevenueUGX));
-      const historicalSold = Math.max(0, positiveInt(cohort.historicalSoldCount));
+      const historicalRevenue = Math.max(0, number(cohort.historicalRevenueUGX)) + historicalSaleRevenue;
+      historicalBatchRevenueUGX += historicalRevenue;
+      const historicalSold = Math.max(0, positiveInt(cohort.historicalSoldCount)) + historicalSaleQuantity;
       const purchaseCost = finite(cohort.purchaseCostUGX) ? Math.max(0, Number(cohort.purchaseCostUGX)) : null;
       const acquisitionCost = purchaseCost === null ? 0 : purchaseCost;
       const purchaseCostComplete = cohort.requiresPurchaseCost !== true || purchaseCost !== null;
@@ -307,11 +422,14 @@
       const totalBatchRevenue = revenue === null ? null : historicalRevenue + revenue;
       const pigsSoldAcrossLife = historicalSold + (saleCount===null?0:saleCount);
       cohorts.push({
-        name:cohort.name || "Pig batch", kind:cohort.kind, source:cohort.source || "Existing farm batch",
+        id:cohortId, name:cohort.name || "Pig batch", kind:cohort.kind, source:cohort.source || "Existing farm batch",
         motherSowId:cohort.motherSowId||null, motherSowTag:cohort.motherSowTag||"",
         litterDate:cohort.litterDate||null,
         startingPigs:positiveInt(cohort.originalCount) || live, currentLivePigs:live,
-        harvestPigs:saleCount, requiredFeedKg:complete ? round(feedKgTotal,3) : null,
+        harvestPigs:saleCount, remainingHarvestPigs, mortalityPercentUsed:mortalityRaw,
+        sellingBasis:defaultBasis,sellingPriceUGX:defaultPrice,saleWeightKg:defaultSaleWeight,
+        scheduledSaleQuantity:plannedSaleQuantity,saleEvents,
+        requiredFeedKg:complete ? round(feedKgTotal,3) : null,
         knownFeedKg:round(feedKgTotal,3), feedCostUGX:complete ? round(costTotal,2) : null,
         knownFeedCostUGX:round(costTotal,2), harvestDate, projectedRevenueUGX:revenue,
         historicalCostUGX:round(historicalCost), historicalRevenueUGX:round(historicalRevenue),
@@ -363,9 +481,11 @@
         plannedBatchCount++;
         numberOfNewBatches++;
         processCohort({
+          id:String(row.id || ("planned-batch-" + (index+1))),
           name, kind:String(row.kind || "weaners"), source:"Purchased",
           liveCount:quantity, originalCount:quantity, ageWeeks:age,
           forecastStartDate:entryDate, purchaseCostUGX:purchaseCost, requiresPurchaseCost:true,
+          mortalityPercent:row.mortalityPercent,sellingBasis:row.sellingBasis,sellingPrice:row.sellingPrice,saleWeightKg:row.saleWeightKg,
           historicalCostUGX:0, historicalRevenueUGX:0
         });
       });
@@ -385,9 +505,11 @@
           else{plannedPurchaseCost+=purchaseCost;addMonthlySpend(entryDate,"animalPurchaseUGX",purchaseCost);}
           plannedBatchCount++;numberOfNewBatches++;
           processCohort({
+            id:"legacy-planned-batch-"+plannedBatchCount,
             name:"Planned purchase batch "+plannedBatchCount,kind:"weaners",source:"Purchased",
             liveCount:newBatchSize,originalCount:newBatchSize,ageWeeks:0,
-            forecastStartDate:entryDate,purchaseCostUGX:purchaseCost,requiresPurchaseCost:true
+            forecastStartDate:entryDate,purchaseCostUGX:purchaseCost,requiresPurchaseCost:true,
+            mortalityPercent:settings.mortalityPercent,sellingBasis:settings.sellingBasis,sellingPrice:settings.sellingPrice,saleWeightKg:settings.saleWeightKg
           });
         }
       }
@@ -523,9 +645,12 @@
         projectedLitterBatchCount++;
         numberOfNewBatches++;
         processCohort({
+          id:id + "::" + date,
           name: litterName, kind: "piglets", source: "Farm-produced litter",
           liveCount: piglets, originalCount: piglets, ageWeeks: 0,
           forecastStartDate: date, purchaseCostUGX: 0,
+          mortalityPercent:mother.offspringMortalityPercent,sellingBasis:mother.offspringSellingBasis,
+          sellingPrice:mother.offspringSellingPrice,saleWeightKg:mother.offspringSaleWeightKg,
           historicalCostUGX: 0, historicalRevenueUGX: 0,
           motherSowId: mother.id, motherSowTag: mother.tag, litterDate: date
         });
@@ -1063,9 +1188,15 @@
       revenueComplete = false;
       missing.push("Enter expected sale weight per pig to calculate sales by kilogram.");
     }
+    const unmatchedSales = (Array.isArray(p.salesPlan) ? p.salesPlan : []).filter(row =>
+      !processedCohortIds.has(String(row.batchId || "")));
+    unmatchedSales.forEach(row => {
+      revenueComplete = false;
+      missing.push((row.batchName || "A sales-plan row") + ": choose a current, planned or projected offspring batch that exists in this forecast.");
+    });
     const revenue = revenueComplete && entryComplete ? totalRevenue : null;
     const totalProjectCost = totalInvestment===null ? null : historicalFarmCostUGX+totalInvestment;
-    const totalProjectRevenue = revenue===null ? null : historicalFarmRevenueUGX+revenue;
+    const totalProjectRevenue = revenue===null ? null : historicalFarmRevenueUGX+historicalBatchRevenueUGX+revenue;
     const profit = totalProjectRevenue!==null && totalProjectCost!==null ? totalProjectRevenue-totalProjectCost : null;
 
     const monthRows = Array.from(monthMap.values()).sort((a,b)=>a.month.localeCompare(b.month)).map(row => ({
@@ -1094,9 +1225,9 @@
     });
     const additionalWorkingCapital = cashAvailable === null
       ? null : Math.max(0, peakWorkingCapitalRequirement - cashAvailable);
-    const breakEvenSalesUnits = !harvestCountComplete ? null : (settings.sellingBasis === "per_kg"
-      ? (harvestPigs > 0 && Number(settings.saleWeightKg) > 0 ? harvestPigs * Number(settings.saleWeightKg) : null)
-      : (harvestPigs > 0 ? harvestPigs : null));
+    const breakEvenSalesUnits = !harvestCountComplete || saleBasisUsed.size > 1 ? null :
+      (saleBasisUsed.has("per_kg") ? (projectedSaleUnits > 0 ? projectedSaleUnits : null) :
+      (harvestPigs > 0 ? projectedSaleUnits : null));
     const breakEvenSalePrice = totalProjectCost !== null && breakEvenSalesUnits
       ? totalProjectCost / breakEvenSalesUnits : null;
     const returnOnInvestmentPercent = totalProjectCost !== null && totalProjectCost > 0 && profit !== null
@@ -1151,6 +1282,7 @@
       knownInvestmentUGX: round(totalKnownInvestment),
       historicalFarmCostUGX: round(historicalFarmCostUGX),
       historicalFarmRevenueUGX: round(historicalFarmRevenueUGX),
+      historicalBatchRevenueUGX: round(historicalBatchRevenueUGX),
       totalProjectCostUGX: totalProjectCost===null?null:round(totalProjectCost),
       totalProjectRevenueUGX: totalProjectRevenue===null?null:round(totalProjectRevenue),
       spendByPeriodEndUGX: periodSpend === null ? null : round(periodSpend),
@@ -1162,7 +1294,7 @@
       firstExpenseDate,
       firstSalesDate,
       breakEvenSalePriceUGX: breakEvenSalePrice === null ? null : round(breakEvenSalePrice, 2),
-      breakEvenSalePriceUnit: settings.sellingBasis === "per_kg" ? "per kg" : "per pig",
+      breakEvenSalePriceUnit: saleBasisUsed.size > 1 ? "mixed sale bases" : (saleBasisUsed.has("per_kg") ? "per kg" : "per pig"),
       returnOnInvestmentPercent: returnOnInvestmentPercent === null ? null : round(returnOnInvestmentPercent, 2),
       profitMarginPercent: profitMarginPercent === null ? null : round(profitMarginPercent, 2),
       projectedHarvestPigs: harvestCountComplete ? harvestPigs : null,
