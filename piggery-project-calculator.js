@@ -1092,6 +1092,13 @@
     scenario.openingBatches=Array.isArray(payload.openingBatches)?payload.openingBatches.map(x=>({...x})):[];
     scenario.motherPlans={...(payload.motherPlans||{})};
     scenario.salesPlan=Array.isArray(payload.salesPlan)?payload.salesPlan.map(x=>({...x})):[];
+    scenario.farmSalesSnapshot=[];
+    scenario.farmProductionSourceFingerprint="";
+    scenario.farmMotherSourceFingerprint="";
+    scenario.farmType=payload.farmType||scenario.farmType;
+    scenario.farmEstablishedDate=payload.farmEstablishedDate||scenario.farmEstablishedDate;
+    syncExistingMothersFromFarmRecords(true);
+    syncExistingProductionBatchesFromFarmRecords(true);
     render();
     statusMessage("Loaded saved plan. All farm entries belong to this independent project.", "success");
     scheduleSave();
@@ -1497,15 +1504,11 @@
     }).join("");
     const monthlyIngredientRows=(result.monthlyIngredientUsage||[]).map(row=>'<tr><td>'+esc(chartMonthLabel(row.month))+'</td><td>'+esc(row.name)+'</td><td>'+fmt(row.requiredKg)+' kg</td><td>'+money(row.weightedPrice)+'/kg</td><td>'+money(row.estimatedCostUGX)+'</td></tr>').join("");
     const originalGroupByBatchId=new Map();
-    (result.motherOutputs||[]).forEach(row=>{
-      const id=String(row.sourceFarmBatchId||row.id||"");
-      if(id)originalGroupByBatchId.set(id,String(row.batchName||row.tag||"Original batch"));
-    });
     const originalBatchSummary=new Map();
-    const originalSummaryFor=key=>{
+    const originalSummaryFor=(key,name)=>{
       let prior=originalBatchSummary.get(key);
       if(!prior){
-        prior={name:key,mothers:0,includedMothers:0,litters:0,piglets:0,littersKnown:true,pigletsKnown:true,
+        prior={id:key,name:String(name||"Original batch"),mothers:0,includedMothers:0,litters:0,piglets:0,littersKnown:true,pigletsKnown:true,
           statuses:new Set(),offspringBatches:0,offspringCosts:0,motherFeedCost:0,sales:0,
           offspringCostsKnown:true,motherFeedCostsKnown:true,salesKnown:true};
         originalBatchSummary.set(key,prior);
@@ -1513,8 +1516,10 @@
       return prior;
     };
     (result.motherOutputs||[]).forEach(row=>{
-      const key=String(row.batchName||row.tag||"Original batch");
-      const prior=originalSummaryFor(key);
+      const id=String(row.sourceFarmBatchId||row.id||("mother-group:"+row.tag));
+      const name=String(row.batchName||row.tag||"Original batch");
+      originalGroupByBatchId.set(id,name);
+      const prior=originalSummaryFor(id,name);
       prior.mothers+=Number(row.count)||0;prior.statuses.add(row.status||"Not recorded");
       if(row.expectedLittersInPeriod==null)prior.littersKnown=false;else prior.litters+=Number(row.expectedLittersInPeriod)||0;
       if(row.expectedPigletsInPeriod==null)prior.pigletsKnown=false;else prior.piglets+=Number(row.expectedPigletsInPeriod)||0;
@@ -1527,8 +1532,9 @@
     (result.cohorts||[]).forEach(cohort=>{
       if(!cohort.motherBatchId&&!cohort.motherSowTag)return;
       const sourceId=String(cohort.motherBatchId||"");
-      const key=originalGroupByBatchId.get(sourceId)||cohort.motherSowTag||"Unmatched original batch";
-      const prior=originalSummaryFor(key);
+      const name=originalGroupByBatchId.get(sourceId)||cohort.motherSowTag||"Unmatched original batch";
+      const key=sourceId||("unmatched:"+name);
+      const prior=originalSummaryFor(key,name);
       prior.offspringBatches++;
       if(cohort.batchCostUGX==null)prior.offspringCostsKnown=false;
       else prior.offspringCosts+=Number(cohort.batchCostUGX)||0;
@@ -1570,7 +1576,7 @@
     report.hidden=false;
     report.innerHTML=coverHtml+
       '<section class="pig-panel pig-project-report-heading"><div><span class="pig-eyebrow">FRATELAGRIPREDICT · PIGGERY</span><h2>'+esc(scenario.name)+'</h2><p>Farm started '+esc(scenario.farmEstablishedDate||"date not recorded")+' · forecast '+esc(result.startDate)+' to '+esc(result.horizonEndDate)+' · final batch completion '+esc(result.projectEndDate)+'</p></div><button type="button" class="pig-btn pig-btn-outline" data-project-print'+(reportReady?'':' disabled title="Complete required inputs before printing"')+'>Print / PDF</button></section>'+
-      '<nav class="pig-project-report-nav" aria-label="Investment report sections"><a href="#pig-report-summary">Summary</a><a href="#pig-report-findings">Consultant review</a><a href="#pig-report-monthly">Monthly finances</a><a href="#pig-report-feed">Feed by month</a><a href="#pig-report-originals">Opening / purchased groups</a><a href="#pig-report-offspring">Offspring batches</a><a href="#pig-report-sales">Batch sales</a><a href="#pig-report-labour">Labour</a></nav>'+
+      '<nav class="pig-project-report-nav" aria-label="Investment report sections"><a href="#pig-report-summary">Summary</a><a href="#pig-report-findings">Consultant review</a><a href="#pig-report-monthly">Monthly finances</a><a href="#pig-report-feed">Feed by month</a><a href="#pig-report-originals">Original batches</a><a href="#pig-report-offspring">Offspring batches</a><a href="#pig-report-sales">Batch sales</a><a href="#pig-report-labour">Labour</a></nav>'+
       '<section class="pig-panel pig-project-readiness-note '+(reportReady?'is-ready':'is-incomplete')+'"><b>'+(reportReady?'Report is complete':'Report cannot be printed yet')+'</b><p>'+esc(readinessText)+'</p>'+(reportReady?'':'<ul class="pig-project-warning-list">'+(result.missingInputs||[]).map(item=>'<li>'+esc(item)+'</li>').join("")+'</ul>')+'</section>'+
       '<section class="pig-panel" id="pig-report-summary"><h2>Investment decision summary</h2><p>Key financial outcomes from the farm-to-sale projection. These figures update when production, feeding, prices or staffing assumptions change.</p><div class="pig-project-metric-grid">'+
       metric("Total project cost",money(result.totalProjectCostUGX),"Recorded costs plus projected expenditure")+
@@ -1596,7 +1602,7 @@
       (result.mothersWithoutFarrowDate?'<p class="pig-project-note">'+fmt(result.mothersWithoutFarrowDate)+' mother(s) still need a next-farrowing date. Their future litters have not been assigned guessed dates.</p>':"")+
       (result.mothersWithoutLitterSize?'<p class="pig-project-note">'+fmt(result.mothersWithoutLitterSize)+' mother(s) still need an expected live-born piglet count per litter.</p>':"")+
       '<p class="pig-project-note">Historical spending is shown separately from future spending. Batch costs include recorded batch expenses plus remaining projected feed. Breeding-herd maintenance is included in the whole-project total as a shared cost, not allocated to individual litters. Purchase costs are counted once only.</p></section>'+
-      '<section class="pig-panel" id="pig-report-originals"><h2>Opening / purchased groups · breeding mothers</h2><p>Opening / purchased groups are the breeding-mother groups that produce future offspring batches. The summary combines individually registered mothers by their source group.</p><p>Recorded farrowing dates are kept distinct from projected future farrowings. The weaning date below is calculated from the selected lactation duration unless an actual weaning record is later connected. The direct contribution compares offspring sales with forecast mother feed and direct offspring batch costs, before shared overheads. Historical mother feed or acquisition costs are not assigned to these groups unless recorded against the batch; they remain in farm historical costs.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Original batch</th><th>Mothers</th><th>Recorded statuses</th><th>Expected litters</th><th>Expected piglets</th><th>Offspring batches</th><th>Offspring lifetime sales</th><th>Mother feed cost (forecast)</th><th>Offspring direct costs</th><th>Combined direct costs</th><th>Direct contribution before shared overheads</th></tr></thead><tbody>'+(originalBatchRows||'<tr><td colspan="11">No original breeding batches are entered.</td></tr>')+'</tbody></table></div><h3>Mother reproductive lifecycle timeline</h3><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Mother / source group</th><th>Mothers</th><th>Phase at start</th><th>Gestation starts</th><th>Age at farrowing</th><th>Farrowing date</th><th>Lactation</th><th>Weaning date</th><th>Age at weaning</th><th>Age at completion</th><th>Next gestation</th></tr></thead><tbody>'+(motherLifecycleRows||'<tr><td colspan="11">No dated mother lifecycle has been entered.</td></tr>')+'</tbody></table></div></section>'+
+      '<section class="pig-panel" id="pig-report-originals"><h2>Original batches · breeding mothers</h2><p>Original batches are the breeding-mother groups that produce future offspring batches. Each farrowing creates a separate offspring batch linked back to its original mother batch. The summary combines individually registered mothers by their permanent source-batch ID.</p><p>Recorded farrowing dates are kept distinct from projected future farrowings. The weaning date below is calculated from the selected lactation duration unless an actual weaning record is later connected. The direct contribution compares offspring sales with forecast mother feed and direct offspring batch costs, before shared overheads. Historical mother feed or acquisition costs are not assigned to these groups unless recorded against the batch; they remain in farm historical costs.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Original batch</th><th>Mothers</th><th>Recorded statuses</th><th>Expected litters</th><th>Expected piglets</th><th>Offspring batches</th><th>Offspring lifetime sales</th><th>Mother feed cost (forecast)</th><th>Offspring direct costs</th><th>Combined direct costs</th><th>Direct contribution before shared overheads</th></tr></thead><tbody>'+(originalBatchRows||'<tr><td colspan="11">No original breeding batches are entered.</td></tr>')+'</tbody></table></div><h3>Mother reproductive lifecycle timeline</h3><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Mother / source group</th><th>Mothers</th><th>Phase at start</th><th>Gestation starts</th><th>Age at farrowing</th><th>Farrowing date</th><th>Lactation</th><th>Weaning date</th><th>Age at weaning</th><th>Age at completion</th><th>Next gestation</th></tr></thead><tbody>'+(motherLifecycleRows||'<tr><td colspan="11">No dated mother lifecycle has been entered.</td></tr>')+'</tbody></table></div></section>'+
       '<section class="pig-panel"><h2>Opening farm position entered for this project</h2><p>These are the farmer-entered opening records used for the projection. They are not imported from the operational Piggery dashboard.</p>'+
       '<h3>Breeding mothers</h3><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Breeding group</th><th>Status at project start</th><th>Number of mothers</th><th>Average age</th><th>Date joined</th><th>Total acquisition cost</th></tr></thead><tbody>'+(openingMotherRows||'<tr><td colspan="6">No breeding mother batches entered.</td></tr>')+'</tbody></table></div>'+
       '<h3>Boars and replacement gilts</h3><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Batch name</th><th>Type</th><th>Number</th><th>Average age</th><th>Date joined / arrival</th><th>Total acquisition cost</th></tr></thead><tbody>'+(openingBreedingRows||'<tr><td colspan="6">No boar or replacement gilt batches entered.</td></tr>')+'</tbody></table></div>'+
