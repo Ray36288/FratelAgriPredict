@@ -438,7 +438,10 @@
       cohorts.push({
         id:cohortId, name:cohort.name || "Pig batch", kind:cohort.kind, source:cohort.source || "Existing farm batch",
         motherBatchId:cohort.motherBatchId||null,
-        motherSowId:cohort.motherSowId||null, motherSowTag:cohort.motherSowTag||"",
+        motherSowId:cohort.motherSowId||null,
+        motherSowIds:Array.isArray(cohort.motherSowIds)?cohort.motherSowIds.slice():[],
+        motherSowTags:Array.isArray(cohort.motherSowTags)?cohort.motherSowTags.slice():[],
+        motherSowTag:cohort.motherSowTag||"",
         litterDate:cohort.litterDate||null,
         startingPigs:positiveInt(cohort.originalCount) || live, currentLivePigs:live,
         harvestPigs:saleCount, remainingHarvestPigs, mortalityPercentUsed:mortalityRaw,
@@ -556,6 +559,7 @@
     // into the dry phase. The next gestation starts from the saved gestation curve length.
     const motherRecords = Array.isArray(p.motherRecords) ? p.motherRecords : [];
     const projectedLitters = [];
+    const projectedLitterGroups = new Map();
     let latestMotherFeedDate = "";
     const cycleRate = finite(settings.littersPerSowPerYear) &&
       Number(settings.littersPerSowPerYear) >= 1 && Number(settings.littersPerSowPerYear) <= 3
@@ -688,32 +692,83 @@
       }
       dates.forEach((date, index) => {
         if (date < startDate || date > horizonEndDate) return;
-        const piglets = Math.round(motherPigletSize * motherCount);
-        const litterName = "Projected litter · " + String(mother.tag || "Mother batch") + " · " + date;
-        projectedLitters.push({
-          id: id + "::" + date, name: litterName, sowId: id,
-          motherBatchId:String(mother.sourceFarmBatchId||mother.id||id),
-          sowTag: String(mother.tag || ""), sowCount: motherCount, date,
-          litterNumber: index + 1,
-          expectedPigletsPerMother: Math.round(motherPigletSize), expectedPiglets: piglets
+        const sourceBatchId=String(mother.sourceFarmBatchId||mother.id||id);
+        const settingsSignature=JSON.stringify([
+          Math.round(motherPigletSize*100)/100,
+          mother.offspringMortalityPercent??settings.mortalityPercent??"",
+          mother.offspringSellingBasis||settings.sellingBasis||"per_pig",
+          mother.offspringSellingPrice??settings.sellingPrice??"",
+          mother.offspringSaleWeightKg??settings.saleWeightKg??"",
+          mother.offspringTargetSaleAgeWeeks??settings.targetWeeks??""
+        ]);
+        const key=JSON.stringify([sourceBatchId,date,settingsSignature]);
+        let group=projectedLitterGroups.get(key);
+        if(!group){
+          group={
+            sourceBatchId,
+            sourceBatchName:String(mother.batchName||mother.tag||"External batch"),
+            date, settingsSignature,
+            entries:[], totalPiglets:0,
+            mortalityPercent:mother.offspringMortalityPercent,
+            sellingBasis:mother.offspringSellingBasis,
+            sellingPrice:mother.offspringSellingPrice,
+            saleWeightKg:mother.offspringSaleWeightKg,
+            targetWeeks:mother.offspringTargetSaleAgeWeeks
+          };
+          projectedLitterGroups.set(key,group);
+        }
+        const entryPiglets=Math.round(motherPigletSize*motherCount);
+        group.entries.push({
+          sowId:id,
+          sowTag:String(mother.tag||""),
+          sowCount:motherCount,
+          expectedPigletsPerMother:Math.round(motherPigletSize),
+          expectedPiglets:entryPiglets,
+          litterNumber:index+1
         });
-        projectedLitterPiglets += piglets;
+        group.totalPiglets+=entryPiglets;
+      });
+    }
+    const groupedEventCounters=new Map();
+    Array.from(projectedLitterGroups.values())
+      .sort((a,b)=>a.date.localeCompare(b.date)||a.sourceBatchId.localeCompare(b.sourceBatchId))
+      .forEach(group=>{
+        const eventBase=group.sourceBatchId+"::"+group.date;
+        const sequence=(groupedEventCounters.get(eventBase)||0)+1;
+        groupedEventCounters.set(eventBase,sequence);
+        const cohortId=eventBase+"::"+sequence;
+        const sowTags=Array.from(new Set(group.entries.map(entry=>entry.sowTag).filter(Boolean)));
+        const sowIds=Array.from(new Set(group.entries.map(entry=>entry.sowId).filter(Boolean)));
+        const totalMothers=group.entries.reduce((sum,entry)=>sum+entry.sowCount,0);
+        const label=group.sourceBatchName||group.sourceBatchId;
+        const litterName="Internal batch · "+label+" · "+group.date;
+        const expectedPerMother=totalMothers>0?group.totalPiglets/totalMothers:null;
+        projectedLitters.push({
+          id:cohortId,name:litterName,sowId:sowIds.length===1?sowIds[0]:null,
+          sowIds,sowTags,motherBatchId:group.sourceBatchId,
+          sowTag:sowTags.join(", "),sowCount:totalMothers,date:group.date,
+          litterNumber:sequence,entries:group.entries,
+          expectedPigletsPerMother:expectedPerMother,
+          expectedPiglets:group.totalPiglets
+        });
+        projectedLitterPiglets+=group.totalPiglets;
         projectedLitterBatchCount++;
         numberOfNewBatches++;
         processCohort({
-          id:id + "::" + date,
-          name: litterName, kind: "piglets", source: "Farm-produced litter",
-          liveCount: piglets, originalCount: piglets, ageWeeks: 0,
-          forecastStartDate: date, purchaseCostUGX: 0,
-          mortalityPercent:mother.offspringMortalityPercent,sellingBasis:mother.offspringSellingBasis,
-          sellingPrice:mother.offspringSellingPrice,saleWeightKg:mother.offspringSaleWeightKg,
-          targetWeeks:mother.offspringTargetSaleAgeWeeks,
-          historicalCostUGX: 0, historicalRevenueUGX: 0,
-          motherBatchId:String(mother.sourceFarmBatchId||mother.id||id),
-          motherSowId: mother.id, motherSowTag: mother.tag, litterDate: date
+          id:cohortId,
+          name:litterName,kind:"piglets",source:"Farm-produced litter",
+          liveCount:group.totalPiglets,originalCount:group.totalPiglets,ageWeeks:0,
+          forecastStartDate:group.date,purchaseCostUGX:0,
+          mortalityPercent:group.mortalityPercent,sellingBasis:group.sellingBasis,
+          sellingPrice:group.sellingPrice,saleWeightKg:group.saleWeightKg,
+          targetWeeks:group.targetWeeks,
+          historicalCostUGX:0,historicalRevenueUGX:0,
+          motherBatchId:group.sourceBatchId,
+          motherSowId:sowIds.length===1?sowIds[0]:null,
+          motherSowIds:sowIds,motherSowTags:sowTags,
+          motherSowTag:sowTags.join(", "),litterDate:group.date
         });
       });
-    }
     if (cycleRate === null && eligibleMotherRecords.length) {
       missing.push("Select litters per sow per year before scheduling future farm-produced litters.");
     }
@@ -1096,11 +1151,13 @@
     const eligibleMotherStatuses = new Set(["open","served","uncertain","pregnant","lactating","dry"]);
     const scheduledLitterSummary=new Map();
     projectedLitters.forEach(litter=>{
-      const key=String(litter.sowId||"");
-      const row=scheduledLitterSummary.get(key)||{litters:0,piglets:0};
-      row.litters++;
-      row.piglets+=Number(litter.expectedPiglets||0);
-      scheduledLitterSummary.set(key,row);
+      (litter.entries||[]).forEach(entry=>{
+        const key=String(entry.sowId||"");
+        const row=scheduledLitterSummary.get(key)||{litters:0,piglets:0};
+        row.litters++;
+        row.piglets+=Number(entry.expectedPiglets||0);
+        scheduledLitterSummary.set(key,row);
+      });
     });
     const motherOutputs = motherRecords.map(mother => {
       const status = String(mother.status || "unclassified").toLowerCase();
