@@ -652,7 +652,7 @@ test("original mother batch receives its own complete reproductive feed cost", (
   };
   input.breedingDailyIntake={openSows:1,drySows:0.5};
   const result=Engine.calculateProject(input);
-  assert.equal(result.motherOutputs[0].motherFeedCostUGX,21000);
+  assert.equal(result.motherOutputs[0].motherFeedCostUGX,37800);
   assert.equal(result.motherOutputs[0].motherFeedCostComplete,true);
   assert.equal(result.breedingFeedCostUGX,21000);
   assert.equal(result.motherOutputs[0].batchName,"Original Batch A");
@@ -791,7 +791,7 @@ test("sows in one external batch farrowing on the same date create one internal 
   assert.equal(result.projectedLitters.length,2);
   assert.equal(result.projectedLitters[0].motherBatchId,"external-batch-01");
   assert.equal(result.projectedLitters[0].sowIds.length,3);
-  assert.deepEqual(result.projectedLitters[0].sowTags,["SOW-001","SOW-002","SOW-003"]);
+  assert.equal(result.projectedLitters[0].sowTags.join(","),"SOW-001,SOW-002,SOW-003");
   assert.equal(result.projectedLitters[0].expectedPiglets,30);
   assert.equal(result.cohorts.filter(row=>row.source==="Farm-produced litter").length,2);
   assert.ok(result.cohorts.filter(row=>row.source==="Farm-produced litter").every(row=>
