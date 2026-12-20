@@ -7,6 +7,7 @@ const feed = readFileSync(new URL("../piggery-feed.js", import.meta.url), "utf8"
 const html = readFileSync(new URL("../piggery-dashboard.html", import.meta.url), "utf8");
 const cloud = readFileSync(new URL("../cloud-data.js", import.meta.url), "utf8");
 const calculator = readFileSync(new URL("../piggery-project-calculator.js", import.meta.url), "utf8");
+const engine = readFileSync(new URL("../piggery-project-calculator-engine.js", import.meta.url), "utf8");
 
 test("Piggery Variables is the first Feed Management tab and uses one editable age-week intake table", () => {
   assert.match(ui, /let host=null,tab="variables"/);
@@ -137,7 +138,7 @@ test("Project Calculator has separate reproductive intake, cycle estimates and d
   assert.match(calculator, /Direct cost \/ pig sold/);
   assert.match(calculator, /Total mothers on farm/);
   assert.match(calculator, /Grow-out feed expenditure by batch and stage/);
-  assert.ok(calculator.indexOf("Daily feed intake sheet · calculator copy") > calculator.indexOf("Monthly cash requirement"));
+  assert.ok(calculator.indexOf("Daily feed intake sheet · calculator copy") > calculator.indexOf("Monthly cashflow detail"));
   assert.doesNotMatch(calculator, /Calculation warnings and missing information/);
   assert.doesNotMatch(calculator, /Inputs still needed/);
 });
@@ -154,8 +155,8 @@ test("Variables are cloud-backed and the refreshed calculator scripts are loaded
   assert.ok(cloud.includes("former assessment-linked location"));
   assert.ok(html.includes("cloud-data.js?v=20261217-1"));
   assert.match(html, /piggery-feed-ui\.js\?v=20261218-1/);
-  assert.match(html, /piggery-project-calculator-engine\.js\?v=20261219-5/);
-  assert.match(html, /piggery-project-calculator\.js\?v=20261219-8/);
+  assert.match(html, /piggery-project-calculator-engine\.js\?v=20261220-2/);
+  assert.match(html, /piggery-project-calculator\.js\?v=20261220-2/);
   assert.match(html, /piggery-dashboard\.js\?v=20261219-4/);
 });
 
@@ -174,4 +175,24 @@ test("Feed Management refresh waits for pending Variables autosave before reload
   const refresh = handler.slice(refreshStart, refreshEnd);
   assert.ok(refreshStart >= 0 && refreshEnd > refreshStart);
   assert.ok(refresh.indexOf("await saveVariablesNow()") < refresh.indexOf("await APP.reload()"));
+});
+
+
+test("Investment report has readable monthly graphs, source-batch analysis, and variable staffing", () => {
+  assert.match(calculator, /function monthlyIncomeExpenseChart/);
+  assert.match(calculator, /pig-project-bar-expense/);
+  assert.match(calculator, /pig-project-bar-income/);
+  assert.match(calculator, /monthlyIncomeExpenseChart\(result\.cashflow\)/);
+  assert.match(calculator, /function monthlyIngredientChart/);
+  assert.match(calculator, /monthlyIngredientChart\(result\.monthlyIngredientUsage\)/);
+  assert.match(calculator, /id="pig-report-originals"/);
+  assert.match(calculator, /id="pig-report-offspring"/);
+  assert.match(calculator, /projectedRevenueUGX/);
+  assert.match(calculator, /projectedBatchProfitUGX/);
+  assert.match(calculator, /data-labour-workers/);
+  assert.match(calculator, /monthlyPayPerWorkerUGX/);
+  assert.match(calculator, /purchaseCostPerAnimalUGX/);
+  assert.match(engine, /monthlyIngredientUsage/);
+  assert.match(engine, /incomeUGX/);
+  assert.match(engine, /labourCostUGX/);
 });
