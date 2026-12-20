@@ -99,11 +99,11 @@ test("Project Calculator edits a private copy of Variables without writing to th
 
 test("Project Calculator treats external batches as purchased fattening groups, not breeders", () => {
   assert.match(calculator, /External batches bought for fattening and sale/);
-  assert.match(calculator, /Mature pigs \\(fattening\\)/);
+  assert.match(calculator, /Mature pigs \(fattening\)/);
   assert.match(calculator, /migrateLegacyMotherBatchesToFattening/);
-  assert.match(calculator, /scenario\\.mothers=\\[\\]/);
-  assert.match(calculator, /currentBatches,breedingGroups:groups,motherRecords,breedingCurves:\\{gestation:\\[\\],lactation:\\[\\]\\}/);
-  assert.match(calculator, /requiresPurchaseCost:row\\.source==="purchased"/);
+  assert.match(calculator, /scenario\.mothers=\[\]/);
+  assert.match(calculator, /currentBatches,breedingGroups:groups,motherRecords,breedingCurves:\{gestation:\[\],lactation:\[\]\}/);
+  assert.match(calculator, /requiresPurchaseCost:row\.source==="purchased"/);
   assert.match(calculator, /purchaseCostRecordedInHistory/);
   assert.match(calculator, /missingImportedPurchaseCost/);
   const renderStart = calculator.indexOf("function render()");
@@ -167,8 +167,8 @@ test("Investment report separates bought and farm-born batches and discloses inc
   assert.match(calculator, /data-planned-feed-formula/);
   assert.match(engine, /feedFormulaSelections/);
   assert.match(calculator, /refreshFarmSourceAfterFarmTypeChange/);
-  assert.match(calculator, /String\\(record\\.date\\)<=asOf/);
-  assert.match(calculator, /loadPortfolioData\\(false\\)/);
+  assert.match(calculator, /String\(record\.date\)<=asOf/);
+  assert.match(calculator, /loadPortfolioData\(false\)/);
   assert.match(calculator, /sharedFarmExpensesUGX/);
   assert.match(calculator, /piggeryLedgerExpensesUGX/);
   assert.match(calculator, /portfolioHistoryOwner===ownerId/);
@@ -176,13 +176,13 @@ test("Investment report separates bought and farm-born batches and discloses inc
   assert.match(calculator, /ingredientPurchasesUGX/);
   assert.match(calculator, /pig-project-bar-expense/);
   assert.match(calculator, /pig-project-bar-income/);
-  assert.match(calculator, /monthlyIncomeExpenseChart\\(result\\.cashflow\\)/);
+  assert.match(calculator, /monthlyIncomeExpenseChart\(result\.cashflow\)/);
   assert.match(calculator, /consultantFindingsHtml/);
   assert.match(calculator, /peakWorkingCapitalRequirementUGX/);
   assert.match(calculator, /breakEvenSalePriceUGX/);
   assert.match(calculator, /returnOnInvestmentPercent/);
   assert.match(calculator, /function monthlyIngredientChart/);
-  assert.match(calculator, /monthlyIngredientChart\\(result\\.monthlyIngredientUsage\\)/);
+  assert.match(calculator, /monthlyIngredientChart\(result\.monthlyIngredientUsage\)/);
   assert.match(calculator, /id="pig-report-external"/);
   assert.match(calculator, /id="pig-report-internal"/);
   assert.match(calculator, /Expected sales/);
