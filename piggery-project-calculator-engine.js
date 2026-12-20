@@ -1094,9 +1094,9 @@
     });
     const additionalWorkingCapital = cashAvailable === null
       ? null : Math.max(0, peakWorkingCapitalRequirement - cashAvailable);
-    const breakEvenSalesUnits = settings.sellingBasis === "per_kg"
+    const breakEvenSalesUnits = !harvestCountComplete ? null : (settings.sellingBasis === "per_kg"
       ? (harvestPigs > 0 && Number(settings.saleWeightKg) > 0 ? harvestPigs * Number(settings.saleWeightKg) : null)
-      : (harvestPigs > 0 ? harvestPigs : null);
+      : (harvestPigs > 0 ? harvestPigs : null));
     const breakEvenSalePrice = totalProjectCost !== null && breakEvenSalesUnits
       ? totalProjectCost / breakEvenSalesUnits : null;
     const returnOnInvestmentPercent = totalProjectCost !== null && totalProjectCost > 0 && profit !== null
