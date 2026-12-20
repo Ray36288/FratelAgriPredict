@@ -561,6 +561,46 @@
     });
     scenario.motherPlans=nextPlans;
   }
+  function migrateLegacyMotherBatchesToFattening() {
+    if(!scenario)return false;
+    const legacy=Array.isArray(scenario.mothers)?scenario.mothers:[];
+    if(!legacy.length)return false;
+    const opening=Array.isArray(scenario.openingBatches)?scenario.openingBatches:[];
+    const existing=new Set(opening.map(row=>String(row.id||"")));
+    legacy.filter(row=>!row.sourceFarmKey).forEach((row,index)=>{
+      const id=String(row.id||("legacy-external-"+(index+1)));
+      if(existing.has(id))return;
+      const count=Math.max(0,Math.floor(number(row.count===undefined?1:row.count)));
+      const unit=n(row.purchaseCostPerAnimalUGX),total=n(row.purchaseCostUGX);
+      const feedFormulaSelections={};
+      Object.entries(row).forEach(([key,value])=>{
+        if(key.startsWith("offspringFormula:")&&String(value||"").trim())
+          feedFormulaSelections["stage:"+key.slice("offspringFormula:".length)]=String(value);
+      });
+      opening.push({
+        id,name:String(row.name||("External batch "+(index+1))),kind:"mothers",source:"purchased",
+        originalCount:count,liveCount:count,ageWeeks:row.ageWeeks??"",
+        date:String(row.entryDate||scenario.settings.startDate||""),
+        parentBreedingBatch:"",
+        purchaseCostUGX:total!==null?total:(unit!==null?unit*count:""),
+        historicalCostUGX:0,historicalRevenueUGX:0,historicalSoldCount:0,
+        mortalityPercent:row.mortalityPercent??row.offspringMortalityPercent??"",
+        sellingBasis:row.sellingBasis||row.offspringSellingBasis||"",
+        sellingPrice:row.sellingPrice??row.offspringSellingPrice??"",
+        saleWeightKg:row.saleWeightKg??row.offspringSaleWeightKg??"",
+        targetSaleAgeWeeks:row.targetSaleAgeWeeks??row.offspringTargetSaleAgeWeeks??"",
+        feedFormulaSelections
+      });
+      existing.add(id);
+    });
+    scenario.openingBatches=opening;
+    // A previous "mother" entry was being treated as a breeder, but the agreed
+    // meaning is an externally purchased batch for fattening and resale.
+    scenario.mothers=[];
+    scenario.breedingStock=[];
+    scheduleSave();
+    return true;
+  }
   function saveScenario() {
     if (!ownerId || !scenarioKey()) return;
     try {
@@ -1991,7 +2031,7 @@
         scheduleSave();
       }
     }
-    syncExistingMothersFromFarmRecords();
+    migrateLegacyMotherBatchesToFattening();
     syncExistingProductionBatchesFromFarmRecords();
     if(portfolioHistoryOwner!==ownerId)refreshPortfolioHistory(false);
     if (!bound) {
