@@ -1144,6 +1144,7 @@
     scenario.mothers=Array.isArray(payload.mothers)?payload.mothers.map(x=>({...x})):[];
     scenario.breedingStock=Array.isArray(payload.breedingStock)?payload.breedingStock.map(x=>({...x})):[];
     scenario.openingBatches=Array.isArray(payload.openingBatches)?payload.openingBatches.map(x=>({...x})):[];
+    scenario.plannedBatches=Array.isArray(payload.plannedBatches)?payload.plannedBatches.map(x=>({...x,feedFormulaSelections:{...(x.feedFormulaSelections||{})}})):[];
     scenario.motherPlans={...(payload.motherPlans||{})};
     scenario.salesPlan=Array.isArray(payload.salesPlan)?payload.salesPlan.map(x=>({...x})):[];
     scenario.farmSalesSnapshot=[];
@@ -1828,6 +1829,7 @@
       refreshFarmSourceAfterFarmTypeChange();
       return;
     }
+    if((target.matches("[data-project-sales-field]")&&/^(motherFormula|offspringFormula|feedFormula):/.test(target.dataset.projectSalesField||""))||target.matches("[data-planned-feed-formula]"))updateFormulaPriceSection();
     refreshBreedingGroupCells();
     scheduleSave();
     recalculate(false);
@@ -1864,6 +1866,7 @@
       refreshFarmSourceAfterFarmTypeChange();
       return;
     }
+    if((target.matches("[data-project-sales-field]")&&/^(motherFormula|offspringFormula|feedFormula):/.test(target.dataset.projectSalesField||""))||target.matches("[data-planned-feed-formula]"))updateFormulaPriceSection();
     refreshBreedingGroupCells();
     scheduleSave();
     recalculate(false);
