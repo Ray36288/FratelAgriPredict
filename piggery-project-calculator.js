@@ -144,6 +144,21 @@
     });
     return '<option value="">Choose saved formula</option>' + rows.join("");
   }
+  function formulaOverridesFromRow(row,fieldPrefix,targetPrefix) {
+    const out={};
+    Object.entries(row||{}).forEach(([key,value])=>{
+      if(key.startsWith(fieldPrefix)&&String(value||"").trim())out[targetPrefix+key.slice(fieldPrefix.length)]=String(value);
+    });
+    return out;
+  }
+  function batchFormulaSelect(field,selected,label) {
+    const options=formulaList().map(formula=>{
+      const detail=Engine.formulaCost(formulaSnapshot(formula),scenario?.priceOverrides||{});
+      return '<option value="'+esc(formula.id)+'" '+(String(selected||"")===String(formula.id)?"selected":"")+'>'+
+        esc(formula.name)+' · '+(detail.costPerKg==null?"price incomplete":money(detail.costPerKg)+"/kg")+'</option>';
+    }).join("");
+    return '<label class="pig-form-field"><span>'+esc(label)+'</span><select data-project-sales-field="'+esc(field)+'"><option value="">Use farm default</option>'+options+'</select></label>';
+  }
   function sowGroup(status) {
     const x=String(status||"unclassified").toLowerCase();
     return x==="pregnant"?"pregnantSows":x==="lactating"?"lactatingSows":x==="dry"?"drySows":["open","served","uncertain"].includes(x)?"openSows":"unclassifiedSows";
@@ -566,8 +581,16 @@
       const step=field==="expectedPigletsPerLitter"?"any":"1";
       return '<label class="pig-form-field"><span>'+title+'</span><input type="'+type+'"'+(type==="number"?min+' step="'+step+'"':"")+' data-project-sales-field="'+field+'" value="'+value+'" placeholder="'+(field==="serviceAgeWeeks"?"Use farm default":"Enter for this batch")+'"></label>';
     }).join("")+'</div>':"";
+    const formulaFields=mother?[
+      ...[["openSows","Open / served mothers"],["pregnantSows","Pregnant mothers"],["lactatingSows","Lactating mothers"],["drySows","Dry / resting mothers"]]
+        .map(([key,label])=>({field:"motherFormula:"+key,label})),
+      ...scenario.stages.map(stage=>({field:"offspringFormula:"+stage.id,label:"Offspring · "+stage.name+" (weeks "+stage.startWeek+"–"+stage.endWeek+")"}))
+    ]:scenario.stages.map(stage=>({field:"feedFormula:"+stage.id,label:stage.name+" (weeks "+stage.startWeek+"–"+stage.endWeek+")"}));
+    const formulaDefaultsHtml='<details class="pig-project-batch-formulas"><summary>Feed formulas for this '+(mother?"mother and offspring batch":"batch")+'</summary><div class="pig-project-sales-default-grid">'+
+      formulaFields.map(item=>batchFormulaSelect(item.field,row[item.field],item.label)).join("")+
+      '</div><p class="pig-project-note">'+(mother?"Choose separate formulas for the mother during each reproductive phase and for offspring at each growth stage. Formula prices are calculated from the saved recipe and ingredient prices.":"Choose formulas for this batch at each age stage. Blank selections use the farm stage formula.")+'</p></details>';
     const label=mother?"Reproductive schedule & offspring sales assumptions":"Sales assumptions for this production batch";
-    return '<details class="pig-project-sales-defaults"><summary>'+label+'</summary>'+lifecycleHtml+'<div class="pig-project-sales-default-grid">'+fields.map(([field,title,type])=>{
+    return '<details class="pig-project-sales-defaults"><summary>'+label+'</summary>'+lifecycleHtml+formulaDefaultsHtml+'<div class="pig-project-sales-default-grid">'+fields.map(([field,title,type])=>{
       const value=esc(row[field]??"");
       if(type==="select"){
         const selected=row[field]||"";
@@ -575,7 +598,7 @@
       }
       const max=field.toLowerCase().includes("mortality")?' max="100"':"";
       return '<label class="pig-form-field"><span>'+title+'</span><input type="number" min="0"'+max+' step="any" data-project-sales-field="'+field+'" value="'+value+'" placeholder="Use project default"></label>';
-    }).join("")+'</div><p class="pig-project-note">'+(mother?"The repeat-service interval starts at farrowing and ends at the next service. Dated events determine the offspring batches; the annual rate is checked against that schedule.":"Leave blank to use the farm default. Batch-level assumptions override project defaults.")+'</p></details>';
+    }).join("")+'</div><p class="pig-project-note">'+(mother?"The repeat-service interval starts at farrowing and ends at the next service. Dated events determine offspring batches; the annual rate is checked against that schedule.":"Leave blank to use farm defaults. Batch-level assumptions override project defaults.")+'</p></details>';
   }
   function projectEntryRows(collection) {
     const rows=scenario[collection]||[],fields=projectEntryConfig[collection]||[];
@@ -627,6 +650,7 @@
       id:String(row.sourceFarmId||row.id||row.name||"project-opening-batch"),name:String(row.name||"Unnamed batch"),kind:String(row.kind||"weaners"),
       liveCount:Math.max(0,Math.floor(number(row.liveCount))),originalCount:Math.max(0,Math.floor(number(row.originalCount||row.liveCount))),
       ageWeeks:n(row.ageWeeks),targetWeeks:n(row.targetSaleAgeWeeks),
+      feedFormulaSelections:formulaOverridesFromRow(row,"feedFormula:","stage:"),
       forecastStartDate:row.sourceFarmKey&&String(row.date||"")>String(scenario.settings.startDate)?String(row.date):scenario.settings.startDate,
       source:row.source==="farm-born"?"Farm-born":row.source==="transferred"?"Transferred":"Purchased",
       motherBatchId:row.parentBreedingBatch?String(row.parentBreedingBatch):null,
@@ -722,7 +746,10 @@
       '<label class="pig-form-field"><span>Sale price basis</span><select data-planned-basis><option value="">Use default</option><option value="per_pig" '+(row.sellingBasis==="per_pig"?"selected":"")+'>Per pig</option><option value="per_kg" '+(row.sellingBasis==="per_kg"?"selected":"")+'>Per kilogram</option></select></label>'+
       '<label class="pig-form-field"><span>Expected sale price (UGX)</span><input type="number" min="0" step="any" data-planned-price value="'+esc(row.sellingPrice??"")+'" placeholder="Use default"></label>'+
       '<label class="pig-form-field"><span>Sale weight per pig (kg)</span><input type="number" min="0.001" step="0.01" data-planned-weight value="'+esc(row.saleWeightKg??"")+'" placeholder="Use default"></label>'+
-      '</div></details><button type="button" class="pig-project-remove" data-remove-planned-batch="'+index+'">Remove batch</button></div>'
+      '</div></details><details class="pig-project-batch-formulas"><summary>Feed formulas by age stage</summary><div class="pig-project-sales-default-grid">'+scenario.stages.map(stage=>
+        batchFormulaSelect("plannedFormula:"+stage.id,row.feedFormulaSelections?.["stage:"+stage.id],"Week "+stage.startWeek+"–"+stage.endWeek+" · "+stage.name)
+          .replace('data-project-sales-field="plannedFormula:'+stage.id+'"','data-planned-feed-formula="'+esc(stage.id)+'"')
+      ).join("")+'</div><p class="pig-project-note">Choose a separate formula for each age stage. Blank stages use the farm default.</p></details><button type="button" class="pig-project-remove" data-remove-planned-batch="'+index+'">Remove batch</button></div>'
     ).join("");
   }
   function collectPlannedBatches() {
@@ -742,7 +769,9 @@
         mortalityPercent:row.querySelector("[data-planned-mortality]")?.value??"",
         sellingBasis:row.querySelector("[data-planned-basis]")?.value||"",
         sellingPrice:row.querySelector("[data-planned-price]")?.value??"",
-        saleWeightKg:row.querySelector("[data-planned-weight]")?.value??""
+        saleWeightKg:row.querySelector("[data-planned-weight]")?.value??"",
+        feedFormulaSelections:Object.fromEntries(Array.from(row.querySelectorAll("[data-planned-feed-formula]"))
+          .filter(select=>select.value).map(select=>["stage:"+select.dataset.plannedFeedFormula,select.value]))
       };
     });
   }
@@ -907,7 +936,13 @@
   function formulaPriceRows() {
     const usedIds = new Set([
       ...scenario.stages.map(stage => scenario.formulaSelections["stage:" + stage.id] || stage.formulaId).filter(Boolean),
-      ...Object.values(scenario.breedingGroups).map(group => group.formulaId).filter(Boolean)
+      ...Object.values(scenario.breedingGroups).map(group => group.formulaId).filter(Boolean),
+      ...(scenario.openingBatches||[]).flatMap(row=>Object.values(formulaOverridesFromRow(row,"feedFormula:","stage:"))),
+      ...(scenario.plannedBatches||[]).flatMap(row=>Object.values(row.feedFormulaSelections||{})),
+      ...(scenario.mothers||[]).flatMap(row=>[
+        ...Object.values(formulaOverridesFromRow(row,"motherFormula:","group:")),
+        ...Object.values(formulaOverridesFromRow(row,"offspringFormula:","stage:"))
+      ])
     ]);
     const used = formulaList().filter(formula => usedIds.has(String(formula.id)));
     if (!used.length) return '<p class="pig-project-empty">Choose saved formulas above to price the feeds used by this plan.</p>';
@@ -1262,6 +1297,8 @@
         serviceAgeWeeks:n(x.serviceAgeWeeks)??n(scenario.settings.serviceAgeWeeks),
         farrowingToNextServiceWeeks:n(x.farrowingToNextServiceWeeks),
         nextFarrowingDate:validFarmDate(x.expectedFarrowingDate)?x.expectedFarrowingDate:"",
+        motherFormulaSelections:formulaOverridesFromRow(x,"motherFormula:","group:"),
+        offspringFormulaSelections:formulaOverridesFromRow(x,"offspringFormula:","stage:"),
         offspringMortalityPercent:x.offspringMortalityPercent,offspringSellingBasis:x.offspringSellingBasis,
         offspringSellingPrice:x.offspringSellingPrice,offspringSaleWeightKg:x.offspringSaleWeightKg,
         offspringTargetSaleAgeWeeks:n(x.offspringTargetSaleAgeWeeks)};
