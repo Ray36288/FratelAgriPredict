@@ -137,3 +137,15 @@
 .pig-project-finding-good{border-left:4px solid #4b8b66}
 .pig-project-finding-info{border-left:4px solid #6687a2}
 @media(max-width:700px){.pig-project-findings{grid-template-columns:1fr}}
+
+
+/* Batch sales inputs and source-batch sale assumptions */
+.pig-project-sales-defaults{grid-column:1/-1;margin:8px 0 0;padding:10px;border:1px solid var(--pig-line);border-radius:9px;background:#fff}
+.pig-project-sales-defaults summary{cursor:pointer;color:var(--pig-deep);font-size:11px;font-weight:800}
+.pig-project-sales-default-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:10px}
+.pig-project-sales-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;align-items:end;margin:10px 0;padding:12px;border:1px solid var(--pig-line);border-radius:10px;background:#fbfdfb}
+.pig-project-sales-row .pig-form-field{min-width:0}
+.pig-project-sales-row input,.pig-project-sales-row select{width:100%;min-height:39px;padding:8px 10px;border:1px solid #d4e0d6;border-radius:8px;background:#fff;color:var(--pig-ink);font:inherit}
+.pig-project-sales-row .pig-project-remove{grid-column:1/-1;justify-self:end}
+@media(max-width:900px){.pig-project-sales-default-grid,.pig-project-sales-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.pig-project-sales-default-grid,.pig-project-sales-row{grid-template-columns:1fr}.pig-project-sales-row .pig-project-remove{grid-column:1}}
