@@ -291,7 +291,9 @@
           continue;
         }
         const status = String(sale.status || "planned") === "completed" ? "completed" : "planned";
-        if (saleDate < cohortStartDate) {
+        const isCompletedAtOpening = status === "completed" && saleDate === cohortStartDate &&
+          cohort.allowHistoricalSales === true;
+        if (saleDate < cohortStartDate || isCompletedAtOpening) {
           if (status !== "completed" || cohort.allowHistoricalSales !== true) {
             revenueComplete = false;
             missing.push((cohort.name || "Pig batch") + ": a sale cannot be dated before this batch entered the project.");
