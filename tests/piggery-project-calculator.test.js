@@ -654,7 +654,7 @@ test("original mother batch receives its own complete reproductive feed cost", (
   const result=Engine.calculateProject(input);
   assert.equal(result.motherOutputs[0].motherFeedCostUGX,37800);
   assert.equal(result.motherOutputs[0].motherFeedCostComplete,true);
-  assert.equal(result.breedingFeedCostUGX,21000);
+  assert.equal(result.breedingFeedCostUGX,37800);
   assert.equal(result.motherOutputs[0].batchName,"Original Batch A");
 });
 
