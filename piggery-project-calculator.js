@@ -140,6 +140,10 @@
       manualOpeningCosts+=Math.max(0,Number(row.purchaseCostUGX)||0)+Math.max(0,Number(row.historicalCostUGX)||0);
       manualOpeningSold+=Math.max(0,Number(row.historicalSoldCount)||0);
     });
+    // If a purchased farm batch has no acquisition transaction, count the farmer-entered project-copy value once.
+    (scenario?.openingBatches||[]).filter(row=>row.sourceFarmKey&&row.source==="purchased"&&row.purchaseCostRecordedInHistory!==true&&validFarmDate(String(row.date||""))&&String(row.date)<=cutoff).forEach(row=>{
+      manualOpeningCosts+=Math.max(0,Number(row.purchaseCostUGX)||0);
+    });
     (scenario?.mothers||[]).filter(row=>!row.sourceFarmKey&&String(row.entryDate||"")<=cutoff).forEach(row=>{manualOpeningCosts+=Math.max(0,Number(row.purchaseCostUGX)||0);});
     (scenario?.breedingStock||[]).filter(row=>String(row.entryDate||"")<=cutoff).forEach(row=>{manualOpeningCosts+=Math.max(0,Number(row.purchaseCostUGX)||0);});
     const costUGX=batchCostsUGX+manualOpeningCosts+sharedFarmExpensesUGX+piggeryLedgerExpensesUGX;
@@ -281,6 +285,8 @@
         const amount=n(record.amount??record.cost??record.totalCost);
         return sum+(costTypes.has(String(record.type||""))&&record.type!=="purchase"&&amount!==null?Math.max(0,amount):0);
       },0);
+      const purchaseRecords=history.filter(record=>record.type==="purchase"&&n(record.amount??record.cost??record.totalCost)!==null);
+      const recordedPurchaseCost=purchaseRecords.length?purchaseRecords.reduce((sum,record)=>sum+Math.max(0,Number(record.amount??record.cost??record.totalCost)||0),0):null;
       // Include sales dated on the projection start date as completed transactions.
       // The engine will post them on that date, while pre-start sales remain historical.
       const historicalSales=records.filter(record=>record.type==="sale"&&
@@ -291,7 +297,7 @@
         kind:String(batch.kind),source,originalCount:original,liveCount:live,
         ageWeeks:age===""?"":age,date:entryDate,
         parentBreedingBatch:parentId,parentBreedingBatchName:parentBatch,
-        purchaseCostUGX:history.filter(record=>record.type==="purchase").reduce((sum,record)=>sum+Math.max(0,Number(record.amount??record.totalCost??0)||0),0),
+        purchaseCostUGX:recordedPurchaseCost,purchaseCostRecordedInHistory:purchaseRecords.length>0,
         historicalCostUGX:historicalCost,historicalRevenueUGX:0,historicalSoldCount:0,
         mortalityPercent:"",sellingBasis:"",sellingPrice:"",saleWeightKg:"",targetSaleAgeWeeks:""
       };
@@ -691,7 +697,8 @@
       const imported=!!row.sourceFarmKey;
       const controls=fields.map(([field,label,type,options])=>{
         const rawValue=field==="purchaseCostPerAnimalUGX"?acquisitionUnitValue(row,collection):row[field];
-        const value=esc(rawValue??""),locked=imported&&field!=="ageWeeks"?" disabled":"";
+        const missingImportedPurchaseCost=imported&&field==="purchaseCostPerAnimalUGX"&&row.source==="purchased"&&n(row.purchaseCostUGX)===null;
+        const value=esc(rawValue??""),locked=imported&&field!=="ageWeeks"&&!missingImportedPurchaseCost?" disabled":"";
         if(type==="select")return '<label class="pig-form-field"><span>'+label+'</span><select data-project-entry-field="'+field+'"'+locked+'>'+(options||[]).map(option=>{const [v,t]=option.split(":");return '<option value="'+v+'" '+(String(row[field]||"")===v?"selected":"")+'>'+t+'</option>';}).join("")+'</select></label>';
         const numeric=type==="number",step=field==="count"?"1":"any",minimum=field==="count"?"1":"0";
         return '<label class="pig-form-field"><span>'+label+'</span><input type="'+type+'" '+(numeric?'min="'+minimum+'" step="'+step+'"':'')+' data-project-entry-field="'+field+'" value="'+value+'"'+locked+'></label>';
@@ -710,7 +717,7 @@
         row.historicalLitterCount?"Recorded litters: "+row.historicalLitterCount:"",
         row.historicalAverageBornAlive!==""&&row.historicalAverageBornAlive!==undefined?"Historical average live-born: "+row.historicalAverageBornAlive:""
       ].filter(Boolean).map(v=>'<span>'+esc(v)+'</span>').join(" · "):"";
-      const sourceNote=imported?'<p class="pig-project-note" style="grid-column:1/-1">Farm record · read-only in the calculator. Update the original sow under Breeding & reproduction, then refresh this section.'+(details?'<br>'+details:'')+'</p>':'<button type="button" class="pig-project-remove" data-remove-project-entry="'+collection+':'+index+'">Remove</button>';
+      const sourceNote=imported?'<p class="pig-project-note" style="grid-column:1/-1">Farm record · batch identity and live count are read-only. Age and any missing purchase cost can be entered in this project copy only.'+(details?'<br>'+details:'')+'</p>':'<button type="button" class="pig-project-remove" data-remove-project-entry="'+collection+':'+index+'">Remove</button>';
       const salesDefaults=cohortSalesDefaultsHtml(row,collection);
       return '<div class="pig-project-expense-row" data-project-entry-row="'+collection+'" data-project-entry-index="'+index+'">'+controls+sourceNote+salesDefaults+'</div>';
     }).join("");
@@ -740,7 +747,7 @@
       motherBatchId:row.parentBreedingBatch?String(row.parentBreedingBatch):null,
       motherSowId:row.motherSowId?String(row.motherSowId):null,
       motherSowTag:String(row.parentBreedingBatchName||row.parentBreedingBatch||""),
-      purchaseCostUGX:n(row.purchaseCostUGX),requiresPurchaseCost:!row.sourceFarmKey&&row.source==="purchased",
+      purchaseCostUGX:n(row.purchaseCostUGX),requiresPurchaseCost:row.source==="purchased",
       mortalityPercent:n(row.mortalityPercent),sellingBasis:row.sellingBasis||"",sellingPrice:n(row.sellingPrice),saleWeightKg:n(row.saleWeightKg),allowHistoricalSales:true,
       historicalCostUGX:number(row.historicalCostUGX),historicalRevenueUGX:number(row.historicalRevenueUGX),historicalSoldCount:number(row.historicalSoldCount)
     }));
