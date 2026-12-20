@@ -40,7 +40,7 @@
     if (!formula || !Array.isArray(formula.items) || !formula.items.length) {
       return { costPerKg: null, recipeWeightKg: 0, recipeCostUGX: null, missing: ["Formula recipe is unavailable"], ingredients: [] };
     }
-    let weight = 0, cost = 0;
+    let weight = 0, cost = 0, priceComplete = true;
     const missing = [], ingredients = [];
     for (const item of formula.items) {
       const quantity = number(item.quantity ?? item.qty, NaN);
@@ -50,27 +50,28 @@
         missing.push((item.name || "Ingredient") + " has no valid recipe quantity.");
         continue;
       }
-      if (!finite(price) || Number(price) < 0) {
-        missing.push((item.name || "Ingredient") + " has no valid price.");
-        continue;
-      }
-      const lineCost = quantity * Number(price);
       weight += quantity;
-      cost += lineCost;
+      const hasPrice = finite(price) && Number(price) >= 0;
+      if (!hasPrice) {
+        priceComplete = false;
+        missing.push((item.name || "Ingredient") + " has no valid price.");
+      }
+      const lineCost = hasPrice ? quantity * Number(price) : null;
+      if (hasPrice) cost += lineCost;
       ingredients.push({
         ingredientId: String(item.ingredientId || item.id || item.name),
         name: String(item.name || "Ingredient"),
         quantityKg: quantity,
-        unitPriceUGX: Number(price),
+        unitPriceUGX: hasPrice ? Number(price) : null,
         lineCostUGX: lineCost,
         inclusionRate: 0
       });
     }
     if (weight > 0) ingredients.forEach(item => { item.inclusionRate = item.quantityKg / weight; });
     return {
-      costPerKg: missing.length || weight <= 0 ? null : cost / weight,
+      costPerKg: missing.length || !priceComplete || weight <= 0 ? null : cost / weight,
       recipeWeightKg: weight,
-      recipeCostUGX: missing.length || weight <= 0 ? null : cost,
+      recipeCostUGX: missing.length || !priceComplete || weight <= 0 ? null : cost,
       missing,
       ingredients
     };
@@ -144,21 +145,23 @@
         const required = feedKg * item.inclusionRate;
         const key = item.ingredientId;
         const prior = ingredientTotals.get(key) || {
-          ingredientId: key, name: item.name, requiredKg: 0, estimatedCostUGX: 0,
-          weightedPrice: item.unitPriceUGX
+          ingredientId: key, name: item.name, requiredKg: 0, knownCostUGX: 0,
+          priceComplete: true, weightedPrice: null
         };
         prior.requiredKg += required;
-        prior.estimatedCostUGX += required * item.unitPriceUGX;
-        prior.weightedPrice = item.unitPriceUGX;
+        if (finite(item.unitPriceUGX)) prior.knownCostUGX += required * Number(item.unitPriceUGX);
+        else prior.priceComplete = false;
+        prior.weightedPrice = prior.priceComplete && prior.requiredKg > 0 ? prior.knownCostUGX / prior.requiredKg : null;
         ingredientTotals.set(key, prior);
         const monthIngredientKey = monthKey(date) + "::" + key;
         const monthPrior = ingredientMonthMap.get(monthIngredientKey) || {
           month: monthKey(date), ingredientId: key, name: item.name, requiredKg: 0,
-          estimatedCostUGX: 0, weightedPrice: item.unitPriceUGX
+          knownCostUGX: 0, priceComplete: true, weightedPrice: null
         };
         monthPrior.requiredKg += required;
-        monthPrior.estimatedCostUGX += required * item.unitPriceUGX;
-        monthPrior.weightedPrice = item.unitPriceUGX;
+        if (finite(item.unitPriceUGX)) monthPrior.knownCostUGX += required * Number(item.unitPriceUGX);
+        else monthPrior.priceComplete = false;
+        monthPrior.weightedPrice = monthPrior.priceComplete && monthPrior.requiredKg > 0 ? monthPrior.knownCostUGX / monthPrior.requiredKg : null;
         ingredientMonthMap.set(monthIngredientKey, monthPrior);
       });
     }
@@ -255,13 +258,13 @@
         const feedKg = intakeKg === null || livePigs===null ? null : intakeKg * livePigs;
         const dailyCost = feedKg === null || priced.cost === null ? null : feedKg * priced.cost;
         const date = addDays(cohortStartDate, day);
+        if (feedKg !== null) addIngredientUsage(priced.formula, feedKg, date);
         if (feedKg === null) complete = false;
         else { feedKgTotal += feedKg; knownGrowOutFeedKg += feedKg; }
         if (dailyCost === null) complete = false;
         else {
           costTotal += dailyCost;
           knownGrowOutFeedCost += dailyCost;
-          addIngredientUsage(priced.formula, feedKg, date);
           addMonthlySpend(date, "feedCostUGX", dailyCost);
         }
         recordStageBreakdown(stageTotals, stage, priced, week, feedKg, dailyCost);
@@ -580,6 +583,7 @@
         animalDays += liveCount * portion;
         if (intakeKg === null) { complete = false; continue; }
         const feedForDay = liveCount * intakeKg * portion;
+        addIngredientUsage(priced.formula, feedForDay, date);
         if (projectedFeedKg !== null) projectedFeedKg += feedForDay;
         breedingFeedKg += feedForDay;
         if (priced.cost === null) { complete = false; continue; }
@@ -587,7 +591,6 @@
         if (projectedFeedCostUGX !== null) projectedFeedCostUGX += costForDay;
         breedingFeedCost += costForDay;
         addMonthlySpend(date, "feedCostUGX", costForDay);
-        addIngredientUsage(priced.formula, feedForDay, date);
       }
       if (!complete) breedingComplete = false;
       breedingGroupSummaries.push({
@@ -821,6 +824,7 @@
           summary.formulaCostPerKg = priced.cost;
           summary.formula = priced.formula;
         }
+        addIngredientUsage(priced.formula, feedForDay, date);
         if (priced.cost === null) {
           summary.feedCostComplete = false;
           summary.complete = false;
@@ -833,7 +837,6 @@
         summary.projectedFeedCostUGX += costForDay;
         breedingFeedCost += costForDay;
         addMonthlySpend(date, "feedCostUGX", costForDay);
-        addIngredientUsage(priced.formula, feedForDay, date);
       }
     }
 
@@ -1075,11 +1078,15 @@
       netCashflowUGX: round(row.incomeUGX - row.totalSpendUGX)
     }));
     const ingredients = Array.from(ingredientTotals.values()).map(row => ({
-      ...row, requiredKg: round(row.requiredKg, 3), estimatedCostUGX: round(row.estimatedCostUGX)
-    })).sort((a, b) => b.estimatedCostUGX - a.estimatedCostUGX);
+      ingredientId: row.ingredientId, name: row.name, requiredKg: round(row.requiredKg, 3),
+      weightedPrice: row.priceComplete ? round(row.weightedPrice, 2) : null,
+      estimatedCostUGX: row.priceComplete ? round(row.knownCostUGX) : null
+    })).sort((a, b) => (b.estimatedCostUGX||0) - (a.estimatedCostUGX||0));
     const monthlyIngredients = Array.from(ingredientMonthMap.values()).map(row => ({
-      ...row, requiredKg: round(row.requiredKg, 3), estimatedCostUGX: round(row.estimatedCostUGX)
-    })).sort((a,b) => a.month.localeCompare(b.month) || b.estimatedCostUGX - a.estimatedCostUGX);
+      month: row.month, ingredientId: row.ingredientId, name: row.name, requiredKg: round(row.requiredKg, 3),
+      weightedPrice: row.priceComplete ? round(row.weightedPrice, 2) : null,
+      estimatedCostUGX: row.priceComplete ? round(row.knownCostUGX) : null
+    })).sort((a,b) => a.month.localeCompare(b.month) || (b.estimatedCostUGX||0) - (a.estimatedCostUGX||0));
 
     return {
       startDate, horizonEndDate, horizonDays: round(horizonDays, 1),
