@@ -57,7 +57,7 @@
     for(const batch of batches){
       for(const record of (batch?.records||[])){
         const date=String(record.date||"");
-        if(!validFarmDate(date)||date>=cutoff)continue;
+        if(!validFarmDate(date)||date>cutoff)continue;
         const type=String(record.type||"");
         const amount=n(record.amount??record.cost??record.totalCost);
         if(type==="farrowing") bornAlive+=Math.max(0,Number(record.bornAlive)||0);
@@ -66,20 +66,19 @@
           pigsSold+=quantity;
           if(amount!==null){
             actualSaleCount++;
-            // Current live batches carry their own completed sales into the cohort ledger.
-            // Closed and unrelated batches remain part of the whole-farm historical income.
+            // Imported live batches retain their own sale transaction in the cohort ledger.
+            // Closed and unrelated batches contribute to the farm-wide historical income.
             if(!activeProductionIds.has(String(batch.id)))actualSalesUGX+=Math.max(0,amount);
           }
-        } else if(costTypes.has(type)&&amount!==null){
-          // Feed Management writes the actual consumed-feed cost to this batch record.
-          // It is a real consumed cost and must be included; ingredient purchases are
-          // procurement/inventory and are displayed separately below, not expensed again.
+        } else if(date<cutoff&&costTypes.has(type)&&amount!==null){
+          // Feed consumption is a real cost. Ingredient purchases remain stock procurement
+          // and are reported separately, not expensed again.
           batchCostsUGX+=Math.max(0,amount);batchExpenseCount++;
         }
       }
     }
     const purchases=(scenario?.farmType==="new"?[]:(Array.isArray(state.purchases)?state.purchases:[]))
-      .filter(row=>!row.voidedAt&&validFarmDate(String(row.date||""))&&String(row.date)<cutoff);
+      .filter(row=>!row.voidedAt&&validFarmDate(String(row.date||""))&&String(row.date)<=cutoff);
     let ingredientPurchasesUGX=0, ingredientPaidUGX=0, supplierBalanceUGX=0;
     purchases.forEach(row=>{
       const total=Math.max(0,Number(row.totalCost??(Number(row.quantity||0)*Number(row.unitPrice||0)))||0);
@@ -95,9 +94,9 @@
       manualOpeningRevenue+=Math.max(0,Number(row.historicalRevenueUGX)||0);
       manualOpeningSold+=Math.max(0,Number(row.historicalSoldCount)||0);
     });
-    (scenario?.mothers||[]).filter(row=>!row.sourceFarmKey&&String(row.entryDate||"")<cutoff)
+    (scenario?.mothers||[]).filter(row=>!row.sourceFarmKey&&String(row.entryDate||"")<=cutoff)
       .forEach(row=>{manualOpeningCosts+=Math.max(0,Number(row.purchaseCostUGX)||0);});
-    (scenario?.breedingStock||[]).filter(row=>String(row.entryDate||"")<cutoff)
+    (scenario?.breedingStock||[]).filter(row=>String(row.entryDate||"")<=cutoff)
       .forEach(row=>{manualOpeningCosts+=Math.max(0,Number(row.purchaseCostUGX)||0);});
     const costUGX=batchCostsUGX+manualOpeningCosts;
     return {
