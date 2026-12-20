@@ -409,7 +409,7 @@
         startDate:today(),periodValue:"24",periodUnit:"months",targetWeeks:"30",
         mortalityPercent:"",newPigsPerBatch:"",firstBatchDate:today(),batchIntervalWeeks:"",
         purchasePricePerPig:"",sellingBasis:"per_pig",sellingPrice:"",saleWeightKg:"",
-        littersPerSowPerYear:"",pigletsPerLitter:"",cashAvailableUGX:"",historicalFarmCostUGX:"",historicalFarmRevenueUGX:""
+        littersPerSowPerYear:"",pigletsPerLitter:"",serviceAgeWeeks:"",cashAvailableUGX:"",historicalFarmCostUGX:"",historicalFarmRevenueUGX:""
       },
       growOutIntake:Array.from({length:30},(_,index)=>{
         const value=grow.dailyIntakeKgPerHead?.[index];return value==null||value===""?"":Number(value);
@@ -551,8 +551,23 @@
       ["saleWeightKg","Expected sale weight per pig (kg)","number"],
       ["targetSaleAgeWeeks","Target sale age for this batch (weeks)","number"]
     ];
-    const label=mother?"Default sales assumptions for offspring batches from this mother group":"Sales assumptions for this production batch";
-    return '<details class="pig-project-sales-defaults"><summary>'+label+'</summary><div class="pig-project-sales-default-grid">'+fields.map(([field,title,type])=>{
+    const lifecycleFields=mother?[
+      ["serviceAgeWeeks","First service age for this batch (weeks)","number"],
+      ["farrowingToNextServiceWeeks","Weeks from farrowing until next service","number"],
+      ["lactationWeeks","Planned lactation duration (weeks)","number"],
+      ["expectedPigletsPerLitter","Expected live-born piglets per mother per litter","number"],
+      ["lastFarrowingDate","Last farrowing date (for lactating / previously farrowed mothers)","date"],
+      ["lastMatingDate","Last mating date (for served / pregnant mothers)","date"],
+      ["expectedFarrowingDate","Expected farrowing date (when already known)","date"]
+    ]:[];
+    const lifecycleHtml=mother?'<div class="pig-project-mother-cycle-grid">'+lifecycleFields.map(([field,title,type])=>{
+      const value=esc(row[field]??"");
+      const min=type==="date"?"":' min="1"';
+      const step=field==="expectedPigletsPerLitter"?"any":"1";
+      return '<label class="pig-form-field"><span>'+title+'</span><input type="'+type+'"'+(type==="number"?min+' step="'+step+'"':"")+' data-project-sales-field="'+field+'" value="'+value+'" placeholder="'+(field==="serviceAgeWeeks"?"Use farm default":"Enter for this batch")+'"></label>';
+    }).join("")+'</div>':"";
+    const label=mother?"Reproductive schedule & offspring sales assumptions":"Sales assumptions for this production batch";
+    return '<details class="pig-project-sales-defaults"><summary>'+label+'</summary>'+lifecycleHtml+'<div class="pig-project-sales-default-grid">'+fields.map(([field,title,type])=>{
       const value=esc(row[field]??"");
       if(type==="select"){
         const selected=row[field]||"";
@@ -560,7 +575,7 @@
       }
       const max=field.toLowerCase().includes("mortality")?' max="100"':"";
       return '<label class="pig-form-field"><span>'+title+'</span><input type="number" min="0"'+max+' step="any" data-project-sales-field="'+field+'" value="'+value+'" placeholder="Use project default"></label>';
-    }).join("")+'</div><p class="pig-project-note">Leave blank to use the farm default. Mother-group assumptions are copied to each offspring batch when it is forecast.</p></details>';
+    }).join("")+'</div><p class="pig-project-note">'+(mother?"The repeat-service interval starts at farrowing and ends at the next service. Dated events determine the offspring batches; the annual rate is checked against that schedule.":"Leave blank to use the farm default. Batch-level assumptions override project defaults.")+'</p></details>';
   }
   function projectEntryRows(collection) {
     const rows=scenario[collection]||[],fields=projectEntryConfig[collection]||[];
@@ -669,7 +684,8 @@
   }
   function addProjectEntry(collection) {
     const defaults={
-      mothers:{id:"mother-batch-"+Date.now(),name:"Breeding group "+((scenario.mothers||[]).length+1),status:"open",count:"",ageWeeks:"",entryDate:scenario.settings.startDate,purchaseCostUGX:""},
+      mothers:{id:"mother-batch-"+Date.now(),name:"Breeding group "+((scenario.mothers||[]).length+1),status:"open",count:"",ageWeeks:"",entryDate:scenario.settings.startDate,purchaseCostUGX:"",
+        serviceAgeWeeks:"",farrowingToNextServiceWeeks:"",lactationWeeks:"",expectedPigletsPerLitter:"",lastFarrowingDate:"",lastMatingDate:"",expectedFarrowingDate:""},
       breedingStock:{id:"breeding-batch-"+Date.now(),name:"Breeding stock group "+((scenario.breedingStock||[]).length+1),kind:"boars",count:"",ageWeeks:"",entryDate:scenario.settings.startDate,purchaseCostUGX:""},
       openingBatches:{id:"opening-"+Date.now(),name:"",kind:"weaners",source:"purchased",originalCount:"",liveCount:"",ageWeeks:"",date:scenario.settings.startDate,parentBreedingBatch:"",purchaseCostUGX:"",historicalCostUGX:"",historicalRevenueUGX:"",historicalSoldCount:""}
     };
@@ -871,6 +887,7 @@
       ["pcSellingPrice", "sellingPrice", settings], ["pcSaleWeight", "saleWeightKg", settings],
       ["pcLittersPerSowYear", "littersPerSowPerYear", settings],
       ["pcPigletsPerLitter", "pigletsPerLitter", settings],
+      ["pcServiceAgeWeeks", "serviceAgeWeeks", settings],
       ["pcCashAvailable", "cashAvailableUGX", settings],
       ["pcHistoricalCost", "historicalFarmCostUGX", settings],
       ["pcHistoricalRevenue", "historicalFarmRevenueUGX", settings]
@@ -1135,7 +1152,8 @@
       '<label class="pig-form-field"><span>How far ahead should we calculate?</span><div class="pig-project-inline-input"><input id="pcPeriodValue" type="number" min="1" step="1" value="'+esc(scenario.settings.periodValue)+'"><select id="pcPeriodUnit"><option value="days" '+(scenario.settings.periodUnit==="days"?"selected":"") +'>Days</option><option value="months" '+(scenario.settings.periodUnit==="months"?"selected":"") +'>Months</option><option value="years" '+(scenario.settings.periodUnit==="years"?"selected":"") +'>Years</option></select></div></label>'+
       '<label class="pig-form-field"><span>Target sale age</span><select id="pcTargetWeeks">'+Array.from({length:30},(_,i)=>'<option value="'+(i+1)+'" '+(Number(scenario.settings.targetWeeks)===(i+1)?"selected":"")+'>'+(i+1)+' weeks</option>').join("")+'</select></label>'+
       '<label class="pig-form-field"><span>Default batch mortality (%)</span><input id="pcMortality" type="number" min="0" max="100" step="0.1" value="'+esc(scenario.settings.mortalityPercent)+'" placeholder="Enter your farm estimate"></label>'+
-      '<label class="pig-form-field"><span>Litters per sow per year</span><select id="pcLittersPerSowYear"><option value="" '+(!scenario.settings.littersPerSowPerYear?"selected":"") +'>Select annual rate</option><option value="2.2" '+(scenario.settings.littersPerSowPerYear==="2.2"?"selected":"") +'>2.2 litters</option><option value="2.3" '+(scenario.settings.littersPerSowPerYear==="2.3"?"selected":"") +'>2.3 litters</option><option value="2.5" '+(scenario.settings.littersPerSowPerYear==="2.5"?"selected":"") +'>2.5 litters</option></select></label>'+
+      '<label class="pig-form-field"><span>Expected litters per sow per year</span><input id="pcLittersPerSowYear" type="number" min="1" max="3" step="0.1" value="'+esc(scenario.settings.littersPerSowPerYear)+'" placeholder="e.g. 2.3"></label>'+
+      '<label class="pig-form-field"><span>First service age (weeks)</span><input id="pcServiceAgeWeeks" type="number" min="1" max="60" step="1" value="'+esc(scenario.settings.serviceAgeWeeks)+'" placeholder="e.g. 22"></label>'+
       '<label class="pig-form-field"><span>Farm average live-born piglets per litter (optional)</span><input id="pcPigletsPerLitter" type="number" min="1" step="1" value="'+esc(scenario.settings.pigletsPerLitter)+'" placeholder="Leave blank to use a group-specific litter size below"></label>'+
       '<label class="pig-form-field"><span>Cash available for this project (UGX)</span><input id="pcCashAvailable" type="number" min="0" step="any" value="'+esc(scenario.settings.cashAvailableUGX)+'" placeholder="Leave blank if not known"></label>'+
       '<div class="pig-form-field pig-form-full"><span>Actual farm history · fetched automatically</span><div id="pigProjectActualHistorySummary">'+actualHistorySummaryHtml()+'</div></div>'+
@@ -1191,7 +1209,19 @@
       const status=String(row.status||"unclassified").toLowerCase();
       if(!validCount(row.count))entryMissing.push(label+": enter a whole number of mothers (at least 1).");
       if(n(row.ageWeeks)===null||Number(row.ageWeeks)<0)entryMissing.push(label+": enter the average age at project start or arrival (weeks) so mother age can be followed through the project.");
+      if(status==="unclassified")entryMissing.push(label+": confirm the reproductive status before this batch can be included in the production forecast.");
       if(row.entryDate>scenario.settings.startDate&&n(row.purchaseCostPerAnimalUGX)===null)entryMissing.push(label+": enter the acquisition cost per mother.");
+      if(["open","served","pregnant","lactating","dry","uncertain"].includes(status)){
+        if(n(row.farrowingToNextServiceWeeks)===null||!Number.isInteger(Number(row.farrowingToNextServiceWeeks))||Number(row.farrowingToNextServiceWeeks)<1)
+          entryMissing.push(label+": enter the weeks from farrowing until the next service.");
+        if(n(row.lactationWeeks)===null||!Number.isInteger(Number(row.lactationWeeks))||Number(row.lactationWeeks)<1)
+          entryMissing.push(label+": enter planned lactation duration in whole weeks.");
+        if(n(row.expectedPigletsPerLitter)===null&&n(scenario.settings.pigletsPerLitter)===null)
+          entryMissing.push(label+": enter expected live-born piglets per mother per litter, or use the farm-wide value.");
+        if(["open","uncertain"].includes(status)&&!validFarmDate(String(row.lastFarrowingDate||""))&&
+          n(row.serviceAgeWeeks)===null&&n(scenario.settings.serviceAgeWeeks)===null)
+          entryMissing.push(label+": enter the first service age in weeks (a batch override or farm-wide value).");
+      }
     });
     (scenario.breedingStock||[]).forEach((row,index)=>{
       if(!validCount(row.count))entryMissing.push((row.name||("Breeding stock batch "+(index+1)))+": enter a whole number of animals (at least 1).");
@@ -1228,7 +1258,10 @@
         farrowingDate:validFarmDate(recordedFarrowingDate)?recordedFarrowingDate:"",
         lastMatingDate:String(x.lastMatingDate||""),expectedFarrowingDate:String(x.expectedFarrowingDate||""),
         expectedFarrowingDateEstimated:x.expectedFarrowingDateEstimated===true,lastFarrowingDate:String(x.lastFarrowingDate||""),
-        gestationWeek:n(x.gestationWeek),lactationWeeks:null,expectedPigletsPerLitter:null,
+        gestationWeek:n(x.gestationWeek),lactationWeeks:n(x.lactationWeeks),expectedPigletsPerLitter:n(x.expectedPigletsPerLitter),
+        serviceAgeWeeks:n(x.serviceAgeWeeks)??n(scenario.settings.serviceAgeWeeks),
+        farrowingToNextServiceWeeks:n(x.farrowingToNextServiceWeeks),
+        nextFarrowingDate:validFarmDate(x.expectedFarrowingDate)?x.expectedFarrowingDate:"",
         offspringMortalityPercent:x.offspringMortalityPercent,offspringSellingBasis:x.offspringSellingBasis,
         offspringSellingPrice:x.offspringSellingPrice,offspringSaleWeightKg:x.offspringSaleWeightKg,
         offspringTargetSaleAgeWeeks:n(x.offspringTargetSaleAgeWeeks)};
