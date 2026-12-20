@@ -219,7 +219,7 @@
       farmType:"operating",
       farmEstablishedDate:today(),
       motherPlans:{},mothers:[],breedingStock:[],openingBatches:[],
-      plannedBatches:[],
+      plannedBatches:[],labourPlan:[],
       settings:{
         startDate:today(),periodValue:"24",periodUnit:"months",targetWeeks:"30",
         mortalityPercent:"",newPigsPerBatch:"",firstBatchDate:today(),batchIntervalWeeks:"",
@@ -274,6 +274,7 @@
         breedingStock:Array.isArray(saved.scenario.breedingStock)?saved.scenario.breedingStock.map(row=>({...row})):[],
         openingBatches:Array.isArray(saved.scenario.openingBatches)?saved.scenario.openingBatches.map(row=>({...row})):[],
         plannedBatches:Array.isArray(saved.scenario.plannedBatches)?saved.scenario.plannedBatches.map(row=>({...row})):[],
+        labourPlan:Array.isArray(saved.scenario.labourPlan)?saved.scenario.labourPlan.map(row=>({...row})):[],
       };
     } catch (_) { scenario = fresh; }
   }
@@ -330,26 +331,32 @@
   const projectEntryConfig={
     mothers:[
       ["name","Breeding group name / reference","text"],["status","Reproductive status","select",["open:Open / ready","served:Served / awaiting confirmation","pregnant:Pregnant","lactating:Lactating","dry:Dry / resting","unclassified:Status not recorded"]],
-      ["count","Number of mothers in this group","number"],["ageWeeks","Average age at project start / arrival (weeks)","number"],["entryDate","Date joined / planned arrival","date"],["purchaseCostUGX","Total acquisition cost (UGX)","number"]
+      ["count","Number of mothers in this group","number"],["ageWeeks","Average age at project start / arrival (weeks)","number"],["entryDate","Date joined / planned arrival","date"],["purchaseCostPerAnimalUGX","Acquisition cost per mother (UGX)","number"]
     ],
     breedingStock:[
-      ["name","Batch name / reference","text"],["kind","Animal category","select",["boars:Breeding boars","gilts:Replacement gilts"]],["count","Number of animals","number"],["ageWeeks","Average age (weeks)","number"],["entryDate","Date joined / planned arrival","date"],["purchaseCostUGX","Total acquisition cost (UGX)","number"]
+      ["name","Batch name / reference","text"],["kind","Animal category","select",["boars:Breeding boars","gilts:Replacement gilts"]],["count","Number of animals","number"],["ageWeeks","Average age (weeks)","number"],["entryDate","Date joined / planned arrival","date"],["purchaseCostPerAnimalUGX","Acquisition cost per animal (UGX)","number"]
     ],
     openingBatches:[
       ["name","Batch name / reference","text"],["kind","Animal stage","select",["piglets:Piglets","weaners:Weaners","growers:Growers","finishers:Finishers"]],
       ["source","Origin","select",["purchased:Purchased","farm-born:Born on farm","transferred:Transferred"]],
       ["originalCount","Original number of animals","number"],["liveCount","Live animals at project start","number"],["ageWeeks","Current age (weeks)","number"],
       ["date","Date started / entered stage","date"],["parentBreedingBatch","Parent breeding batch (if farm-born)","text"],["purchaseCostUGX","Original animal purchase cost (UGX)","number"],
-      ["historicalCostUGX","Other historical batch costs (UGX)","number"],["historicalRevenueUGX","Sales already received (UGX)","number"],["historicalSoldCount","Animals already sold","number"]
+      ["historicalCostUGX","Other historical batch costs (UGX)","number"],["historicalRevenueUGX","Sales already received (UGX)","number"],["historicalSoldCount","Animals already sold","number"],["purchaseCostPerAnimalUGX","Acquisition cost per original animal (UGX)","number"]
     ]
   };
+  function acquisitionUnitValue(row, collection) {
+    const entered=n(row?.purchaseCostPerAnimalUGX);if(entered!==null)return entered;
+    const total=n(row?.purchaseCostUGX),count=collection==="openingBatches"?n(row?.originalCount):n(row?.count);
+    return total!==null&&count!==null&&count>0?total/count:"";
+  }
   function projectEntryRows(collection) {
     const rows=scenario[collection]||[],fields=projectEntryConfig[collection]||[];
     if(!rows.length)return '<p class="pig-project-empty">No entries yet. Use the button below to add one.</p>';
     return rows.map((row,index)=>{
       const imported=!!row.sourceFarmKey;
       const controls=fields.map(([field,label,type,options])=>{
-        const value=esc(row[field]??""),locked=imported?" disabled":"";
+        const rawValue=field==="purchaseCostPerAnimalUGX"?acquisitionUnitValue(row,collection):row[field];
+        const value=esc(rawValue??""),locked=imported?" disabled":"";
         if(type==="select")return '<label class="pig-form-field"><span>'+label+'</span><select data-project-entry-field="'+field+'"'+locked+'>'+(options||[]).map(option=>{const [v,t]=option.split(":");return '<option value="'+v+'" '+(String(row[field]||"")===v?"selected":"")+'>'+t+'</option>';}).join("")+'</select></label>';
         const numeric=type==="number",step=field==="count"?"1":"any",minimum=field==="count"?"1":"0";
         return '<label class="pig-form-field"><span>'+label+'</span><input type="'+type+'" '+(numeric?'min="'+minimum+'" step="'+step+'"':'')+' data-project-entry-field="'+field+'" value="'+value+'"'+locked+'></label>';
@@ -377,6 +384,10 @@
       scenario[collection]=$$('[data-project-entry-row="'+collection+'"]',host).map(row=>{
         const index=Number(row.dataset.projectEntryIndex),old=(scenario[collection]||[])[index]||{},next={...old};
         projectEntryConfig[collection].forEach(([field])=>{const el=row.querySelector('[data-project-entry-field="'+field+'"]');if(el)next[field]=el.value;});
+        if(projectEntryConfig[collection].some(([field])=>field==="purchaseCostPerAnimalUGX")){
+          const unit=n(next.purchaseCostPerAnimalUGX),quantity=collection==="openingBatches"?n(next.originalCount):n(next.count);
+          next.purchaseCostUGX=unit===null||quantity===null?"":unit*quantity;
+        }
         return next;
       });
     }
@@ -498,6 +509,38 @@
     if(target)target.innerHTML=plannedBatchRows();
     scheduleSave();recalculate(false);
   }
+  function labourPeriodRows() {
+    const rows=Array.isArray(scenario.labourPlan)?scenario.labourPlan:[];
+    if(!rows.length)return '<p class="pig-project-empty">No staffing periods entered. Add a period and enter the workers needed and monthly pay per worker. Use separate periods when staffing needs increase.</p>';
+    return rows.map((row,index)=>'<div class="pig-project-labour-row" data-labour-row="'+index+'">'+
+      '<label class="pig-form-field"><span>Work period / activity</span><input type="text" data-labour-name value="'+esc(row.name||"")+'" placeholder="e.g. Young piglets"></label>'+
+      '<label class="pig-form-field"><span>Start date</span><input type="date" data-labour-start value="'+esc(row.startDate||scenario.settings.startDate)+'"></label>'+
+      '<label class="pig-form-field"><span>End date</span><input type="date" data-labour-end value="'+esc(row.endDate||"")+'"></label>'+
+      '<label class="pig-form-field"><span>Workers needed</span><input type="number" min="0" step="1" data-labour-workers value="'+esc(row.workers??"")+'" placeholder="e.g. 2"></label>'+
+      '<label class="pig-form-field"><span>Monthly pay per worker (UGX)</span><input type="number" min="0" step="any" data-labour-pay value="'+esc(row.monthlyPayPerWorkerUGX??"")+'" placeholder="Enter monthly pay"></label>'+
+      '<button type="button" class="pig-project-remove" data-remove-labour-period="'+index+'">Remove period</button></div>').join("");
+  }
+  function collectLabourPlan() {
+    if(!host||!scenario)return;
+    scenario.labourPlan=$("[data-labour-row]",host).map(row=>({
+      name:row.querySelector("[data-labour-name]")?.value.trim()||"",
+      startDate:row.querySelector("[data-labour-start]")?.value||"",
+      endDate:row.querySelector("[data-labour-end]")?.value||"",
+      workers:row.querySelector("[data-labour-workers]")?.value??"",
+      monthlyPayPerWorkerUGX:row.querySelector("[data-labour-pay]")?.value??""
+    }));
+  }
+  function addLabourPeriod() {
+    collectLabourPlan();let endDate=scenario.settings.startDate;
+    try{endDate=Engine.addDays(scenario.settings.startDate,Math.ceil(Engine.daysInPeriod(scenario.settings.periodValue,scenario.settings.periodUnit))-1);}catch(_){}
+    scenario.labourPlan.push({name:"",startDate:scenario.settings.startDate,endDate,workers:"",monthlyPayPerWorkerUGX:""});
+    const target=$("#pigProjectLabourPlan",host);if(target)target.innerHTML=labourPeriodRows();scheduleSave();recalculate(false);
+  }
+  function removeLabourPeriod(index) {
+    collectLabourPlan();scenario.labourPlan.splice(index,1);
+    const target=$("#pigProjectLabourPlan",host);if(target)target.innerHTML=labourPeriodRows();scheduleSave();recalculate(false);
+  }
+
   function syncSettingsFromInputs() {
     if (!scenario || !host) return;
     const settings = scenario.settings;
@@ -728,6 +771,7 @@
       },
       otherCosts:Array.isArray(payload.otherCosts) ? payload.otherCosts : [],
       capitalCosts:Array.isArray(payload.capitalCosts) ? payload.capitalCosts : [],
+      labourPlan:Array.isArray(payload.labourPlan) ? payload.labourPlan.map(row=>({...row})) : [],
       savedFormulaSnapshots:Array.isArray(payload.formulas) ? payload.formulas : []
     };
     scenario.mothers=Array.isArray(payload.mothers)?payload.mothers.map(x=>({...x})):[];
@@ -780,9 +824,10 @@
       '<section class="pig-panel"><h2>6. Ingredient price testing</h2><p>Change a price here to test this project only. The saved ingredient catalogue and feed formulas are not changed.</p><div id="pigProjectFormulaPrices">'+formulaPriceRows()+'</div><p id="pigProjectPriceStatus" class="pig-project-note" aria-live="polite">Only formulas selected above are shown here.</p></section>'+
       '<section class="pig-panel"><h2>7. New batches to purchase during this project</h2><p>Add one row per planned delivery or group of pigs. Enter the expected arrival date, number in the batch, age on arrival and quoted cost per pig. The calculator will not invent a repeating batch interval.</p><div id="pigProjectPlannedBatches">'+plannedBatchRows()+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-planned-batch>＋ Add a planned purchase batch</button>'+
       '<div class="pig-project-grid"><label class="pig-form-field"><span>Selling price basis</span><select id="pcSellingBasis"><option value="per_pig" '+(scenario.settings.sellingBasis==="per_pig"?"selected":"") +'>Per pig</option><option value="per_kg" '+(scenario.settings.sellingBasis==="per_kg"?"selected":"") +'>Per kilogram</option></select></label><label class="pig-form-field"><span>Expected selling price (UGX)</span><input id="pcSellingPrice" type="number" min="0" step="any" value="'+esc(scenario.settings.sellingPrice)+'" placeholder="Optional until revenue forecast"></label><label class="pig-form-field" id="pcSaleWeightWrap"><span>Expected sale weight per pig (kg)</span><input id="pcSaleWeight" type="number" min="0.001" step="0.01" value="'+esc(scenario.settings.saleWeightKg)+'" placeholder="Required for price per kg"></label></div></section>'+
-      '<section class="pig-panel"><h2>8. Other operating costs</h2><p>Add labour, veterinary care, water, transport and other future costs. Monthly costs repeat throughout the forecast period.</p><div id="pigProjectOtherCosts">'+expenseRows(scenario.otherCosts,"other")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-expense="other">＋ Add operating cost</button></section>'+
-      '<section class="pig-panel"><h2>9. Capital expenditure</h2><p>Add future buildings, pens, equipment and other one-off purchases. Do not enter costs already recorded in the farm history.</p><div id="pigProjectCapitalCosts">'+expenseRows(scenario.capitalCosts,"capital")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-expense="capital">＋ Add capital item</button></section>'+
-      '<section class="pig-panel"><div class="pig-project-heading-row"><div><h2>10. Project results · from farm start to completion</h2><p>One summary of what the farm has already spent, what it still needs, and what it expects to earn when its batches finish.</p></div><button type="button" class="pig-btn pig-btn-primary" data-project-calculate>Calculate project results</button></div><div id="pigProjectLiveSummary"><p class="pig-project-empty">Enter the known farm and batch information to calculate the project.</p></div><p id="pigProjectStatus" class="pig-project-status" role="status" aria-live="polite"></p></section>'+
+      '<section class="pig-panel"><h2>8. Labour requirements and staffing periods</h2><p>Set dates for each staffing level. For example, enter 2 workers during the young-pig period and a separate period with more workers as pigs grow. Pay is prorated by days in each month. Do not count the same worker twice in overlapping periods; enter 0 workers when no paid labour is needed.</p><div id="pigProjectLabourPlan">'+labourPeriodRows()+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-labour-period>＋ Add staffing period</button></section>'+
+      '<section class="pig-panel"><h2>9. Other operating costs</h2><p>Add veterinary care, water, transport and other future costs. Monthly costs repeat throughout the forecast period.</p><div id="pigProjectOtherCosts">'+expenseRows(scenario.otherCosts,"other")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-expense="other">＋ Add operating cost</button></section>'+
+      '<section class="pig-panel"><h2>10. Capital expenditure</h2><p>Add future buildings, pens, equipment and other one-off purchases. Do not enter costs already recorded in the farm history.</p><div id="pigProjectCapitalCosts">'+expenseRows(scenario.capitalCosts,"capital")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-expense="capital">＋ Add capital item</button></section>'+
+      '<section class="pig-panel"><div class="pig-project-heading-row"><div><h2>11. Project results · from farm start to completion</h2><p>One summary of what the farm has already spent, what it still needs, and what it expects to earn when its batches finish.</p></div><button type="button" class="pig-btn pig-btn-primary" data-project-calculate>Calculate project results</button></div><div id="pigProjectLiveSummary"><p class="pig-project-empty">Enter the known farm and batch information to calculate the project.</p></div><p id="pigProjectStatus" class="pig-project-status" role="status" aria-live="polite"></p></section>'+
       '<div id="pigProjectReport" hidden></div></div>';
     updateSaleWeightVisibility();
     updateFormulaPriceSection();
@@ -804,7 +849,7 @@
       scenario.formulaSelections["stage:"+stage.id]=select?select.value:(scenario.formulaSelections["stage:"+stage.id]||stage.formulaId||"");
     });
     BREEDING_GROUPS.forEach(([key])=>{const select=$('[data-group-formula="'+key+'"]',host);if(select)scenario.breedingGroups[key].formulaId=select.value;});
-    collectPlannedBatches();collectExpenseRows();
+    collectPlannedBatches();collectExpenseRows();collectLabourPlan();
     const entryMissing=[];
     const validCount=value=>Number.isInteger(Number(value))&&Number(value)>=1;
     (scenario.mothers||[]).forEach((row,index)=>{
@@ -812,11 +857,11 @@
       const status=String(row.status||"unclassified").toLowerCase();
       if(!validCount(row.count))entryMissing.push(label+": enter a whole number of mothers (at least 1).");
       if(n(row.ageWeeks)===null||Number(row.ageWeeks)<0)entryMissing.push(label+": enter the average age at project start or arrival (weeks) so mother age can be followed through the project.");
-      if(row.entryDate>scenario.settings.startDate&&n(row.purchaseCostUGX)===null)entryMissing.push(label+": enter the total acquisition cost for this future arrival.");
+      if(row.entryDate>scenario.settings.startDate&&n(row.purchaseCostPerAnimalUGX)===null)entryMissing.push(label+": enter the acquisition cost per mother.");
     });
     (scenario.breedingStock||[]).forEach((row,index)=>{
       if(!validCount(row.count))entryMissing.push((row.name||("Breeding stock batch "+(index+1)))+": enter a whole number of animals (at least 1).");
-      if(row.entryDate>scenario.settings.startDate&&n(row.purchaseCostUGX)===null)entryMissing.push((row.name||"Breeding stock batch")+": enter the total acquisition cost for this future arrival.");
+      if(row.entryDate>scenario.settings.startDate&&n(row.purchaseCostPerAnimalUGX)===null)entryMissing.push((row.name||"Breeding stock batch")+": enter the acquisition cost per animal.");
     });
     (scenario.openingBatches||[]).forEach((row,index)=>{
       const label=row.name||("Existing production batch "+(index+1));
@@ -825,7 +870,7 @@
       if(!validCount(row.liveCount))entryMissing.push(label+": enter the number of live pigs at the project start.");
       if(validCount(row.originalCount)&&validCount(row.liveCount)&&Number(row.liveCount)>Number(row.originalCount))entryMissing.push(label+": live pigs cannot exceed the original batch count.");
       if(n(row.ageWeeks)===null||Number(row.ageWeeks)<0)entryMissing.push(label+": enter the pigs' current age in weeks.");
-      if(row.source==="purchased"&&n(row.purchaseCostUGX)===null)entryMissing.push(label+": enter the original purchase cost, or select a different origin.");
+      if(row.source==="purchased"&&n(row.purchaseCostPerAnimalUGX)===null)entryMissing.push(label+": enter the original acquisition cost per animal, or select a different origin.");
       if(row.source==="farm-born"&&!String(row.parentBreedingBatch||"").trim())entryMissing.push(label+": enter the parent breeding batch for traceability.");
     });
     (scenario.plannedBatches||[]).forEach((row,index)=>{
@@ -865,6 +910,7 @@
       mothers:(scenario.mothers||[]).map(x=>({...x})),breedingStock:(scenario.breedingStock||[]).map(x=>({...x})),
       openingBatches:(scenario.openingBatches||[]).map(x=>({...x})),breedingPurchases,
       historicalFarmCostUGX:number(scenario.settings.historicalFarmCostUGX),historicalFarmRevenueUGX:number(scenario.settings.historicalFarmRevenueUGX),
+      labourPlan:(scenario.labourPlan||[]).map(row=>({...row})),
       breedingDailyIntake:{ ...scenario.breedingDailyIntake },otherCosts:scenario.otherCosts.map(x=>({...x})),capitalCosts:scenario.capitalCosts.map(x=>({...x}))};
   }
   function motherLifecyclePreviewHtml(result) {
@@ -1149,6 +1195,8 @@
     } else if (target.id === "pcSellingBasis") {
       scenario.settings.sellingBasis = target.value;
       updateSaleWeightVisibility();
+    } else if (target.matches("[data-labour-row] input")) {
+      collectLabourPlan();
     } else if (target.matches("[data-expense-row] input, [data-expense-row] select")) {
       collectExpenseRows();
     } else {
@@ -1177,6 +1225,8 @@
       }
     } else if (target.matches("[data-planned-batch-row] input, [data-planned-batch-row] select")) {
       collectPlannedBatches();
+    } else if (target.matches("[data-labour-row] input")) {
+      collectLabourPlan();
     } else if (target.matches("[data-expense-row] input, [data-expense-row] select")) {
       collectExpenseRows();
     } else {
@@ -1207,7 +1257,9 @@
       document.body.classList.add("pig-project-printing");
       window.print();
       window.addEventListener("afterprint", () => document.body.classList.remove("pig-project-printing"), { once:true });
-    } else if (button.hasAttribute("data-add-expense")) addExpense(button.dataset.addExpense);
+    } else if (button.hasAttribute("data-add-labour-period")) addLabourPeriod();
+    else if (button.hasAttribute("data-remove-labour-period")) removeLabourPeriod(Number(button.dataset.removeLabourPeriod));
+    else if (button.hasAttribute("data-add-expense")) addExpense(button.dataset.addExpense);
     else if (button.hasAttribute("data-remove-expense")) removeExpense(button.dataset.removeExpense);
     else if (button.hasAttribute("data-add-planned-batch")) addPlannedBatch();
     else if (button.hasAttribute("data-remove-planned-batch")) removePlannedBatch(Number(button.dataset.removePlannedBatch));
