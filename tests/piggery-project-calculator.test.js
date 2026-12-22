@@ -977,4 +977,5 @@ test("Project Calculator imports existing standalone breeding-stock batches and 
   assert.ok(uiSource.includes("syncExistingBreedingStockFromFarmRecords()"));
   assert.ok(uiSource.includes("farmBreedingStockSourceSummaryHtml()"));
   assert.ok(uiSource.includes("data-project-refresh-breeding-stock"));
+  assert.ok(uiSource.includes('&&!(scenario.breedingStock||[]).some(row=>number(row.count)>0)'));
 });
