@@ -1404,8 +1404,9 @@
       if(!validCount(row.count))entryMissing.push(label+": enter the number of breeding mothers.");
       if(n(row.ageWeeks)===null||Number(row.ageWeeks)<0)entryMissing.push(label+": enter the mothers' age in weeks.");
       if(n(row.purchaseCostPerAnimalUGX)===null&&row.purchaseCostRecordedInHistory!==true)entryMissing.push(label+": enter the purchase investment per mother, or confirm that it is already in the farm ledger.");
-      if(n(row.purchaseCostPerAnimalUGX)!==null&&n(row.expectedRemainingLittersPerMother)===null)entryMissing.push(label+": enter the expected remaining litters per mother to allocate the breeding-stock investment.");
-      if(!["retired","dead","culled"].includes(String(row.status||"").toLowerCase())&&n(row.veterinaryBreedingCostPerMotherPerLitterUGX)===null)entryMissing.push(label+": enter the expected veterinary and breeding cost per mother per litter, or enter 0.");
+      const activeMother=["open","served","uncertain","pregnant","lactating","dry"].includes(String(row.status||"").toLowerCase());
+      if(activeMother&&n(row.purchaseCostPerAnimalUGX)!==null&&n(row.expectedRemainingLittersPerMother)===null)entryMissing.push(label+": enter the expected remaining litters per mother to allocate the breeding-stock investment.");
+      if(activeMother&&n(row.veterinaryBreedingCostPerMotherPerLitterUGX)===null)entryMissing.push(label+": enter the expected veterinary and breeding cost per mother per litter, or enter 0.");
     });
     const motherRecords=breedingEnabled?(scenario.mothers||[]).map((row,index)=>({
       id:String(row.id||("mother-"+(index+1))),
