@@ -269,7 +269,7 @@ test("mother batches follow a duration-based lactation lifecycle and age forward
     id:"mother-batch-1",sourceFarmBatchId:"mother-farm-id-01",tag:"Sow group A",batchName:"Sow group A",
     count:2,status:"open",includedInForecast:true,entryDate:"2026-06-01",
     ageWeeks:100,nextFarrowingDate:"2027-07-20",lactationWeeks:5,farrowingToNextServiceWeeks:6,
-    expectedPigletsPerLitter:10
+    expectedPigletsPerLitter:10,veterinaryBreedingCostPerMotherPerLitterUGX:0
   }];
   const result=Engine.calculateProject(input);
   const lifecycle=result.motherLifecycle.find(row=>row.farrowingDate==="2027-07-20");
@@ -320,7 +320,7 @@ test("mother lifecycle never assumes intake beyond the saved lactation curve", (
     id:"mother-batch-1",tag:"Sow group A",batchName:"Sow group A",
     count:2,status:"open",includedInForecast:true,entryDate:"2027-01-01",
     ageWeeks:100,nextFarrowingDate:"2027-07-20",lactationWeeks:6,farrowingToNextServiceWeeks:7,
-    expectedPigletsPerLitter:10
+    expectedPigletsPerLitter:10,veterinaryBreedingCostPerMotherPerLitterUGX:0
   }];
   const result=Engine.calculateProject(input);
   const missingLactationDays=result.missingInputs.filter(value=>value.includes("lactation intake is missing"));
@@ -363,7 +363,7 @@ test("mother lifecycle flags a reproductive cycle that overlaps the chosen lacta
     id:"mother-batch-1",tag:"Sow group A",batchName:"Sow group A",
     count:2,status:"open",includedInForecast:true,entryDate:"2027-01-01",
     ageWeeks:100,nextFarrowingDate:"2027-02-01",lactationWeeks:5,farrowingToNextServiceWeeks:4,
-    expectedPigletsPerLitter:10
+    expectedPigletsPerLitter:10,veterinaryBreedingCostPerMotherPerLitterUGX:0
   }];
   const result=Engine.calculateProject(input);
   assert.ok(result.missingInputs.some(value=>value.includes("shorter than the planned lactation period")));
@@ -402,7 +402,7 @@ test("an extended private lactation curve supports a six-week plan when all 42 d
     id:"mother-batch-1",tag:"Sow group A",batchName:"Sow group A",
     count:2,status:"open",includedInForecast:true,entryDate:"2027-01-01",
     ageWeeks:100,nextFarrowingDate:"2027-07-20",lactationWeeks:6,farrowingToNextServiceWeeks:7,
-    expectedPigletsPerLitter:10
+    expectedPigletsPerLitter:10,veterinaryBreedingCostPerMotherPerLitterUGX:0
   }];
   const result=Engine.calculateProject(input);
   assert.equal(result.missingInputs.some(value=>value.includes("lactation intake is missing")),false);
@@ -641,7 +641,7 @@ test("offspring inherit sales assumptions from their original mother group", () 
   input.motherRecords=[{
     id:"sow-001",tag:"SOW-001",batchName:"Original Batch A",count:1,
     status:"open",includedInForecast:true,entryDate:"2026-12-16",
-    ageWeeks:80,nextFarrowingDate:"2026-12-16",expectedPigletsPerLitter:10,lactationWeeks:4,farrowingToNextServiceWeeks:5,
+    ageWeeks:80,nextFarrowingDate:"2026-12-16",expectedPigletsPerLitter:10,veterinaryBreedingCostPerMotherPerLitterUGX:0,lactationWeeks:4,farrowingToNextServiceWeeks:5,
     offspringMortalityPercent:"20",offspringSellingBasis:"per_pig",
     offspringSellingPrice:"15000"
   }];
@@ -674,7 +674,7 @@ test("original mother batch receives its own complete reproductive feed cost", (
     id:"sow-1",tag:"SOW-1",batchName:"Original Batch A",count:1,
     status:"open",includedInForecast:true,entryDate:"2026-12-16",
     ageWeeks:50,nextFarrowingDate:"2026-12-19",
-    expectedPigletsPerLitter:10,lactationWeeks:1,farrowingToNextServiceWeeks:5
+    expectedPigletsPerLitter:10,veterinaryBreedingCostPerMotherPerLitterUGX:0,lactationWeeks:1,farrowingToNextServiceWeeks:5
   }];
   input.breedingCurves={
     gestation:[1,1,1],
@@ -770,7 +770,7 @@ test("first service age and batch repeat-service interval drive successive farro
     tag:"External Batch 1",batchName:"External Batch 1",count:1,status:"open",
     includedInForecast:true,entryDate:"2027-01-01",ageWeeks:16,
     serviceAgeWeeks:22,farrowingToNextServiceWeeks:5,lactationWeeks:4,
-    expectedPigletsPerLitter:10
+    expectedPigletsPerLitter:10,veterinaryBreedingCostPerMotherPerLitterUGX:0
   }];
   const result=Engine.calculateProject(input);
   assert.equal(result.projectedLitters.length,2);
@@ -812,7 +812,7 @@ test("sows in one external batch farrowing on the same date create one internal 
     tag,batchName:"External Batch 1",count:1,status:"open",
     includedInForecast:true,entryDate:"2027-01-01",ageWeeks:16,
     serviceAgeWeeks:22,farrowingToNextServiceWeeks:5,lactationWeeks:4,
-    expectedPigletsPerLitter:10,
+    expectedPigletsPerLitter:10,veterinaryBreedingCostPerMotherPerLitterUGX:0,
     offspringMortalityPercent:"0",offspringSellingBasis:"per_pig",
     offspringSellingPrice:"15000",offspringTargetSaleAgeWeeks:30
   }));
@@ -840,4 +840,38 @@ test("an individual production batch formula overrides the farm-wide stage formu
   const result=Engine.calculateProject(input);
   assert.equal(result.cohorts[0].feedCostUGX,17500);
   assert.equal(result.feedCostUGX,17500);
+});
+
+
+test("mother veterinary and breeding costs are posted once and exposed for offspring cost allocation", () => {
+  const input=baseInput({
+    startDate:"2027-01-01",periodValue:"365",periodUnit:"days",
+    mortalityPercent:"0",littersPerSowPerYear:"2.3",
+    pigletsPerLitter:"10",sellingBasis:"per_pig",sellingPrice:"15000"
+  });
+  input.breedingGroups=[
+    {key:"openSows",label:"Open / served sows",count:2,formulaId:"f1"},
+    {key:"pregnantSows",label:"Pregnant sows",count:0,formulaId:"f1"},
+    {key:"lactatingSows",label:"Lactating sows",count:0,formulaId:"f1"},
+    {key:"drySows",label:"Dry / resting sows",count:0,formulaId:"f1"}
+  ];
+  input.breedingDailyIntake={openSows:0.5,drySows:0.4};
+  input.breedingCurves={
+    gestation:Array(114).fill(0.2),
+    lactation:Array(28).fill(0.3)
+  };
+  input.motherRecords=[{
+    id:"mother-1",sourceFarmBatchId:"mother-batch-1",tag:"SOW-001",
+    batchName:"Mother Batch 1",count:1,status:"served",includedInForecast:true,
+    entryDate:"2027-01-01",ageWeeks:40,lastMatingDate:"2027-01-01",
+    expectedPigletsPerLitter:10,lactationWeeks:4,farrowingToNextServiceWeeks:5,
+    offspringSellingBasis:"per_pig",offspringSellingPrice:"15000",
+    offspringTargetSaleAgeWeeks:30,offspringMortalityPercent:"0",
+    veterinaryBreedingCostPerMotherPerLitterUGX:12000
+  }];
+  const result=Engine.calculateProject(input);
+  assert.ok(result.projectedLitters.length>0);
+  assert.equal(result.motherBreedingOperatingCostUGX,12000*result.projectedLitters.length);
+  assert.equal(result.cashflow.reduce((sum,row)=>sum+row.operatingCostUGX,0),result.motherBreedingOperatingCostUGX);
+  assert.equal(result.motherOutputs[0].motherBreedingCostUGX,result.motherBreedingOperatingCostUGX);
 });
