@@ -144,7 +144,7 @@
     (scenario?.openingBatches||[]).filter(row=>row.sourceFarmKey&&row.source==="purchased"&&row.purchaseCostRecordedInHistory!==true&&validFarmDate(String(row.date||""))&&String(row.date)<=cutoff).forEach(row=>{
       manualOpeningCosts+=Math.max(0,Number(row.purchaseCostUGX)||0);
     });
-    (scenario?.mothers||[]).filter(row=>!row.sourceFarmKey&&String(row.entryDate||"")<=cutoff).forEach(row=>{manualOpeningCosts+=Math.max(0,Number(row.purchaseCostUGX)||0);});
+    (scenario?.mothers||[]).filter(row=>row.purchaseCostRecordedInHistory!==true&&String(row.entryDate||"")<=cutoff).forEach(row=>{manualOpeningCosts+=Math.max(0,Number(row.purchaseCostUGX)||0);});
     (scenario?.breedingStock||[]).filter(row=>String(row.entryDate||"")<=cutoff).forEach(row=>{manualOpeningCosts+=Math.max(0,Number(row.purchaseCostUGX)||0);});
     const costUGX=batchCostsUGX+manualOpeningCosts+sharedFarmExpensesUGX+piggeryLedgerExpensesUGX;
     return {
@@ -425,6 +425,7 @@
     if(scenario.farmType!=="new"&&hasFarmBatches)scenario.mothers=[...imported.rows,...previous.filter(row=>!row.sourceFarmKey)];
     else if(hadImported)scenario.mothers=previous.filter(row=>!row.sourceFarmKey);
     scenario.farmMotherSourceFingerprint=imported.fingerprint;
+    if((scenario.mothers||[]).some(row=>number(row.count)>0))scenario.settings.breedingMode="yes";
     scenario.farmMotherSourceSummary={...imported.summary,hasFarmMotherBatches:hasFarmBatches,newFarmMode:scenario.farmType==="new",syncedAt:new Date().toISOString()};
     scheduleSave();return true;
   }
@@ -624,6 +625,7 @@
       ["farrowingToNextServiceWeeks","Weeks from farrowing until next service","number"],
       ["lactationWeeks","Planned lactation duration (weeks)","number"],
       ["expectedPigletsPerLitter","Expected live-born piglets per mother per litter","number"],
+      ["expectedRemainingLittersPerMother","Expected remaining litters per mother (investment allocation)","number"],
       ["lastFarrowingDate","Last farrowing date (for lactating / previously farrowed mothers)","date"],
       ["lastMatingDate","Last mating date (for served / pregnant mothers)","date"],
       ["expectedFarrowingDate","Expected farrowing date (when already known)","date"]
@@ -660,7 +662,7 @@
       const imported=!!row.sourceFarmKey;
       const controls=fields.map(([field,label,type,options])=>{
         const rawValue=field==="purchaseCostPerAnimalUGX"?acquisitionUnitValue(row,collection):row[field];
-        const missingImportedPurchaseCost=imported&&field==="purchaseCostPerAnimalUGX"&&row.source==="purchased"&&n(row.purchaseCostUGX)===null;
+        const missingImportedPurchaseCost=imported&&field==="purchaseCostPerAnimalUGX"&&n(row.purchaseCostUGX)===null&&row.purchaseCostRecordedInHistory!==true;
         const value=esc(rawValue??""),locked=imported&&field!=="ageWeeks"&&!missingImportedPurchaseCost?" disabled":"";
         if(type==="select")return '<label class="pig-form-field"><span>'+label+'</span><select data-project-entry-field="'+field+'"'+locked+'>'+(options||[]).map(option=>{const [v,t]=option.split(":");return '<option value="'+v+'" '+(String(row[field]||"")===v?"selected":"")+'>'+t+'</option>';}).join("")+'</select></label>';
         const numeric=type==="number",step=field==="count"?"1":"any",minimum=field==="count"?"1":"0";
@@ -762,13 +764,14 @@
   }
   function addProjectEntry(collection) {
     const defaults={
-      mothers:{id:"mother-batch-"+Date.now(),name:"Breeding group "+((scenario.mothers||[]).length+1),status:"open",count:"",ageWeeks:"",entryDate:scenario.settings.startDate,purchaseCostUGX:"",
+      mothers:{id:"mother-batch-"+Date.now(),name:"Breeding group "+((scenario.mothers||[]).length+1),status:"served",count:"",ageWeeks:"",entryDate:scenario.settings.startDate,purchaseCostUGX:"",
         serviceAgeWeeks:"",farrowingToNextServiceWeeks:"",lactationWeeks:"",expectedPigletsPerLitter:"",lastFarrowingDate:"",lastMatingDate:"",expectedFarrowingDate:""},
       breedingStock:{id:"breeding-batch-"+Date.now(),name:"Breeding stock group "+((scenario.breedingStock||[]).length+1),kind:"boars",count:"",ageWeeks:"",entryDate:scenario.settings.startDate,purchaseCostUGX:""},
       openingBatches:{id:"opening-"+Date.now(),name:"",kind:"weaners",source:"purchased",originalCount:"",liveCount:"",ageWeeks:"",date:scenario.settings.startDate,parentBreedingBatch:"",purchaseCostUGX:"",historicalCostUGX:"",historicalRevenueUGX:"",historicalSoldCount:""}
     };
     if(!defaults[collection])return;
     collectProjectEntryRows();scenario[collection].push(defaults[collection]);
+    if(collection==="mothers")scenario.settings.breedingMode="yes";
     const ids={mothers:"Mothers",breedingStock:"BreedingStock",openingBatches:"OpeningBatches"};
     const target=$("#pigProject"+ids[collection],host);if(target)target.innerHTML=projectEntryRows(collection);
     if(collection==="mothers"){const sched=$("#pigProjectMotherSchedule",host);if(sched)sched.innerHTML=motherScheduleRows()||'<tr><td colspan="3">No mothers entered.</td></tr>';}
@@ -961,6 +964,7 @@
     const pairs = [
       ["pcPlanName", "name", scenario],
       ["pcFarmType", "farmType", scenario],
+      ["pcBreedingMode", "breedingMode", settings],
       ["pcFarmEstablishedDate", "farmEstablishedDate", scenario],
       ["pcStartDate", "startDate", settings], ["pcPeriodValue", "periodValue", settings],
       ["pcPeriodUnit", "periodUnit", settings], ["pcTargetWeeks", "targetWeeks", settings],
@@ -1862,7 +1866,7 @@
     const button = event.target.closest("button");
     if (!button) return;
     if (button.hasAttribute("data-project-refresh-mothers")) {
-
+      syncExistingMothersFromFarmRecords(true);
       render();
       statusMessage("Breeding mothers refreshed from the current Piggery Management register. Imported records remain read-only here.", "success");
     }
@@ -1932,6 +1936,7 @@
     }
 
     syncExistingProductionBatchesFromFarmRecords();
+    syncExistingMothersFromFarmRecords();
     if(portfolioHistoryOwner!==ownerId)refreshPortfolioHistory(false);
     if (!bound) {
       host.addEventListener("input", handleInput);
