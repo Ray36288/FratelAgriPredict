@@ -34,8 +34,18 @@ function panel(title,desc,body){return '<section class="pig-panel pig-feed-panel
 function groupOptions(batch){
  if(!batch)return [];
  if(batch.kind!=="mothers")return [[batch.kind,groupLabel(batch.kind)]];
+ const E=window.FratelPiggeryEngine;
+ const liveCount=E?.currentCount?Math.max(0,Number(E.currentCount(batch))||0):Math.max(0,n(batch.initialBirds));
  const sows=Array.isArray(batch.sows)?batch.sows:[];
- const rows=[["openSows",sows.filter(s=>["open","served","uncertain"].includes(s.status)).length],["gestatingSows",sows.filter(s=>s.status==="pregnant").length],["lactatingSows",sows.filter(s=>s.status==="lactating").length],["drySows",sows.filter(s=>s.status==="dry").length],["unclassifiedSows",Math.max(0,n(batch.initialBirds)-sows.length)]].filter(x=>x[1]>0);
+ const registered=sows.slice(0,Math.floor(liveCount));
+ const rows=[
+  ["gilts",sows.slice(0,Math.floor(liveCount)).filter(s=>String(s.status||"").toLowerCase()==="replacement_gilt").length],
+  ["openSows",registered.filter(s=>["open","served","uncertain"].includes(String(s.status||"").toLowerCase())).length],
+  ["gestatingSows",registered.filter(s=>String(s.status||"").toLowerCase()==="pregnant").length],
+  ["lactatingSows",registered.filter(s=>String(s.status||"").toLowerCase()==="lactating").length],
+  ["drySows",registered.filter(s=>String(s.status||"").toLowerCase()==="dry").length],
+  ["unclassifiedSows",Math.max(0,liveCount-registered.length+registered.filter(s=>!["replacement_gilt","open","served","uncertain","pregnant","lactating","dry"].includes(String(s.status||"").toLowerCase())).length)]
+ ].filter(x=>x[1]>0);
  return rows.length?rows.map(x=>[x[0],groupLabel(x[0])+" · "+x[1]+" sows"]):[["unclassifiedSows","Unclassified mothers"]];
 }
 function tabs(){
@@ -179,7 +189,8 @@ function breedingCounts(){
     const day=daysFromDate(sow.lastFarrowingDate);
     if(day===null){lactationUnknown++;return;}
     if(day>35){lactationLate++;return;}lactationDays[day-1]++;
-   }else if(status==="dry")groups.drySows++;
+   }else if(status==="replacement_gilt")groups.gilts++;
+    else if(status==="dry")groups.drySows++;
    else if(["open","served","uncertain"].includes(status))groups.openSows++;
    else groups.unclassifiedSows++;
   });
