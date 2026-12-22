@@ -922,6 +922,7 @@ test("each projected offspring batch is sold completely in one transaction at it
     offspringSellingBasis:"per_pig",offspringSellingPrice:"500000",
     offspringTargetSaleAgeWeeks:24,offspringMortalityPercent:"5"
   }];
+  input.salesPlan=[];
   const result=Engine.calculateProject(input);
   const offspring=result.cohorts.filter(row=>row.source==="Farm-produced litter");
   assert.ok(offspring.length>0);
