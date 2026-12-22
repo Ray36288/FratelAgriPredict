@@ -332,10 +332,18 @@ test("clicking inside an Open Batch action form does not reopen it or reset ente
   assert.ok(source.includes("document.addEventListener(\"click\",click)"));
 });
 
-test("editing a served or uncertain sow does not erase its recorded expected farrowing date", async () => {
+test("replacement gilts and non-pregnant statuses clear any stale expected farrowing date", async () => {
   const { readFile } = await import("node:fs/promises");
   const source = await readFile(new URL("../piggery-dashboard.js", import.meta.url), "utf8");
-  assert.ok(source.includes('if(["open","lactating","dry"].includes(sow.status))'), "Only statuses that are no longer expecting farrowing should clear the date.");
+  assert.ok(source.includes('if(["replacement_gilt","open","lactating","dry"].includes(sow.status))'), "Replacement gilts should not retain an expected farrowing date.");
+});
+
+test("replacement gilt is available in the sow reproductive status and included in gilt feeding counts", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const dashboard = await readFile(new URL("../piggery-dashboard.js", import.meta.url), "utf8");
+  const feed = await readFile(new URL("../piggery-feed.js", import.meta.url), "utf8");
+  assert.ok(dashboard.includes('["replacement_gilt","Replacement gilt"]'));
+  assert.ok(feed.includes('gilts: ["replacement_gilt"]'));
 });
 
 
