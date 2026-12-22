@@ -502,7 +502,7 @@
         scenario = fresh; return;
       }
       scenario = { ...fresh, ...saved.scenario,
-        settings:{ ...fresh.settings, ...(saved.scenario.settings || {}) },
+        settings:{ ...fresh.settings, ...(saved.scenario.settings || {}), sellingBasis:"per_pig" },
         growOutIntake:Array.isArray(saved.scenario.growOutIntake)
           ? Array.from({ length:30 }, (_, index) => {
               const value = saved.scenario.growOutIntake[index];
@@ -609,15 +609,11 @@
     const mother=collection==="mothers";
     const fields=mother?[
       ["offspringMortalityPercent","Expected mortality in offspring (%)","number"],
-      ["offspringSellingBasis","Offspring sale price basis","select"],
-      ["offspringSellingPrice","Expected offspring selling price (UGX)","number"],
-      ["offspringSaleWeightKg","Expected sale weight per offspring pig (kg)","number"],
+      ["offspringSellingPrice","Expected selling price per offspring pig (UGX)","number"],
       ["offspringTargetSaleAgeWeeks","Expected offspring sale age (weeks)","number"]
     ]:[
       ["mortalityPercent","Expected batch mortality (%)","number"],
-      ["sellingBasis","Sale price basis","select"],
-      ["sellingPrice","Expected selling price (UGX)","number"],
-      ["saleWeightKg","Expected sale weight per pig (kg)","number"],
+      ["sellingPrice","Expected selling price per pig (UGX)","number"],
       ["targetSaleAgeWeeks","Target sale age for this batch (weeks)","number"]
     ];
     const lifecycleFields=mother?[
@@ -625,6 +621,7 @@
       ["farrowingToNextServiceWeeks","Weeks from farrowing until next service","number"],
       ["lactationWeeks","Planned lactation duration (weeks)","number"],
       ["expectedPigletsPerLitter","Expected live-born piglets per mother per litter","number"],
+      ["expectedRemainingLittersPerMother","Expected remaining litters per mother (investment allocation)","number"],
       ["expectedRemainingLittersPerMother","Expected remaining litters per mother (investment allocation)","number"],
       ["lastFarrowingDate","Last farrowing date (for lactating / previously farrowed mothers)","date"],
       ["lastMatingDate","Last mating date (for served / pregnant mothers)","date"],
@@ -792,7 +789,7 @@
     return scenario.plannedBatches.map((row,index)=>
       '<div class="pig-project-planned-batch" data-planned-batch-row="'+index+'">'+
       '<label class="pig-form-field"><span>Batch name</span><input type="text" data-planned-name value="'+esc(row.name||("Purchase batch "+(index+1)))+'" placeholder="e.g. July weaners"></label>'+
-      '<label class="pig-form-field"><span>Animal stage</span><select data-planned-kind>'+[["piglets","Piglets"],["weaners","Weaners"],["growers","Growers"],["finishers","Finishers"],["mothers","Mature pigs (fattening)"]].map(x=>'<option value="'+x[0]+'" '+(row.kind===x[0]?"selected":"")+'>'+x[1]+'</option>').join("")+'</select></label>'+
+      '<label class="pig-form-field"><span>Animal stage</span><select data-planned-kind>'+[["piglets","Piglets"],["weaners","Weaners"],["growers","Growers"],["finishers","Finishers"]].map(x=>'<option value="'+x[0]+'" '+(row.kind===x[0]?"selected":"")+'>'+x[1]+'</option>').join("")+'</select></label>'+
       '<label class="pig-form-field"><span>Arrival date</span><input type="date" data-planned-date value="'+esc(row.date||scenario.settings.startDate)+'"></label>'+
       '<label class="pig-form-field"><span>Number of pigs</span><input type="number" min="1" step="1" data-planned-quantity value="'+esc(row.quantity??"")+'" placeholder="Enter count"></label>'+
       '<label class="pig-form-field"><span>Age on arrival (weeks)</span><input type="number" min="0" step="0.1" data-planned-age value="'+esc(row.ageWeeks??"")+'" placeholder="Actual age"></label>'+
@@ -800,8 +797,8 @@
       '<label class="pig-form-field"><span>Purchase cost per pig (UGX)</span><input type="number" min="0" step="any" data-planned-cost value="'+esc(row.unitCostUGX??"")+'" placeholder="Supplier price"></label>'+
       '<details class="pig-project-sales-defaults"><summary>Sales assumptions for this batch</summary><div class="pig-project-sales-default-grid">'+
       '<label class="pig-form-field"><span>Mortality (%)</span><input type="number" min="0" max="100" step="any" data-planned-mortality value="'+esc(row.mortalityPercent??"")+'" placeholder="Use default"></label>'+
-      '<label class="pig-form-field"><span>Sale price basis</span><select data-planned-basis><option value="">Use default</option><option value="per_pig" '+(row.sellingBasis==="per_pig"?"selected":"")+'>Per pig</option><option value="per_kg" '+(row.sellingBasis==="per_kg"?"selected":"")+'>Per kilogram</option></select></label>'+
-      '<label class="pig-form-field"><span>Expected sale price (UGX)</span><input type="number" min="0" step="any" data-planned-price value="'+esc(row.sellingPrice??"")+'" placeholder="Use default"></label>'+
+      '<label class="pig-form-field"><span>Sale price per pig basis</span><select data-planned-basis><option value="">Use default</option><option value="per_pig" '+(row.sellingBasis==="per_pig"?"selected":"")+'>Per pig</option><option value="per_kg" '+(row.sellingBasis==="per_kg"?"selected":"")+'>Per kilogram</option></select></label>'+
+      '<label class="pig-form-field"><span>Expected sale price per pig (UGX)</span><input type="number" min="0" step="any" data-planned-price value="'+esc(row.sellingPrice??"")+'" placeholder="Use default"></label>'+
       '<label class="pig-form-field"><span>Sale weight per pig (kg)</span><input type="number" min="0.001" step="0.01" data-planned-weight value="'+esc(row.saleWeightKg??"")+'" placeholder="Use default"></label>'+
       '</div></details><details class="pig-project-batch-formulas"><summary>Feed formulas by age stage</summary><div class="pig-project-sales-default-grid">'+scenario.stages.map(stage=>
         batchFormulaSelect("plannedFormula:"+stage.id,row.feedFormulaSelections?.["stage:"+stage.id],"Week "+stage.startWeek+"–"+stage.endWeek+" · "+stage.name)
@@ -824,9 +821,9 @@
         targetSaleAgeWeeks:row.querySelector("[data-planned-target-age]")?.value??"",
         unitCostUGX:row.querySelector("[data-planned-cost]")?.value??"",
         mortalityPercent:row.querySelector("[data-planned-mortality]")?.value??"",
-        sellingBasis:row.querySelector("[data-planned-basis]")?.value||"",
+        sellingBasis:"per_pig",
         sellingPrice:row.querySelector("[data-planned-price]")?.value??"",
-        saleWeightKg:row.querySelector("[data-planned-weight]")?.value??"",
+        saleWeightKg:"",
         feedFormulaSelections:Object.fromEntries(Array.from(row.querySelectorAll("[data-planned-feed-formula]"))
           .filter(select=>select.value).map(select=>["stage:"+select.dataset.plannedFeedFormula,select.value]))
       };
