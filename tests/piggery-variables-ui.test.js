@@ -137,9 +137,9 @@ test("Variables are cloud-backed and the refreshed calculator scripts are loaded
   assert.doesNotMatch(cloud, /Complete the current farm assessment before saving feed settings/);
   assert.ok(cloud.includes("former assessment-linked location"));
   assert.ok(html.includes("cloud-data.js?v=20261217-1"));
-  assert.match(html, /piggery-feed-ui\.js\?v=20261218-1/);
+  assert.match(html, /piggery-feed-ui\.js\?v=20261223-2/);
   assert.ok(html.includes("piggery-project-calculator-engine.js?v=20261222-3"));
-  assert.ok(html.includes("piggery-project-calculator.js?v=20261222-9"));
+  assert.ok(html.includes("piggery-project-calculator.js?v=20261223-2"));
   assert.ok(html.includes("piggery-project-calculator.css?v=20261222-1"));
   assert.match(html, /piggery-dashboard\.js\?v=20261219-4/);
 });
@@ -229,7 +229,7 @@ test("Project Calculator uses per-pig prices and one complete future sale per ba
 });
 
 test("replacement-gilt sow profiles are counted and selectable as a separate feeding group", () => {
-  assert.match(ui, /status==="replacement_gilt"\)groups\.gilts\+\+/);
-  assert.match(ui, /\["gilts",sows\.slice\(0,Math\.floor\(liveCount\)\)\.filter/);
-  assert.match(ui, /data-project-refresh-breeding-stock/);
+  assert.ok(ui.includes('}else if(status==="replacement_gilt")groups.gilts++;'));
+  assert.ok(ui.includes('["gilts",sows.slice(0,Math.floor(liveCount)).filter'));
+  assert.ok(calculator.includes("data-project-refresh-breeding-stock"));
 });
