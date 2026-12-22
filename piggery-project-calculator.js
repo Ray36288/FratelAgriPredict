@@ -1227,6 +1227,95 @@
       "success"
     );
   }
+  const PROJECT_WIZARD_STEPS = [
+    {id:"start",title:"Farm setup",short:"Start",description:"Set the farm type, opening position and projection period."},
+    {id:"animals",title:"Animals on the farm",short:"Animals",description:"Check existing production batches and their starting details."},
+    {id:"breeding",title:"Breeding and offspring",short:"Breeding",description:"Record breeding mothers and mating plans. The calculator forecasts linked offspring batches."},
+    {id:"feeding",title:"Feeding plan",short:"Feeding",description:"Set weekly feed intake, stage formulas and ingredient prices."},
+    {id:"purchases",title:"Future batches and sales",short:"Purchases",description:"Enter only planned purchases. Each batch is forecast to sell completely at its target age."},
+    {id:"costs",title:"Other farm costs",short:"Costs",description:"Add labour, other running costs and capital items."},
+    {id:"review",title:"Project results",short:"Results",description:"Review when batches enter, grow, sell and how much each one costs and earns."}
+  ];
+  function projectPanelStep(panel) {
+    const heading=(panel.querySelector("h2")?.textContent||"").trim();
+    if(heading.startsWith("1. How"))return "start";
+    if(heading.startsWith("2. External")||heading.startsWith("5. How"))return "animals";
+    if(heading.startsWith("3. Breeding mothers"))return "breeding";
+    if(heading.startsWith("3. Daily")||heading.startsWith("4. Feed")||heading.startsWith("6. Ingredient"))return "feeding";
+    if(heading.startsWith("7. New batches"))return "purchases";
+    if(heading.startsWith("8. Labour")||heading.startsWith("9. Other")||heading.startsWith("10. Capital"))return "costs";
+    if(heading.startsWith("11. Project results"))return "review";
+    return "";
+  }
+  function setupProjectWizard() {
+    const root=$("#pigProjectCalculatorRoot",host);
+    if(!root)return;
+    const panels=Array.from(root.children).filter(node=>node.classList.contains("pig-panel"));
+    panels.forEach(panel=>{const step=projectPanelStep(panel);if(step)panel.dataset.wizardStep=step;});
+    if(!$("#pigProjectWizard",root)) {
+      const wizard=document.createElement("section");
+      wizard.id="pigProjectWizard";
+      wizard.className="pig-project-wizard";
+      wizard.innerHTML='<div class="pig-project-wizard-top"><div><span class="pig-eyebrow">GUIDED FARM PLAN</span><h2 data-wizard-title>Farm setup</h2><p data-wizard-description></p></div><div class="pig-project-wizard-progress"><b data-wizard-count></b><div class="pig-project-progress-track"><span data-wizard-progress></span></div></div></div><nav class="pig-project-step-nav" aria-label="Project calculator steps" data-wizard-nav></nav><div class="pig-project-wizard-actions"><button type="button" class="pig-btn pig-btn-outline" data-wizard-previous>← Previous</button><span data-wizard-hint>Changes are saved as you go.</span><button type="button" class="pig-btn pig-btn-primary" data-wizard-next>Continue →</button></div>';
+      const first=panels.find(panel=>panel.dataset.wizardStep);
+      if(first)root.insertBefore(wizard,first);
+      else root.appendChild(wizard);
+    }
+    refreshProjectWizard();
+  }
+  function refreshProjectWizard() {
+    const root=$("#pigProjectWizard",host);
+    if(!root||!scenario)return;
+    const hasMothers=(scenario.mothers||[]).some(row=>number(row.count)>0);
+    const hasBreeding=scenario.settings.breedingMode==="yes"||hasMothers;
+    const steps=PROJECT_WIZARD_STEPS.filter(step=>step.id!=="breeding"||hasBreeding);
+    let index=steps.findIndex(step=>step.id===scenario.wizardStep);
+    if(index<0){index=0;scenario.wizardStep=steps[0].id;}
+    const active=steps[index];
+    root.querySelector("[data-wizard-title]").textContent=active.title;
+    root.querySelector("[data-wizard-description]").textContent=active.description;
+    root.querySelector("[data-wizard-count]").textContent="Step "+(index+1)+" of "+steps.length;
+    root.querySelector("[data-wizard-progress]").style.width=((index+1)/steps.length*100)+"%";
+    root.querySelector("[data-wizard-nav]").innerHTML=steps.map((step,i)=>'<button type="button" class="pig-project-step-button '+(i===index?"is-active":"")+(i<index?" is-visited":"")+'" data-wizard-go="'+step.id+'" aria-current="'+(i===index?"step":"false")+'"><span>'+(i+1)+'</span><b>'+esc(step.short)+'</b></button>').join("");
+    root.querySelector("[data-wizard-previous]").disabled=index===0;
+    root.querySelector("[data-wizard-next]").textContent=index===steps.length-1?"Calculate full report →":"Continue →";
+    root.querySelector("[data-wizard-hint]").textContent=active.id==="review"?"The full report appears below this step.":"You can return to earlier steps without losing your entries.";
+    Array.from(root.parentElement.children).filter(node=>node.classList.contains("pig-panel")&&node.dataset.wizardStep).forEach(panel=>{
+      panel.hidden=panel.dataset.wizardStep!==active.id;
+    });
+  }
+  function collectWizardInputs() {
+    syncSettingsFromInputs();
+    collectProjectEntryRows();
+    collectPlannedBatches();
+    collectExpenseRows();
+    collectLabourPlan();
+  }
+  function moveProjectWizard(delta) {
+    if(!scenario)return;
+    collectWizardInputs();
+    const hasBreeding=scenario.settings.breedingMode==="yes"||(scenario.mothers||[]).some(row=>number(row.count)>0);
+    const steps=PROJECT_WIZARD_STEPS.filter(step=>step.id!=="breeding"||hasBreeding);
+    const index=steps.findIndex(step=>step.id===scenario.wizardStep);
+    const nextIndex=Math.max(0,Math.min(steps.length-1,index+delta));
+    scenario.wizardStep=steps[nextIndex].id;
+    scheduleSave();
+    recalculate(scenario.wizardStep==="review");
+    refreshProjectWizard();
+    $("#pigProjectWizard",host)?.scrollIntoView({behavior:"smooth",block:"start"});
+  }
+  function goToProjectWizard(stepId) {
+    collectWizardInputs();
+    const hasBreeding=scenario.settings.breedingMode==="yes"||(scenario.mothers||[]).some(row=>number(row.count)>0);
+    const steps=PROJECT_WIZARD_STEPS.filter(step=>step.id!=="breeding"||hasBreeding);
+    if(!steps.some(step=>step.id===stepId))return;
+    scenario.wizardStep=stepId;
+    scheduleSave();
+    recalculate(stepId==="review");
+    refreshProjectWizard();
+    $("#pigProjectWizard",host)?.scrollIntoView({behavior:"smooth",block:"start"});
+  }
+
   function render() {
     if (!host || !scenario) return;
 
@@ -1264,6 +1353,7 @@
       '<section class="pig-panel"><h2>10. Capital expenditure</h2><p>Add future buildings, pens, equipment and other one-off purchases. Do not enter costs already recorded in the farm history.</p><div id="pigProjectCapitalCosts">'+expenseRows(scenario.capitalCosts,"capital")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-expense="capital">＋ Add capital item</button></section>'+
       '<section class="pig-panel"><div class="pig-project-heading-row"><div><h2>11. Project results · from farm start to completion</h2><p>One summary of what the farm has already spent, what it still needs, and what it expects to earn when its batches finish.</p></div><button type="button" class="pig-btn pig-btn-primary" data-project-calculate>Calculate project results</button></div><div id="pigProjectLiveSummary"><p class="pig-project-empty">Enter the known farm and batch information to calculate the project.</p></div><p id="pigProjectStatus" class="pig-project-status" role="status" aria-live="polite"></p></section>'+
       '<div id="pigProjectReport" hidden></div></div>';
+    setupProjectWizard();
     updateSaleWeightVisibility();
     updateFormulaPriceSection();
     recalculate(false);
@@ -1858,6 +1948,13 @@
       refreshFarmSourceAfterFarmTypeChange();
       return;
     }
+    if(target.id==="pcBreedingMode"){
+      if(target.value==="no"&&(scenario.mothers||[]).some(row=>number(row.count)>0)){
+        scenario.settings.breedingMode="yes";target.value="yes";
+        statusMessage("Remove or retire the breeding mother groups before switching breeding off. Their records have been preserved.","warning");
+      }
+      refreshProjectWizard();
+    }
     if((target.matches("[data-project-sales-field]")&&/^(motherFormula|offspringFormula|feedFormula):/.test(target.dataset.projectSalesField||""))||target.matches("[data-planned-feed-formula]"))updateFormulaPriceSection();
     refreshBreedingGroupCells();
     scheduleSave();
@@ -1903,6 +2000,9 @@
   async function handleClick(event) {
     const button = event.target.closest("button");
     if (!button) return;
+    if(button.hasAttribute("data-wizard-next")){moveProjectWizard(1);return;}
+    if(button.hasAttribute("data-wizard-previous")){moveProjectWizard(-1);return;}
+    if(button.hasAttribute("data-wizard-go")){goToProjectWizard(button.dataset.wizardGo);return;}
     if (button.hasAttribute("data-project-refresh-mothers")) {
       syncExistingMothersFromFarmRecords(true);
       render();
