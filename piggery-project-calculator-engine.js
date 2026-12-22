@@ -1458,7 +1458,7 @@
       feedCostUGX: feedCost === null ? null : round(feedCost),
       knownFeedCostUGX: round(knownFeedCost),
       plannedAnimalPurchaseCostUGX: plannedPurchaseCostComplete ? round(plannedPurchaseCost) : null,
-      operatingCostUGX: operatingComplete ? round(operatingCost) : null,
+      operatingCostUGX: operatingComplete && motherBreedingCostComplete ? round(operatingCost + motherBreedingOperatingCost) : null,
       capitalCostUGX: capitalComplete ? round(capitalCost) : null,
       totalInvestmentUGX: totalInvestment === null ? null : round(totalInvestment),
       knownInvestmentUGX: round(totalKnownInvestment),
