@@ -216,13 +216,13 @@
   }
   function calculateBreedingCounts(asOfDate=scenario?.settings?.startDate||today()) {
     const c={boars:0,gilts:0,openSows:0,pregnantSows:0,lactatingSows:0,drySows:0,unclassifiedSows:0};
-    (scenario?.mothers||[]).forEach(x=>{if(!x.entryDate||x.entryDate<=asOfDate)c[sowGroup(x.status)]+=Math.max(0,Math.floor(x.count===undefined?1:number(x.count)));});
+    (scenario?.mothers||[]).forEach(x=>{if(["retired","dead","culled"].includes(String(x.status||"").toLowerCase()))return;if(!x.entryDate||x.entryDate<=asOfDate)c[sowGroup(x.status)]+=Math.max(0,Math.floor(x.count===undefined?1:number(x.count)));});
     (scenario?.breedingStock||[]).forEach(x=>{if(!x.entryDate||x.entryDate<=asOfDate)c[x.kind==="boars"?"boars":"gilts"]+=Math.max(0,Math.floor(number(x.count)));});
     return c;
   }
   function breedingAdditionsByGroup() {
     const result=Object.fromEntries(BREEDING_GROUPS.map(([k])=>[k,[]]));
-    (scenario?.mothers||[]).forEach(x=>{const date=String(x.entryDate||"");if(date>scenario.settings.startDate)result[sowGroup(x.status)].push({date,count:Math.max(0,Math.floor(x.count===undefined?1:number(x.count)))});});
+    (scenario?.mothers||[]).forEach(x=>{if(["retired","dead","culled"].includes(String(x.status||"").toLowerCase()))return;const date=String(x.entryDate||"");if(date>scenario.settings.startDate)result[sowGroup(x.status)].push({date,count:Math.max(0,Math.floor(x.count===undefined?1:number(x.count)))});});
     (scenario?.breedingStock||[]).forEach(x=>{const date=String(x.entryDate||"");if(date>scenario.settings.startDate)result[x.kind==="boars"?"boars":"gilts"].push({date,count:Math.max(0,Math.floor(number(x.count)))});});
     return result;
   }
@@ -417,7 +417,7 @@
   function syncExistingMothersFromFarmRecords(force=false) {
     if(!scenario||!Array.isArray(feed()?.state?.batches))return false;
     const imported=buildFarmMotherImport();
-    if(!force&&String(scenario.farmMotherSourceFingerprint||"")===imported.fingerprint)return false;
+    if(!force&&String(scenario.farmMotherSourceFingerprint||"")===imported.fingerprint&&previous.some(row=>!!row.sourceFarmKey))return false;
     const previous=Array.isArray(scenario.mothers)?scenario.mothers:[];
     const hadImported=previous.some(row=>!!row.sourceFarmKey);
     const hasFarmBatches=(feed().state.batches||[]).some(b=>b?.kind==="mothers");
@@ -1658,7 +1658,8 @@
     const reportReady=reportReadyForPrint(result);
     const externalBatchCount=(payload.openingBatches||[]).filter(row=>row.source==="purchased").length+(Number(result.plannedBatchCount)||0);
     const internalBatchCount=(payload.openingBatches||[]).filter(row=>row.source==="farm-born").length;
-    const expectedPigletsBorn=Number(history.bornAlive)||0;
+    const expectedPigletsBorn=(result.projectedLitters||[]).reduce((sum,row)=>sum+(Number(row.expectedPiglets)||0),0);
+    const expectedOffspringBatches=(result.projectedLitters||[]).length;
     const expectedPigsSold=result.projectedHarvestPigs===null?null:(Number(result.projectedHarvestPigs)||0)+(Number(history.pigsSold)||0);
     const nextBatchArrival=(payload.plannedBatches||[]).map(row=>String(row.date||"")).filter(date=>date>=result.startDate).sort()[0]||"No planned purchase";
     const nextSale=result.firstSalesDate||"Not scheduled";
@@ -1677,15 +1678,16 @@
       '<div class="pig-project-cover-subline"><span>Projected ROI <b>'+(result.returnOnInvestmentPercent==null?"Not complete":fmt(result.returnOnInvestmentPercent)+"%")+'</b></span><span>Break-even selling price <b>'+money(result.breakEvenSalePriceUGX)+' '+esc(result.breakEvenSalePriceUnit||"")+'</b></span><span>Peak working capital <b>'+money(result.peakWorkingCapitalRequirementUGX)+'</b></span><span>Cash available <b>'+(payload.settings.cashAvailableUGX===""||payload.settings.cashAvailableUGX==null?"Not entered":money(payload.settings.cashAvailableUGX))+'</b></span></div>'+
       '<h2>What the farm is expected to produce</h2><div class="pig-project-cover-production">'+
       '<article><strong>'+fmt(externalBatchCount)+'</strong><span>Purchased external batches</span></article>'+
-      '<article><strong>'+fmt(internalBatchCount)+'</strong><span>Internal farm-born batches</span></article>'+
-      '<article><strong>'+fmt(expectedPigletsBorn)+'</strong><span>Piglets born already · recorded</span></article>'+
+      '<article><strong>'+fmt(internalBatchCount)+'</strong><span>Existing farm-born batches</span></article>'+
+      '<article><strong>'+fmt(expectedOffspringBatches)+'</strong><span>New offspring batches forecast</span></article>'+
+      '<article><strong>'+fmt(expectedPigletsBorn)+'</strong><span>Expected piglets in new batches</span></article>'+
       '<article><strong>'+(expectedPigsSold===null?"Not complete":fmt(expectedPigsSold))+'</strong><span>Pigs sold · actual + projected</span></article></div>'+
       '<div class="pig-project-cover-bottom"><div><h3>Next farm milestones</h3><div class="pig-project-milestones"><div><small>Next planned batch arrival</small><b>'+esc(nextBatchArrival)+'</b></div><div><small>First expected sale</small><b>'+esc(nextSale)+'</b></div><div><small>Expected cost recovery</small><b>'+esc(recoveryText)+'</b></div></div></div>'+
       '<div class="pig-project-cover-feed"><h3>Feed investment</h3><strong>'+fmt(result.totalKnownFeedKg)+' kg</strong><span>Total projected feed requirement</span><b>'+money(result.feedCostUGX)+'</b><span>Projected feed expenditure</span></div></div>'+
       '<p class="pig-project-cover-footnote">Actual ingredient purchases and recorded batch transactions are shown separately from future projections. Forecast figures depend on the farmer-entered production, price, mortality and feeding assumptions.</p></section>';
     const openingMotherRows=(payload.mothers||[]).map(row=>'<tr><td>'+esc(row.name||"Breeding group")+'</td><td>'+esc(row.status||"Not entered")+'</td><td>'+fmt(row.count===undefined?1:row.count)+'</td><td>'+(row.ageWeeks==null?"Not entered":fmt(row.ageWeeks)+" weeks")+'</td><td>'+esc(row.entryDate||"Not entered")+'</td><td>'+money(row.purchaseCostUGX)+'</td></tr>').join("");
     const openingBreedingRows=(payload.breedingStock||[]).map(row=>'<tr><td>'+esc(row.name||(row.kind==="boars"?"Breeding boar batch":"Replacement gilt batch"))+'</td><td>'+esc(row.kind==="boars"?"Breeding boars":"Replacement gilts")+'</td><td>'+fmt(row.count)+'</td><td>'+(row.ageWeeks==null?"Not entered":fmt(row.ageWeeks)+" weeks")+'</td><td>'+esc(row.entryDate||"Not entered")+'</td><td>'+money(row.purchaseCostUGX)+'</td></tr>').join("");
-    const openingBatchDetails=(payload.openingBatches||[]).map(row=>'<tr><td>'+esc(row.name||"Unnamed batch")+'</td><td>'+esc(row.kind==="mothers"?"Mature pigs (fattening)":row.kind||"Not entered")+'</td><td>'+esc(row.source||"Not entered")+'</td><td>'+esc(row.parentBreedingBatch||"—")+'</td><td>'+fmt(row.originalCount)+'</td><td>'+fmt(row.liveCount)+'</td><td>'+(row.ageWeeks==null?"Not entered":fmt(row.ageWeeks)+" weeks")+'</td><td>'+esc(row.date||"Not entered")+'</td><td>'+money(row.purchaseCostUGX)+'</td><td>'+money(row.historicalCostUGX)+'</td><td>'+money(row.historicalRevenueUGX)+'</td></tr>').join("");
+    const openingBatchDetails=(payload.openingBatches||[]).map(row=>'<tr><td>'+esc(row.name||"Unnamed batch")+'</td><td>'+esc(row.kind==="mothers"?"Legacy category · review":row.kind||"Not entered")+'</td><td>'+esc(row.source||"Not entered")+'</td><td>'+esc(row.parentBreedingBatch||"—")+'</td><td>'+fmt(row.originalCount)+'</td><td>'+fmt(row.liveCount)+'</td><td>'+(row.ageWeeks==null?"Not entered":fmt(row.ageWeeks)+" weeks")+'</td><td>'+esc(row.date||"Not entered")+'</td><td>'+money(row.purchaseCostUGX)+'</td><td>'+money(row.historicalCostUGX)+'</td><td>'+money(row.historicalRevenueUGX)+'</td></tr>').join("");
     const cohortRowHtml=row=>'<tr><td><b>'+esc(row.name)+'</b></td><td>'+esc(row.source||row.kind)+(row.motherSowTag?'<small>Parent: '+esc(row.motherSowTag)+'</small>':"")+'</td><td>'+fmt(row.startingPigs)+'</td><td>'+fmt(row.currentLivePigs??row.startingPigs)+'</td><td>'+(row.harvestPigs==null?"—":fmt(row.harvestPigs))+'</td><td>'+(row.requiredFeedKg==null?"Not complete":fmt(row.requiredFeedKg)+" kg")+'</td><td>'+money(row.feedCostUGX)+'</td><td>'+money(row.purchaseCostUGX)+'</td><td>'+money(row.batchCostUGX)+'</td><td>'+money(row.projectedRevenueUGX)+'</td><td>'+money(row.totalBatchRevenueUGX)+'</td><td>'+money(row.projectedBatchProfitUGX)+'</td><td>'+money(row.unitTotalCostPerPigUGX)+'</td><td>'+esc(row.harvestDate||"—")+'</td></tr>';
     const cohorts=(result.cohorts||[]).map(cohortRowHtml).join("");
     const externalCohortRows=(result.cohorts||[]).filter(row=>row.source==="Purchased").map(cohortRowHtml).join("");
