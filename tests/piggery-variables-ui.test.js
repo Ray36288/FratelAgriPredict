@@ -103,6 +103,12 @@ test("Project Calculator guides current batches, breeding stock and offspring sa
   assert.match(calculator, /Breeding mothers and offspring production/);
   assert.match(calculator, /PROJECT_WIZARD_STEPS/);
   assert.match(calculator, /step\.id!=="breeding"\|\|hasBreeding/);
+  assert.match(calculator, /document\.addEventListener\("click",handleClick,true\)/);
+  assert.match(calculator, /if\(boundHost!==host\)/);
+  assert.match(calculator, /const hasBreeding=scenario\.settings\.breedingMode==="yes"/);
+  assert.match(calculator, /const breedingEnabled=scenario\.settings\.breedingMode==="yes"/);
+  assert.doesNotMatch(calculator, /Remove or retire the breeding mother groups before switching breeding off/);
+  assert.match(calculator, /target\.value==="no"&&scenario\.wizardStep==="breeding"/);
   assert.match(calculator, /currentBatches,breedingGroups:groups,motherRecords,breedingCurves:/);
   assert.match(calculator, /mothers:breedingEnabled\?/);
   assert.match(calculator, /requiresPurchaseCost:row\.source==="purchased"/);
@@ -133,7 +139,7 @@ test("Variables are cloud-backed and the refreshed calculator scripts are loaded
   assert.ok(html.includes("cloud-data.js?v=20261217-1"));
   assert.match(html, /piggery-feed-ui\.js\?v=20261218-1/);
   assert.ok(html.includes("piggery-project-calculator-engine.js?v=20261222-3"));
-  assert.ok(html.includes("piggery-project-calculator.js?v=20261222-7"));
+  assert.ok(html.includes("piggery-project-calculator.js?v=20261222-9"));
   assert.ok(html.includes("piggery-project-calculator.css?v=20261222-1"));
   assert.match(html, /piggery-dashboard\.js\?v=20261219-4/);
 });
