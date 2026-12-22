@@ -1282,7 +1282,7 @@
     root.querySelector("[data-wizard-previous]").disabled=index===0;
     root.querySelector("[data-wizard-next]").textContent=index===steps.length-1?"Calculate full report →":"Continue →";
     root.querySelector("[data-wizard-hint]").textContent=active.id==="review"?"The full report appears below this step.":"You can return to earlier steps without losing your entries.";
-    Array.from(root.parentElement.children).filter(node=>node.classList.contains("pig-panel")&&node.dataset.wizardStep).forEach(panel=>{
+    Array.from(root.children).filter(node=>node.classList.contains("pig-panel")&&node.dataset.wizardStep).forEach(panel=>{
       panel.hidden=panel.dataset.wizardStep!==active.id;
     });
   }
