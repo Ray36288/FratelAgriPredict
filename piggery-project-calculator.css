@@ -237,3 +237,32 @@
 .pig-project-batch-formulas summary{color:#214a32;font-size:10px;font-weight:900;cursor:pointer}
 .pig-project-batch-formulas .pig-project-sales-default-grid{margin-top:9px}
 .pig-project-batch-formulas .pig-form-field select{min-width:0}
+
+/* Guided, progressive-disclosure project workflow */
+#pigProjectCalculatorRoot > .pig-panel[hidden]{display:none!important}
+.pig-project-wizard{margin:14px 0 18px;padding:16px;border:1px solid #dbe6de;border-radius:14px;background:#f7faf8}
+.pig-project-wizard-top{display:flex;align-items:flex-start;justify-content:space-between;gap:18px}
+.pig-project-wizard-top h2{margin:4px 0 5px;font-size:18px;color:#173d2a}
+.pig-project-wizard-top p{margin:0;color:#5c6d63;font-size:12px;line-height:1.5;max-width:560px}
+.pig-project-wizard-progress{min-width:130px;text-align:right;color:#365d46;font-size:11px}
+.pig-project-progress-track{height:6px;margin-top:7px;border-radius:99px;background:#dce8df;overflow:hidden}
+.pig-project-progress-track span{display:block;height:100%;width:0;border-radius:99px;background:#3d8158;transition:width .18s ease}
+.pig-project-step-nav{display:flex;gap:7px;margin:14px 0;overflow-x:auto;padding:2px 0 6px}
+.pig-project-step-button{display:flex;align-items:center;gap:7px;flex:0 0 auto;padding:8px 11px;border:1px solid #d6e1d9;border-radius:9px;background:#fff;color:#53655a;cursor:pointer;font:inherit;font-size:11px}
+.pig-project-step-button span{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#edf2ee;color:#45624f;font-size:10px;font-weight:800}
+.pig-project-step-button.is-active{border-color:#477b58;background:#e8f1eb;color:#19452d}
+.pig-project-step-button.is-active span{background:#315f40;color:#fff}
+.pig-project-step-button.is-visited{border-color:#b8ccbe}
+.pig-project-wizard-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #e0e9e3;padding-top:12px}
+.pig-project-wizard-actions [data-wizard-hint]{color:#68796e;font-size:10px;text-align:center}
+.pig-project-wizard-actions button:disabled{opacity:.45;cursor:not-allowed}
+.pig-project-advanced{margin:10px 0;padding:10px 12px;border:1px solid #e0e9e2;border-radius:10px;background:#fafcfb}
+.pig-project-advanced summary{cursor:pointer;color:#315a40;font-size:11px;font-weight:800}
+.pig-project-advanced h4{margin:14px 0 7px;font-size:12px}
+@media(max-width:680px){
+ .pig-project-wizard{padding:12px}
+ .pig-project-wizard-top{display:block}
+ .pig-project-wizard-progress{margin-top:10px;text-align:left}
+ .pig-project-wizard-actions{flex-wrap:wrap}
+ .pig-project-wizard-actions [data-wizard-hint]{order:3;width:100%}
+}
