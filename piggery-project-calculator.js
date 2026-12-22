@@ -215,7 +215,22 @@
   }
   function sowGroup(status) {
     const x=String(status||"unclassified").toLowerCase();
+    if(["replacement_gilt","gilt","replacement gilt"].includes(x))return "gilts";
     return x==="pregnant"?"pregnantSows":x==="lactating"?"lactatingSows":x==="dry"?"drySows":["open","served","uncertain"].includes(x)?"openSows":"unclassifiedSows";
+  }
+  function isProductiveMotherStatus(status) {
+    return ["open","served","uncertain","pregnant","lactating","dry"].includes(String(status||"").toLowerCase());
+  }
+  function reproductiveStatusLabel(status) {
+    const labels={
+      replacement_gilt:"Replacement gilt",
+      open:"Open / ready",served:"Served / awaiting confirmation",
+      pregnant:"Pregnant",lactating:"Lactating",dry:"Dry / resting",
+      retired:"Retired",dead:"Dead / lost",culled:"Removed from breeding",
+      unclassified:"Status not recorded",uncertain:"Status uncertain"
+    };
+    const value=String(status||"unclassified").toLowerCase();
+    return labels[value]||value.replace(/_/g," ");
   }
   function calculateBreedingCounts(asOfDate=scenario?.settings?.startDate||today()) {
     const c={boars:0,gilts:0,openSows:0,pregnantSows:0,lactatingSows:0,drySows:0,unclassifiedSows:0};
@@ -595,8 +610,8 @@
   }
   const projectEntryConfig={
     mothers:[
-      ["name","Breeding group name / reference","text"],["status","Reproductive status","select",["open:Open / ready","served:Served / awaiting confirmation","pregnant:Pregnant","lactating:Lactating","dry:Dry / resting","retired:Retired","dead:Dead / lost","culled:Removed from breeding","unclassified:Status not recorded"]],
-      ["count","Number of mothers in this group","number"],["ageWeeks","Average age at project start / arrival (weeks)","number"],["entryDate","Date joined / planned arrival","date"],["purchaseCostPerAnimalUGX","Acquisition cost per mother (UGX)","number"]
+      ["name","Breeding group name / reference","text"],["status","Reproductive status","select",["replacement_gilt:Replacement gilt","open:Open / ready","served:Served / awaiting confirmation","pregnant:Pregnant","lactating:Lactating","dry:Dry / resting","retired:Retired","dead:Dead / lost","culled:Removed from breeding","unclassified:Status not recorded"]],
+      ["count","Number of animals in this group","number"],["ageWeeks","Average age at project start / arrival (weeks)","number"],["entryDate","Date joined / planned arrival","date"],["purchaseCostPerAnimalUGX","Acquisition cost per animal (UGX)","number"]
     ],
     breedingStock:[
       ["name","Batch name / reference","text"],["kind","Animal category","select",["boars:Breeding boars","gilts:Replacement gilts"]],["count","Number of animals","number"],["ageWeeks","Average age (weeks)","number"],["entryDate","Date joined / planned arrival","date"],["purchaseCostPerAnimalUGX","Acquisition cost per animal (UGX)","number"]
@@ -766,7 +781,7 @@
       const meta=$('[data-mother-batch-meta="'+CSS.escape(String(row.id))+'"]',host);
       if(name)name.textContent=row.name||("Breeding group "+(index+1));
       const age=n(row.ageWeeks);
-      if(meta)meta.textContent=fmt(row.count)+" mothers · "+(row.status||"status not recorded")+" · age "+(age===null?"not recorded":fmt(age)+" weeks")+" · joined "+(row.entryDate||"not dated");
+      if(meta)meta.textContent=fmt(row.count)+(String(row.status||"").toLowerCase()==="replacement_gilt"?" replacement gilts":" mothers")+" · "+reproductiveStatusLabel(row.status)+" · age "+(age===null?"not recorded":fmt(age)+" weeks")+" · joined "+(row.entryDate||"not dated");
     });
   }
   function addProjectEntry(collection) {
@@ -1325,7 +1340,7 @@
       const label=row.name||("Breeding mother group "+(index+1));
       if(!validCount(row.count))entryMissing.push(label+": enter the number of breeding mothers.");
       if(n(row.ageWeeks)===null||Number(row.ageWeeks)<0)entryMissing.push(label+": enter the mothers' age in weeks.");
-      if(n(row.purchaseCostPerAnimalUGX)===null&&row.purchaseCostRecordedInHistory!==true)entryMissing.push(label+": enter the purchase investment per mother, or confirm that it is already in the farm ledger.");
+      if(n(row.purchaseCostPerAnimalUGX)===null&&row.purchaseCostRecordedInHistory!==true)entryMissing.push(label+": enter the purchase investment per animal, or confirm that it is already in the farm ledger.");
       const activeMother=["open","served","uncertain","pregnant","lactating","dry"].includes(String(row.status||"").toLowerCase());
       if(activeMother&&n(row.purchaseCostPerAnimalUGX)!==null&&n(row.expectedRemainingLittersPerMother)===null)entryMissing.push(label+": enter the expected remaining litters per mother to allocate the breeding-stock investment.");
       if(activeMother&&n(row.veterinaryBreedingCostPerMotherPerLitterUGX)===null)entryMissing.push(label+": enter the expected veterinary and breeding cost per mother per litter, or enter 0.");
@@ -1337,7 +1352,7 @@
       batchName:String(row.sourceFarmBatchName||row.name||("Breeding group "+(index+1))),
       count:n(row.count)===null?0:Number(row.count),
       status:String(row.status||"unclassified"),
-      includedInForecast:!["retired","dead","culled"].includes(String(row.status||"").toLowerCase()),
+      includedInForecast:isProductiveMotherStatus(row.status),
       entryDate:String(row.entryDate||scenario.settings.startDate),
       ageWeeks:n(row.ageWeeks),
       serviceAgeWeeks:n(row.serviceAgeWeeks)??n(scenario.settings.serviceAgeWeeks),
@@ -1411,10 +1426,14 @@
       '<td>'+(row.formulaCostPerKg==null?"Not priced":money(row.formulaCostPerKg)+"/kg")+'</td>'+
       '<td>'+money(row.projectedFeedCostUGX)+'</td></tr>'
     ).join("");
-    const unscheduled=batches.filter(batch=>!events.some(event=>String(event.motherId)===String(batch.id))).map(batch=>
-      '<tr><td><b>'+esc(batch.name||"Breeding mother batch")+'</b></td><td>'+fmt(batch.count)+'</td>'+
-      '<td>'+esc(batch.status||"Status not recorded")+'</td><td colspan="7">No recorded farrowing event is linked to this calculator yet. The system will not create a farrowing date or litter from an assumed schedule.</td></tr>'
-    ).join("");
+    const unscheduled=batches.filter(batch=>!events.some(event=>String(event.motherId)===String(batch.id))).map(batch=>{
+      const isGilt=String(batch.status||"").toLowerCase()==="replacement_gilt";
+      const note=isGilt
+        ?"Replacement gilt group. These animals are counted and fed under Replacement gilts, but are not forecast to produce offspring until their status is changed to Open / ready for service."
+        :"No recorded farrowing event is linked to this calculator yet. The system will not create a farrowing date or litter from an assumed schedule.";
+      return '<tr><td><b>'+esc(batch.name||"Breeding mother batch")+'</b></td><td>'+fmt(batch.count)+'</td>'+
+        '<td>'+esc(reproductiveStatusLabel(batch.status))+'</td><td colspan="7">'+esc(note)+'</td></tr>';
+    }).join("");
     return '<div class="pig-project-lifecycle-preview"><h3>Live mother lifecycle and feed forecast</h3>'+
       '<p class="pig-project-note">The opening mother count and age come from Section 2. Actual reproductive events must come from farm records. Until those records are connected, the calculator does not invent phase dates, litter counts or weaning dates.</p>'+
       '<div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Mother batch</th><th>Mothers</th><th>Phase at project start</th><th>Gestation starts</th><th>Farrowing</th><th>Planned lactation</th><th>Calculated weaning</th><th>Age at weaning</th><th>Age at final completion</th><th>Lifecycle steps</th></tr></thead><tbody>'+(eventRows+unscheduled||'<tr><td colspan="10">Add a mother batch and enter its farrowing plan to see the lifecycle.</td></tr>')+'</tbody></table></div>'+
@@ -1616,7 +1635,7 @@
       '<div class="pig-project-cover-bottom"><div><h3>Next farm milestones</h3><div class="pig-project-milestones"><div><small>Next planned batch arrival</small><b>'+esc(nextBatchArrival)+'</b></div><div><small>First expected sale</small><b>'+esc(nextSale)+'</b></div><div><small>Expected cost recovery</small><b>'+esc(recoveryText)+'</b></div></div></div>'+
       '<div class="pig-project-cover-feed"><h3>Feed investment</h3><strong>'+fmt(result.totalKnownFeedKg)+' kg</strong><span>Total projected feed requirement</span><b>'+money(result.feedCostUGX)+'</b><span>Projected feed expenditure</span></div></div>'+
       '<p class="pig-project-cover-footnote">Actual ingredient purchases and recorded batch transactions are shown separately from future projections. Forecast figures depend on the farmer-entered production, price, mortality and feeding assumptions.</p></section>';
-    const openingMotherRows=(payload.mothers||[]).map(row=>'<tr><td>'+esc(row.name||"Breeding group")+'</td><td>'+esc(row.status||"Not entered")+'</td><td>'+fmt(row.count===undefined?1:row.count)+'</td><td>'+(row.ageWeeks==null?"Not entered":fmt(row.ageWeeks)+" weeks")+'</td><td>'+esc(row.entryDate||"Not entered")+'</td><td>'+money(row.purchaseCostUGX)+'</td></tr>').join("");
+    const openingMotherRows=(payload.mothers||[]).map(row=>'<tr><td>'+esc(row.name||"Breeding group")+'</td><td>'+esc(reproductiveStatusLabel(row.status))+'</td><td>'+fmt(row.count===undefined?1:row.count)+'</td><td>'+(row.ageWeeks==null?"Not entered":fmt(row.ageWeeks)+" weeks")+'</td><td>'+esc(row.entryDate||"Not entered")+'</td><td>'+money(row.purchaseCostUGX)+'</td></tr>').join("");
     const openingBreedingRows=(payload.breedingStock||[]).map(row=>'<tr><td>'+esc(row.name||(row.kind==="boars"?"Breeding boar batch":"Replacement gilt batch"))+'</td><td>'+esc(row.kind==="boars"?"Breeding boars":"Replacement gilts")+'</td><td>'+fmt(row.count)+'</td><td>'+(row.ageWeeks==null?"Not entered":fmt(row.ageWeeks)+" weeks")+'</td><td>'+esc(row.entryDate||"Not entered")+'</td><td>'+money(row.purchaseCostUGX)+'</td></tr>').join("");
     const openingBatchDetails=(payload.openingBatches||[]).map(row=>'<tr><td>'+esc(row.name||"Unnamed batch")+'</td><td>'+esc(row.kind==="mothers"?"Legacy category · review":row.kind||"Not entered")+'</td><td>'+esc(row.source||"Not entered")+'</td><td>'+esc(row.parentBreedingBatch||"—")+'</td><td>'+fmt(row.originalCount)+'</td><td>'+fmt(row.liveCount)+'</td><td>'+(row.ageWeeks==null?"Not entered":fmt(row.ageWeeks)+" weeks")+'</td><td>'+esc(row.date||"Not entered")+'</td><td>'+money(row.purchaseCostUGX)+'</td><td>'+money(row.historicalCostUGX)+'</td><td>'+money(row.historicalRevenueUGX)+'</td></tr>').join("");
     const cohortRowHtml=row=>'<tr><td><b>'+esc(row.name)+'</b></td><td>'+esc(row.source||row.kind)+(row.motherSowTag?'<small>Parent: '+esc(row.motherSowTag)+'</small>':"")+'</td><td>'+fmt(row.startingPigs)+'</td><td>'+fmt(row.currentLivePigs??row.startingPigs)+'</td><td>'+(row.harvestPigs==null?"—":fmt(row.harvestPigs))+'</td><td>'+(row.requiredFeedKg==null?"Not complete":fmt(row.requiredFeedKg)+" kg")+'</td><td>'+money(row.feedCostUGX)+'</td><td>'+money(row.purchaseCostUGX)+'</td><td>'+money(row.batchCostUGX)+'</td><td>'+money(row.projectedRevenueUGX)+'</td><td>'+money(row.totalBatchRevenueUGX)+'</td><td>'+money(row.projectedBatchProfitUGX)+'</td><td>'+money(row.unitTotalCostPerPigUGX)+'</td><td>'+esc(row.harvestDate||"—")+'</td></tr>';
@@ -1734,11 +1753,12 @@
     const breedingMotherRegisterRows=(payload.mothers||[]).map(mother=>{
       const output=motherOutputsById.get(String(mother.id||""));
       const futureDate=output?.nextFarrowingDate||mother.expectedFarrowingDate||"Not scheduled";
-      const pregnancyState=String(mother.status||"").toLowerCase()==="served"?"Mating recorded · pregnancy not confirmed":
+      const pregnancyState=String(mother.status||"").toLowerCase()==="replacement_gilt"?"Replacement gilt · not yet in production":
+        String(mother.status||"").toLowerCase()==="served"?"Mating recorded · pregnancy not confirmed":
         String(mother.status||"").toLowerCase()==="pregnant"?"Pregnancy confirmed":
         String(mother.status||"").toLowerCase()==="retired"?"Retired · no sale":
         String(mother.status||"").toLowerCase()==="dead"?"Dead / lost · no sale":
-        String(mother.status||"").toLowerCase()==="culled"?"Removed from breeding · no sale":String(mother.status||"Not recorded");
+        String(mother.status||"").toLowerCase()==="culled"?"Removed from breeding · no sale":reproductiveStatusLabel(mother.status);
       return '<tr><td><b>'+esc(mother.name||"Breeding group")+'</b></td><td>'+fmt(mother.count)+'</td><td>'+esc(pregnancyState)+'</td><td>'+(mother.ageWeeks==null?"Not entered":fmt(mother.ageWeeks)+" weeks")+'</td><td>'+esc(mother.lastMatingDate||"Not recorded")+'</td><td>'+esc(futureDate)+'</td><td>'+fmt(output?.expectedLittersInPeriod)+'</td><td>'+fmt(output?.expectedPigletsInPeriod)+'</td><td>'+money(mother.purchaseCostUGX)+'</td><td>'+money(output?.motherFeedCostUGX)+'</td><td>'+money(output?.motherBreedingCostUGX)+'</td></tr>';
     }).join("");
     const growthIntakeRows=(payload.growOutIntake||[]).map((value,index)=>{
