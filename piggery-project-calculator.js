@@ -257,7 +257,7 @@
   }
   function buildFarmOpeningImport() {
     const sourceBatches=(feed()?.state?.batches||[]).filter(batch=>
-      batch&&["piglets","weaners","growers","finishers","mothers"].includes(String(batch.kind||""))&&
+      batch&&["piglets","weaners","growers","finishers"].includes(String(batch.kind||""))&&
       !["closed","completed","archived"].includes(String(batch.status||"active").toLowerCase()));
     const asOf=String(scenario?.settings?.startDate||today()),rows=[],sales=[],warnings=[];
     let liveAnimals=0,plannedAnimals=0,activeBatchCount=0;
@@ -474,7 +474,7 @@
       farmMotherSourceFingerprint:"",farmProductionSourceFingerprint:"",
       farmMotherSourceSummary:null,farmProductionSourceSummary:null,
       settings:{
-        startDate:today(),periodValue:"24",periodUnit:"months",targetWeeks:"30",
+        startDate:today(),periodValue:"24",periodUnit:"months",targetWeeks:"30",breedingMode:"no",
         mortalityPercent:"",newPigsPerBatch:"",firstBatchDate:today(),batchIntervalWeeks:"",
         purchasePricePerPig:"",sellingBasis:"per_pig",sellingPrice:"",saleWeightKg:"",
         littersPerSowPerYear:"",pigletsPerLitter:"",serviceAgeWeeks:"",cashAvailableUGX:"",historicalFarmCostUGX:"",historicalFarmRevenueUGX:""
@@ -564,43 +564,6 @@
         entryDate:batch.entryDate,purchaseCostUGX:batch._costComplete?batch._costTotal:""};
     });
     scenario.motherPlans=nextPlans;
-  }
-  function migrateLegacyMotherBatchesToFattening() {
-    if(!scenario)return false;
-    const legacy=Array.isArray(scenario.mothers)?scenario.mothers:[];
-    if(!legacy.length)return false;
-    const opening=Array.isArray(scenario.openingBatches)?scenario.openingBatches:[];
-    const existing=new Set(opening.map(row=>String(row.id||"")));
-    legacy.filter(row=>!row.sourceFarmKey).forEach((row,index)=>{
-      const id=String(row.id||("legacy-external-"+(index+1)));
-      if(existing.has(id))return;
-      const count=Math.max(0,Math.floor(number(row.count===undefined?1:row.count)));
-      const unit=n(row.purchaseCostPerAnimalUGX),total=n(row.purchaseCostUGX);
-      const feedFormulaSelections={};
-      Object.entries(row).forEach(([key,value])=>{
-        if(key.startsWith("offspringFormula:")&&String(value||"").trim())
-          feedFormulaSelections["stage:"+key.slice("offspringFormula:".length)]=String(value);
-      });
-      opening.push({
-        id,name:String(row.name||("External batch "+(index+1))),kind:"mothers",source:"purchased",
-        originalCount:count,liveCount:count,ageWeeks:row.ageWeeks??"",
-        date:String(row.entryDate||scenario.settings.startDate||""),parentBreedingBatch:"",
-        purchaseCostUGX:total!==null?total:(unit!==null?unit*count:""),
-        historicalCostUGX:0,historicalRevenueUGX:0,historicalSoldCount:0,
-        mortalityPercent:row.mortalityPercent??row.offspringMortalityPercent??"",
-        sellingBasis:row.sellingBasis||row.offspringSellingBasis||"",
-        sellingPrice:row.sellingPrice??row.offspringSellingPrice??"",
-        saleWeightKg:row.saleWeightKg??row.offspringSaleWeightKg??"",
-        targetSaleAgeWeeks:row.targetSaleAgeWeeks??row.offspringTargetSaleAgeWeeks??"",
-        feedFormulaSelections
-      });
-      existing.add(id);
-    });
-    scenario.openingBatches=opening;
-    scenario.mothers=[];
-    scenario.breedingStock=[];
-    scheduleSave();
-    return true;
   }
   function saveScenario() {
     if (!ownerId || !scenarioKey()) return;
@@ -1243,14 +1206,14 @@
     scenario.farmMotherSourceFingerprint="";
     scenario.farmType=payload.farmType||scenario.farmType;
     scenario.farmEstablishedDate=payload.farmEstablishedDate||scenario.farmEstablishedDate;
-    migrateLegacyMotherBatchesToFattening();
+
     syncExistingProductionBatchesFromFarmRecords(true);
     render();
     statusMessage("Loaded saved plan. All farm entries belong to this independent project.", "success");
     scheduleSave();
   }
   function refreshFarmSourceAfterFarmTypeChange() {
-    migrateLegacyMotherBatchesToFattening();
+
     syncExistingProductionBatchesFromFarmRecords(true);
     render();
     statusMessage(
@@ -1262,7 +1225,7 @@
   }
   function render() {
     if (!host || !scenario) return;
-    migrateLegacyMotherBatchesToFattening();
+
     const liveAnimals=(scenario.openingBatches||[]).reduce((sum,row)=>sum+Math.max(0,Math.floor(number(row.liveCount))),0);
     const farmTypeOptions=[["new","Starting a new farm"],["operating","Farm already operating"],["expansion","Expanding an existing farm"]];
     host.innerHTML='<div id="pigProjectCalculatorRoot">'+
@@ -1899,7 +1862,7 @@
     const button = event.target.closest("button");
     if (!button) return;
     if (button.hasAttribute("data-project-refresh-mothers")) {
-      migrateLegacyMotherBatchesToFattening();
+
       render();
       statusMessage("Breeding mothers refreshed from the current Piggery Management register. Imported records remain read-only here.", "success");
     }
@@ -1967,7 +1930,7 @@
         scheduleSave();
       }
     }
-    migrateLegacyMotherBatchesToFattening();
+
     syncExistingProductionBatchesFromFarmRecords();
     if(portfolioHistoryOwner!==ownerId)refreshPortfolioHistory(false);
     if (!bound) {
