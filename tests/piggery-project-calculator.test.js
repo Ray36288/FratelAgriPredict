@@ -938,6 +938,6 @@ test("each projected offspring batch is sold completely in one transaction at it
 
 test("project calculator does not call a missing sales-plan collector and preserves saved sales rows", () => {
   const uiSource = readFileSync(new URL("../piggery-project-calculator.js", import.meta.url), "utf8");
-  assert.doesNotMatch(uiSource, /\\bcollectSalesPlan\\s*\\(/);
-  assert.match(uiSource, /salesPlan:\\s*\\(scenario\\.salesPlan\\|\\|\\[\\]\\)\\.map\\(row=>\\(\\{\\.\\.\\.row\\}\\)\\)/);
+  assert.doesNotMatch(uiSource, /\bcollectSalesPlan\s*\(/);
+  assert.match(uiSource, /salesPlan:\s*\(scenario\.salesPlan\|\|\[\]\)\.map\(row=>\(\{\.\.\.row\}\)\)/);
 });
