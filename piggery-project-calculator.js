@@ -1241,7 +1241,7 @@
   function projectPanelStep(panel) {
     const heading=(panel.querySelector("h2")?.textContent||"").trim();
     if(heading.startsWith("1. How"))return "start";
-    if(heading.startsWith("2. External")||heading.startsWith("5. How"))return "animals";
+    if(heading.startsWith("2. Animals")||heading.startsWith("5. How"))return "animals";
     if(heading.startsWith("3. Breeding mothers"))return "breeding";
     if(heading.startsWith("3. Daily")||heading.startsWith("4. Feed")||heading.startsWith("6. Ingredient"))return "feeding";
     if(heading.startsWith("7. New batches"))return "purchases";
@@ -1338,7 +1338,7 @@
       '<label class="pig-form-field"><span>Cash available for this project (UGX)</span><input id="pcCashAvailable" type="number" min="0" step="any" value="'+esc(scenario.settings.cashAvailableUGX)+'" placeholder="Leave blank if not known"></label>'+
       '<div class="pig-form-field pig-form-full"><span>Actual farm history · fetched automatically</span><div id="pigProjectActualHistorySummary">'+actualHistorySummaryHtml()+'</div></div>'+
       '</div><p class="pig-project-note">The farm operating date records when the business began. The projection start date is when the forward-looking budget begins. Actual batch costs, sales and ingredient purchases are fetched from the farm records. Feed-consumption entries automatically posted from Feed Management are excluded here because the ingredient purchase ledger already records that spend.</p></section>'+
-      '<section class="pig-panel"><h2>2. External batches bought for fattening and sale</h2><p>Enter each batch of pigs brought onto the farm from outside to fatten and sell. These are production animals, not breeding mothers. The calculator follows each batch by age, weekly intake, stage formula, mortality, acquisition cost and sale value.</p>'+
+      '<section class="pig-panel"><h2>2. Animals already on the farm</h2><p>Review the production batches currently on the farm. Their origin, arrival or birth date, number, age and recorded costs are brought in from Piggery Management. Breeding mothers are handled separately in the next step.</p>'+
       '<div class="pig-project-stock-grid">'+metric("Pigs at project start",fmt(liveAnimals),"Current external and internal production batches","opening-animal-count")+metric("Current batches",fmt((scenario.openingBatches||[]).length),"Imported or entered at project start","opening-production-count")+'</div>'+
       '<div id="pigProjectProductionSourceSummary">'+farmProductionSourceSummaryHtml()+'</div><div id="pigProjectOpeningBatches">'+projectEntryRows("openingBatches")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-project-entry="openingBatches">＋ Add an external batch bought to fatten, or an internal batch already on the farm</button>'+
       '<p class="pig-project-note">Choose Purchased for animals brought in from outside. Choose Farm-born for pigs born on this farm and enter the parent/source batch. If an imported batch has no age in the farm register, enter its age in the project copy; this does not change the original record.</p></section>'+
