@@ -787,7 +787,7 @@
         });
         if(litterReproductiveCostComplete&&litterReproductiveCost>0){
           motherBreedingOperatingCost+=litterReproductiveCost;
-          const costDate=gestationDays>0?addDays(date,-gestationDays):date;
+          const costDate=gestationDays>0?addDays(group.date,-gestationDays):group.date;
           addMonthlySpend(costDate,"operatingCostUGX",litterReproductiveCost);
         }
         processCohort({
