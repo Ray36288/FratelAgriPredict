@@ -893,3 +893,43 @@ test("fattening-only forecast does not invent offspring batches, feed or sales i
   assert.equal(result.projectedRevenueUGX,0);
   assert.equal(result.motherBreedingOperatingCostUGX,0);
 });
+
+
+test("each projected offspring batch is sold completely in one transaction at its target age", () => {
+  const input=baseInput({
+    startDate:"2027-01-01",periodValue:"365",periodUnit:"days",
+    mortalityPercent:"5",littersPerSowPerYear:"2.3",
+    pigletsPerLitter:"10",sellingBasis:"per_pig",sellingPrice:"500000",
+    targetWeeks:"24"
+  });
+  input.breedingGroups=[
+    {key:"openSows",label:"Open / served sows",count:2,formulaId:"f1"},
+    {key:"pregnantSows",label:"Pregnant sows",count:0,formulaId:"f1"},
+    {key:"lactatingSows",label:"Lactating sows",count:0,formulaId:"f1"},
+    {key:"drySows",label:"Dry / resting sows",count:0,formulaId:"f1"}
+  ];
+  input.breedingDailyIntake={openSows:0.5,drySows:0.4};
+  input.breedingCurves={
+    gestation:Array(114).fill(0.2),
+    lactation:Array(42).fill(0.3)
+  };
+  input.motherRecords=[{
+    id:"mother-1",sourceFarmBatchId:"mother-batch-1",tag:"SOW-001",
+    batchName:"Mother Batch 1",count:2,status:"served",includedInForecast:true,
+    entryDate:"2027-01-01",ageWeeks:40,lastMatingDate:"2027-01-01",
+    expectedPigletsPerLitter:10,lactationWeeks:6,farrowingToNextServiceWeeks:5,
+    veterinaryBreedingCostPerMotherPerLitterUGX:0,
+    offspringSellingBasis:"per_pig",offspringSellingPrice:"500000",
+    offspringTargetSaleAgeWeeks:24,offspringMortalityPercent:"5"
+  }];
+  const result=Engine.calculateProject(input);
+  const offspring=result.cohorts.filter(row=>row.source==="Farm-produced litter");
+  assert.ok(offspring.length>0);
+  for(const batch of offspring){
+    const futureSales=(batch.saleEvents||[]).filter(event=>event.status!=="completed");
+    assert.equal(futureSales.length,1);
+    assert.equal(futureSales[0].date,batch.harvestDate);
+    assert.equal(futureSales[0].quantity,batch.harvestPigs);
+    assert.equal(futureSales[0].revenueUGX,batch.harvestPigs*500000);
+  }
+});
