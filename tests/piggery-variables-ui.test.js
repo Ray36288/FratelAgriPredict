@@ -97,22 +97,24 @@ test("Project Calculator edits a private copy of Variables without writing to th
   assert.doesNotMatch(calculator, /scenario\.growOutIntake = fresh\.growOutIntake/);
 });
 
-test("Project Calculator treats external batches as purchased fattening groups, not breeders", () => {
-  assert.match(calculator, /External batches bought for fattening and sale/);
-  assert.match(calculator, /Mature pigs \(fattening\)/);
-  assert.match(calculator, /migrateLegacyMotherBatchesToFattening/);
-  assert.match(calculator, /scenario\.mothers=\[\]/);
-  assert.match(calculator, /currentBatches,breedingGroups:groups,motherRecords,breedingCurves:\{gestation:\[\],lactation:\[\]\}/);
+test("Project Calculator guides current batches, breeding stock and offspring sales separately", () => {
+  assert.match(calculator, /Animals already on the farm/);
+  assert.doesNotMatch(calculator, /Mature pigs \(fattening\)|migrateLegacyMotherBatchesToFattening/);
+  assert.match(calculator, /Breeding mothers and offspring production/);
+  assert.match(calculator, /PROJECT_WIZARD_STEPS/);
+  assert.match(calculator, /step\.id!=="breeding"\|\|hasBreeding/);
+  assert.match(calculator, /currentBatches,breedingGroups:groups,motherRecords,breedingCurves:/);
+  assert.match(calculator, /mothers:breedingEnabled\?/);
   assert.match(calculator, /requiresPurchaseCost:row\.source==="purchased"/);
   assert.match(calculator, /purchaseCostRecordedInHistory/);
   assert.match(calculator, /missingImportedPurchaseCost/);
-  const renderStart = calculator.indexOf("function render()");
-  const renderEnd = calculator.indexOf("function updateFormulaPriceSection", renderStart);
-  const inputScreen = calculator.slice(renderStart, renderEnd);
-  assert.doesNotMatch(inputScreen, /Last mating date|First service age|Expected litters per sow|Mother reproductive lifecycle/);
   assert.match(calculator, /id="pig-report-external"/);
   assert.match(calculator, /id="pig-report-internal"/);
-  assert.doesNotMatch(calculator, /id="pig-report-originals"|id="pig-report-offspring"/);
+  assert.match(calculator, /id="pig-report-offspring"/);
+  assert.match(calculator, /id="pig-report-mothers"/);
+  assert.match(calculator, /No breeding mothers are included, so the calculator adds no offspring feed costs or offspring sales income/);
+  assert.match(calculator, /Expected complete sale date/);
+  assert.match(calculator, /sellingBasis:"per_pig"/);
   assert.match(calculator, /Provisional report · inputs incomplete/);
   assert.match(engine, /currentBatchPurchaseCostsComplete/);
   assert.match(engine, /enter its original acquisition cost/);
@@ -130,9 +132,9 @@ test("Variables are cloud-backed and the refreshed calculator scripts are loaded
   assert.ok(cloud.includes("former assessment-linked location"));
   assert.ok(html.includes("cloud-data.js?v=20261217-1"));
   assert.match(html, /piggery-feed-ui\.js\?v=20261218-1/);
-  assert.match(html, /piggery-project-calculator-engine\.js\?v=20261220-10/);
-  assert.match(html, /piggery-project-calculator\.js\?v=20261220-19/);
-  assert.match(html, /piggery-project-calculator\.css\?v=20261220-5/);
+  assert.match(html, /piggery-project-calculator-engine.js?v=20261222-3/);
+  assert.match(html, /piggery-project-calculator.js?v=20261222-5/);
+  assert.match(html, /piggery-project-calculator.css?v=20261222-1/);
   assert.match(html, /piggery-dashboard\.js\?v=20261219-4/);
 });
 
@@ -204,14 +206,14 @@ test("Project Calculator collects all labour rows with the multi-element selecto
 });
 
 
-test("Project Calculator records batch-specific mortality, prices and partial dated sales", () => {
+test("Project Calculator uses per-pig prices and one complete future sale per batch", () => {
   assert.match(calculator, /data-project-sales-field/);
-  assert.match(calculator, /function salesPlanRows/);
-  assert.match(calculator, /function collectSalesPlan/);
-  assert.match(calculator, /data-add-sales-plan/);
-  assert.match(calculator, /data-sales-status/);
-  assert.match(calculator, /salesPlan:\(scenario\.salesPlan\|\|\[\]\)\.map/);
+  assert.match(calculator, /sellingBasis:"per_pig"/);
   assert.match(calculator, /offspringSellingPrice/);
+  assert.match(calculator, /Expected selling price per pig/);
+  assert.match(calculator, /Whole-batch sale rule/);
+  assert.match(calculator, /salesPlan:\[\]/);
+  assert.doesNotMatch(calculator, /data-add-sales-plan|salesPlan:\(scenario\.salesPlan\|\|\[\]\)\.map/);
   assert.match(calculator, /cohort\.totalBatchRevenueUGX/);
   assert.match(calculator, /id="pig-report-sales"/);
   assert.match(engine, /saleEvents/);
