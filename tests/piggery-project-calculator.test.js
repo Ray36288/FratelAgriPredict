@@ -942,3 +942,30 @@ test("project calculator does not call a missing sales-plan collector and preser
   assert.doesNotMatch(uiSource, /\brefreshSalesBatchOptions\s*\(/);
   assert.match(uiSource, /salesPlan:\[\]/);
 });
+
+test("replacement gilts receive gilt-group feed without being forecast as productive mothers", () => {
+  const input=baseInput({
+    periodValue:"7",
+    littersPerSowPerYear:"2",
+    pigletsPerLitter:"10",
+    serviceAgeWeeks:"22"
+  });
+  input.breedingGroups=[{key:"gilts",label:"Replacement gilts",count:2,formulaId:"f1"}];
+  input.breedingDailyIntake={gilts:0.3};
+  input.motherRecords=[{
+    id:"gilt-group-1",tag:"Replacement gilt group",count:2,
+    status:"replacement_gilt",includedInForecast:false,
+    entryDate:"2026-12-16",ageWeeks:16
+  }];
+  const result=Engine.calculateProject(input);
+  const giltFeed=result.breedingGroups.find(row=>row.key==="gilts");
+  assert.equal(giltFeed.projectedFeedKg,4.2);
+  assert.equal(result.projectedLitters.length,0);
+  assert.equal(result.motherOutputs.find(row=>row.id==="gilt-group-1").includedInForecast,false);
+});
+
+test("project calculator labels replacement gilts and excludes non-productive statuses from litter forecasting", () => {
+  const uiSource=readFileSync(new URL("../piggery-project-calculator.js", import.meta.url), "utf8");
+  assert.match(uiSource, /replacement_gilt:Replacement gilt/);
+  assert.match(uiSource, /includedInForecast:isProductiveMotherStatus\(row.status\)/);
+});
