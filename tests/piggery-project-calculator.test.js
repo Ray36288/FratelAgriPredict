@@ -875,3 +875,21 @@ test("mother veterinary and breeding costs are posted once and exposed for offsp
   assert.equal(result.cashflow.reduce((sum,row)=>sum+row.operatingCostUGX,0),result.motherBreedingOperatingCostUGX);
   assert.equal(result.motherOutputs[0].motherBreedingCostUGX,result.motherBreedingOperatingCostUGX);
 });
+
+
+test("fattening-only forecast does not invent offspring batches, feed or sales income", () => {
+  const input=baseInput({
+    startDate:"2027-01-01",periodValue:"365",periodUnit:"days",
+    mortalityPercent:"0",sellingPrice:"15000",
+    littersPerSowPerYear:"",pigletsPerLitter:""
+  });
+  input.motherRecords=[];
+  input.breedingGroups=[];
+  input.breedingCurves={gestation:[],lactation:[]};
+  const result=Engine.calculateProject(input);
+  assert.equal(result.projectedLitters.length,0);
+  assert.equal(result.projectedLitterBatchCount,0);
+  assert.equal(result.projectedLitterPiglets,0);
+  assert.equal(result.projectedRevenueUGX,0);
+  assert.equal(result.motherBreedingOperatingCostUGX,0);
+});
