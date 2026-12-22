@@ -787,7 +787,8 @@
         });
         if(litterReproductiveCostComplete&&litterReproductiveCost>0){
           motherBreedingOperatingCost+=litterReproductiveCost;
-          addMonthlySpend(date,"operatingCostUGX",litterReproductiveCost);
+          const costDate=gestationDays>0?addDays(date,-gestationDays):date;
+          addMonthlySpend(costDate,"operatingCostUGX",litterReproductiveCost);
         }
         processCohort({
           id:cohortId,
@@ -1354,7 +1355,7 @@
     const feedCostComplete = growOutFeedComplete && breedingComplete;
     const feedCost = feedCostComplete ? knownFeedCost : null;
     const totalKnownInvestment = knownFeedCost + plannedPurchaseCost + operatingCost + capitalCost + motherBreedingOperatingCost;
-    const investmentComplete = entryComplete && feedCostComplete && currentBatchPurchaseCostsComplete && plannedPurchaseCostComplete && operatingComplete && capitalComplete;
+    const investmentComplete = entryComplete && feedCostComplete && currentBatchPurchaseCostsComplete && plannedPurchaseCostComplete && motherBreedingCostComplete && operatingComplete && capitalComplete;
     const totalInvestment = investmentComplete ? totalKnownInvestment : null;
     const periodSpend = investmentComplete ? Array.from(dailySpendMap.entries()).filter(([date])=>date<=horizonEndDate).reduce((sum,[,amount])=>sum+amount,0) : null;
     const cashAvailable = finite(settings.cashAvailableUGX) ? Number(settings.cashAvailableUGX) : null;
