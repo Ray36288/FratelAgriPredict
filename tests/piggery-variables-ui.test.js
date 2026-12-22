@@ -227,3 +227,9 @@ test("Project Calculator uses per-pig prices and one complete future sale per ba
   assert.match(engine, /mortalityPercentUsed/);
   assert.match(engine, /historicalBatchRevenueUGX/);
 });
+
+test("replacement-gilt sow profiles are counted and selectable as a separate feeding group", () => {
+  assert.match(ui, /status==="replacement_gilt"\)groups\.gilts\+\+/);
+  assert.match(ui, /\["gilts",sows\.slice\(0,Math\.floor\(liveCount\)\)\.filter/);
+  assert.match(ui, /data-project-refresh-breeding-stock/);
+});
