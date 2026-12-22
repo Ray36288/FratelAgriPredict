@@ -371,11 +371,18 @@
     if(!expectedEstimated&&mating&&expected&&window.FratelPiggeryEngine?.addDays){try{expectedEstimated=window.FratelPiggeryEngine.addDays(mating,114)===expected;}catch(_){}}
     const bornAlive=farrowings.reduce((sum,r)=>sum+Math.max(0,Number(r.bornAlive)||0),0);
     const lastFarrow=String(sow.lastFarrowingDate||latestFarrow?.date||"");
+    const purchaseRecords=(batch.records||[]).filter(record=>record.type==="purchase"&&validFarmDate(String(record.date||""))&&String(record.date)<=asOfDate);
+    const recordedPurchaseCost=purchaseRecords.reduce((sum,record)=>sum+Math.max(0,Number(record.amount??record.cost??record.totalCost)||0),0);
+    const originalMotherCount=Math.max(1,Number(batch.initialBirds)||Number(batch.count)||Number(batch.sows?.length)||1);
+    const recordedPurchaseUnit=recordedPurchaseCost>0?recordedPurchaseCost/originalMotherCount:null;
     const parity=sow.parity==null||sow.parity===""?farrowings.length:Number(sow.parity);
     return {
       id:"farm-sow-"+String(batch.id)+"-"+String(sow.id||index+1),name:String(sow.tag||sow.name||("Sow "+(index+1))),
       status:String(sow.status||"unclassified").toLowerCase(),count:1,
-      ageWeeks:ageBirth!==""?ageBirth:ageGroup,entryDate:String(batch.placementDate||""),purchaseCostUGX:"",
+      ageWeeks:ageBirth!==""?ageBirth:ageGroup,entryDate:String(batch.placementDate||""),
+      purchaseCostUGX:recordedPurchaseUnit===null?"":recordedPurchaseUnit,
+      purchaseCostPerAnimalUGX:recordedPurchaseUnit===null?"":recordedPurchaseUnit,
+      purchaseCostRecordedInHistory:recordedPurchaseUnit!==null,
       sourceFarmKey:"sow:"+String(batch.id)+":"+String(sow.id||index+1),sourceFarmBatchId:String(batch.id),
       sourceFarmSowId:String(sow.id||""),sourceFarmBatchName:String(batch.name||"Mother batch"),
       breed:String(sow.breed||batch.breed||""),birthDate,
@@ -417,8 +424,8 @@
   function syncExistingMothersFromFarmRecords(force=false) {
     if(!scenario||!Array.isArray(feed()?.state?.batches))return false;
     const imported=buildFarmMotherImport();
-    if(!force&&String(scenario.farmMotherSourceFingerprint||"")===imported.fingerprint&&previous.some(row=>!!row.sourceFarmKey))return false;
     const previous=Array.isArray(scenario.mothers)?scenario.mothers:[];
+    if(!force&&String(scenario.farmMotherSourceFingerprint||"")===imported.fingerprint&&previous.some(row=>!!row.sourceFarmKey))return false;
     const hadImported=previous.some(row=>!!row.sourceFarmKey);
     const hasFarmBatches=(feed().state.batches||[]).some(b=>b?.kind==="mothers");
     const futureManual=row=>!row.sourceFarmKey&&row.entryDate&&String(row.entryDate)>String(scenario.settings.startDate||"");
