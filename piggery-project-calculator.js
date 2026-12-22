@@ -1305,22 +1305,59 @@
       if(n(row.unitCostUGX)===null||Number(row.unitCostUGX)<0)entryMissing.push(label+": enter the quoted purchase cost per pig.");
     });
     const currentBatches=currentGrowOutBatches();
-    const groups=[];
-    const motherRecords=[];
+    const breedingEnabled=scenario.settings.breedingMode==="yes"||(scenario.mothers||[]).some(row=>number(row.count)>0);
+    if(breedingEnabled&&!(scenario.mothers||[]).some(row=>number(row.count)>0))entryMissing.push("Breeding is enabled, but no breeding mother group has been entered.");
+    (scenario.mothers||[]).forEach((row,index)=>{
+      const label=row.name||("Breeding mother group "+(index+1));
+      if(!validCount(row.count))entryMissing.push(label+": enter the number of breeding mothers.");
+      if(n(row.ageWeeks)===null||Number(row.ageWeeks)<0)entryMissing.push(label+": enter the mothers' age in weeks.");
+      if(n(row.purchaseCostPerAnimalUGX)===null&&row.purchaseCostRecordedInHistory!==true)entryMissing.push(label+": enter the purchase investment per mother, or confirm that it is already in the farm ledger.");
+      if(n(row.purchaseCostPerAnimalUGX)!==null&&n(row.expectedRemainingLittersPerMother)===null)entryMissing.push(label+": enter the expected remaining litters per mother to allocate the breeding-stock investment.");
+    });
+    const motherRecords=breedingEnabled?(scenario.mothers||[]).map((row,index)=>({
+      id:String(row.id||("mother-"+(index+1))),
+      sourceFarmBatchId:String(row.sourceFarmBatchId||row.id||("mother-"+(index+1))),
+      tag:String(row.name||("Breeding group "+(index+1))),
+      batchName:String(row.sourceFarmBatchName||row.name||("Breeding group "+(index+1))),
+      count:n(row.count)===null?0:Number(row.count),
+      status:String(row.status||"unclassified"),
+      includedInForecast:!["retired","dead","culled"].includes(String(row.status||"").toLowerCase()),
+      entryDate:String(row.entryDate||scenario.settings.startDate),
+      ageWeeks:n(row.ageWeeks),
+      serviceAgeWeeks:n(row.serviceAgeWeeks)??n(scenario.settings.serviceAgeWeeks),
+      farrowingToNextServiceWeeks:n(row.farrowingToNextServiceWeeks),
+      lactationWeeks:n(row.lactationWeeks),
+      expectedPigletsPerLitter:n(row.expectedPigletsPerLitter)??n(scenario.settings.pigletsPerLitter),
+      lastFarrowingDate:String(row.lastFarrowingDate||""),
+      lastMatingDate:String(row.lastMatingDate||""),
+      expectedFarrowingDate:String(row.expectedFarrowingDate||""),
+      offspringMortalityPercent:n(row.offspringMortalityPercent),
+      offspringSellingBasis:"per_pig",
+      offspringSellingPrice:n(row.offspringSellingPrice)??n(scenario.settings.sellingPrice),
+      offspringTargetSaleAgeWeeks:n(row.offspringTargetSaleAgeWeeks)??n(scenario.settings.targetWeeks),
+      offspringFormulaSelections:formulaOverridesFromRow(row,"offspringFormula:","stage:"),
+      motherFormulaSelections:formulaOverridesFromRow(row,"motherFormula:","group:")
+    })):[];
+    const counts=breedingEnabled?calculateBreedingCounts():{};
+    const groups=breedingEnabled?BREEDING_GROUPS.map(([key,label])=>({
+      key,label,count:counts[key]||0,formulaId:scenario.breedingGroups?.[key]?.formulaId||""
+    })):[];
     const formulas=formulaList().map(formulaSnapshot),formulaSelections={...scenario.formulaSelections};
-    const breedingPurchases=[];
-    return {settings:{...scenario.settings,planName:scenario.name},farmType:scenario.farmType,farmEstablishedDate:scenario.farmEstablishedDate,
+    const breedingPurchases=breedingEnabled?(scenario.mothers||[]).filter(row=>
+      validFarmDate(String(row.entryDate||""))&&String(row.entryDate)>String(scenario.settings.startDate))
+      .map(row=>({name:String(row.name||"Future breeding mother batch"),date:String(row.entryDate),amount:n(row.purchaseCostUGX)})):[];
+    return {settings:{...scenario.settings,planName:scenario.name,sellingBasis:"per_pig"},farmType:scenario.farmType,farmEstablishedDate:scenario.farmEstablishedDate,
       formulas,formulaSelections,priceOverrides:{...scenario.priceOverrides},stages:scenario.stages.map(x=>({...x})),growOutIntake:scenario.growOutIntake.slice(0,30),
-      currentBatches,breedingGroups:groups,motherRecords,breedingCurves:{gestation:[],lactation:[]},entryMissing,entryComplete:entryMissing.length===0,plannedBatches:scenario.plannedBatches.map(x=>({...x})),
-      mothers:[],breedingStock:[],
+      currentBatches,breedingGroups:groups,motherRecords,breedingCurves:{gestation:(scenario.breedingCurves?.gestation||[]).slice(),lactation:(scenario.breedingCurves?.lactation||[]).slice()},entryMissing,entryComplete:entryMissing.length===0,plannedBatches:scenario.plannedBatches.map(x=>({...x,sellingBasis:"per_pig",saleWeightKg:""})),
+      mothers:breedingEnabled?(scenario.mothers||[]).map(row=>({...row})):[],breedingStock:breedingEnabled?(scenario.breedingStock||[]).map(row=>({...row})):[],
       openingBatches:(scenario.openingBatches||[]).map(x=>({...x})),breedingPurchases,
       historicalFarmCostUGX:actualFarmHistory().costUGX,
       historicalFarmRevenueUGX:actualFarmHistory().revenueUGX,
       actualFarmHistory:actualFarmHistory(),
       labourPlan:(scenario.labourPlan||[]).map(row=>({...row})),
-      salesPlan:(scenario.salesPlan||[]).map(row=>({...row})),
+      salesPlan:[],
       farmSalesSnapshot:(scenario.farmSalesSnapshot||[]).map(row=>({...row})),
-      breedingDailyIntake:{},otherCosts:scenario.otherCosts.map(x=>({...x})),capitalCosts:scenario.capitalCosts.map(x=>({...x}))};
+      breedingDailyIntake:{...(scenario.breedingDailyIntake||{})},otherCosts:scenario.otherCosts.map(x=>({...x})),capitalCosts:scenario.capitalCosts.map(x=>({...x}))};
   }
   function motherLifecyclePreviewHtml(result) {
     const phaseLabels={
