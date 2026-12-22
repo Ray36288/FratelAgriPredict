@@ -1428,7 +1428,6 @@
       const result = Engine.calculateProject(calculationPayload);
       lastPayload = payload;
       lastResult = result;
-      refreshSalesBatchOptions(result);
       const lifecyclePreview=$("#pigProjectMotherLifecyclePreview",host);
       if(lifecyclePreview)lifecyclePreview.innerHTML=motherLifecyclePreviewHtml(result);
       const total = result.totalInvestmentUGX;
