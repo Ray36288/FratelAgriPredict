@@ -622,13 +622,14 @@
       ["lactationWeeks","Planned lactation duration (weeks)","number"],
       ["expectedPigletsPerLitter","Expected live-born piglets per mother per litter","number"],
       ["expectedRemainingLittersPerMother","Expected remaining litters per mother (investment allocation)","number"],
+      ["veterinaryBreedingCostPerMotherPerLitterUGX","Vet & breeding cost per mother per litter (UGX)","number"],
       ["lastFarrowingDate","Last farrowing date (for lactating / previously farrowed mothers)","date"],
       ["lastMatingDate","Last mating date (for served / pregnant mothers)","date"],
       ["expectedFarrowingDate","Expected farrowing date (when already known)","date"]
     ]:[];
     const lifecycleHtml=mother?'<div class="pig-project-mother-cycle-grid">'+lifecycleFields.map(([field,title,type])=>{
       const value=esc(row[field]??"");
-      const min=type==="date"?"":' min="1"';
+      const min=type==="date"?"":' min="'+(field==="veterinaryBreedingCostPerMotherPerLitterUGX"?"0":"1")+'"';
       const step=field==="expectedPigletsPerLitter"?"any":"1";
       return '<label class="pig-form-field"><span>'+title+'</span><input type="'+type+'"'+(type==="number"?min+' step="'+step+'"':"")+' data-project-sales-field="'+field+'" value="'+value+'" placeholder="'+(field==="serviceAgeWeeks"?"Use farm default":"Enter for this batch")+'"></label>';
     }).join("")+'</div>':"";
@@ -796,7 +797,6 @@
       '<label class="pig-form-field"><span>Purchase cost per pig (UGX)</span><input type="number" min="0" step="any" data-planned-cost value="'+esc(row.unitCostUGX??"")+'" placeholder="Supplier price"></label>'+
       '<details class="pig-project-sales-defaults"><summary>Sales assumptions for this batch</summary><div class="pig-project-sales-default-grid">'+
       '<label class="pig-form-field"><span>Mortality (%)</span><input type="number" min="0" max="100" step="any" data-planned-mortality value="'+esc(row.mortalityPercent??"")+'" placeholder="Use default"></label>'+
-      '<label class="pig-form-field"><span>Sale price per pig basis</span><select data-planned-basis><option value="">Use default</option><option value="per_pig" '+(row.sellingBasis==="per_pig"?"selected":"")+'>Per pig</option><option value="per_kg" '+(row.sellingBasis==="per_kg"?"selected":"")+'>Per kilogram</option></select></label>'+
       '<label class="pig-form-field"><span>Expected sale price per pig (UGX)</span><input type="number" min="0" step="any" data-planned-price value="'+esc(row.sellingPrice??"")+'" placeholder="Use default"></label>'+
       '</div></details><details class="pig-project-batch-formulas"><summary>Feed formulas by age stage</summary><div class="pig-project-sales-default-grid">'+scenario.stages.map(stage=>
         batchFormulaSelect("plannedFormula:"+stage.id,row.feedFormulaSelections?.["stage:"+stage.id],"Week "+stage.startWeek+"–"+stage.endWeek+" · "+stage.name)
@@ -1398,6 +1398,7 @@
       if(n(row.ageWeeks)===null||Number(row.ageWeeks)<0)entryMissing.push(label+": enter the mothers' age in weeks.");
       if(n(row.purchaseCostPerAnimalUGX)===null&&row.purchaseCostRecordedInHistory!==true)entryMissing.push(label+": enter the purchase investment per mother, or confirm that it is already in the farm ledger.");
       if(n(row.purchaseCostPerAnimalUGX)!==null&&n(row.expectedRemainingLittersPerMother)===null)entryMissing.push(label+": enter the expected remaining litters per mother to allocate the breeding-stock investment.");
+      if(!["retired","dead","culled"].includes(String(row.status||"").toLowerCase())&&n(row.veterinaryBreedingCostPerMotherPerLitterUGX)===null)entryMissing.push(label+": enter the expected veterinary and breeding cost per mother per litter, or enter 0.");
     });
     const motherRecords=breedingEnabled?(scenario.mothers||[]).map((row,index)=>({
       id:String(row.id||("mother-"+(index+1))),
@@ -1413,6 +1414,7 @@
       farrowingToNextServiceWeeks:n(row.farrowingToNextServiceWeeks),
       lactationWeeks:n(row.lactationWeeks),
       expectedPigletsPerLitter:n(row.expectedPigletsPerLitter)??n(scenario.settings.pigletsPerLitter),
+      veterinaryBreedingCostPerMotherPerLitterUGX:n(row.veterinaryBreedingCostPerMotherPerLitterUGX),
       lastFarrowingDate:String(row.lastFarrowingDate||""),
       lastMatingDate:String(row.lastMatingDate||""),
       expectedFarrowingDate:String(row.expectedFarrowingDate||""),
