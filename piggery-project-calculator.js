@@ -1756,6 +1756,50 @@
         const formulaRows=result.formulaSummaries.map(row=>'<tr><td>'+esc(row.name)+'</td><td>'+(row.costPerKg==null?"Incomplete":money(row.costPerKg)+"/kg")+'</td><td>'+(row.recipeWeightKg?fmt(row.recipeWeightKg)+" kg":"—")+'</td><td>'+(row.missing?.length?esc(row.missing.join("; ")):"Complete")+'</td></tr>').join("");
     const projectedLitterRows=(result.projectedLitters||[]).map(row=>'<tr><td>'+esc(row.sowTag)+'</td><td>'+fmt(row.sowCount||1)+'</td><td>'+esc(row.date)+'</td><td>'+fmt(row.expectedPiglets)+'</td><td>'+esc(row.name)+'</td></tr>').join("");
     const motherLifecycleRows=(result.motherLifecycle||[]).map(row=>'<tr><td>'+esc(row.batchName)+'</td><td>'+fmt(row.count)+'</td><td>'+esc(row.phaseAtProjectStart||"Not recorded")+'</td><td>'+esc(row.gestationStartDate||"Not calculated")+'</td><td>'+(row.motherAgeAtFarrowWeeks==null?"Not recorded":fmt(row.motherAgeAtFarrowWeeks)+" weeks")+'</td><td>'+esc(row.farrowingDate)+'</td><td>'+(row.lactationWeeks==null?"Not entered":fmt(row.lactationWeeks)+" weeks")+'</td><td>'+esc(row.lactationEndDate||"Not calculated")+'</td><td>'+(row.motherAgeAtWeaningWeeks==null?"Not recorded":fmt(row.motherAgeAtWeaningWeeks)+" weeks")+'</td><td>'+(row.motherAgeAtProjectEndWeeks==null?"Not recorded":fmt(row.motherAgeAtProjectEndWeeks)+" weeks")+'</td><td>'+esc(row.nextGestationStart||"Not calculated")+'</td></tr>').join("");
+    const motherRowsById=new Map((payload.mothers||[]).map(row=>[String(row.id||""),row]));
+    const motherOutputsById=new Map((result.motherOutputs||[]).map(row=>[String(row.id||""),row]));
+    const projectedEventsByMother=new Map();
+    (result.projectedLitters||[]).forEach(litter=>{
+      (litter.entries||[]).forEach(entry=>{
+        const id=String(entry.sowId||"");
+        projectedEventsByMother.set(id,(projectedEventsByMother.get(id)||0)+1);
+      });
+    });
+    const offspringSaleScheduleRows=(result.projectedLitters||[]).map(litter=>{
+      const cohort=(result.cohorts||[]).find(row=>String(row.id)===String(litter.id));
+      let motherFeedAllocated=0,motherFeedComplete=true;
+      let motherPurchaseAllocated=0,motherPurchaseComplete=true;
+      (litter.entries||[]).forEach(entry=>{
+        const id=String(entry.sowId||"");
+        const output=motherOutputsById.get(id);
+        const mother=motherRowsById.get(id);
+        const events=projectedEventsByMother.get(id)||0;
+        const motherCount=Math.max(1,Number(mother?.count)||Number(entry.sowCount)||1);
+        if(!output||output.motherFeedCostUGX==null||output.motherFeedCostComplete===false||events<1)motherFeedComplete=false;
+        else motherFeedAllocated+=Number(output.motherFeedCostUGX)/events;
+        const totalPurchase=n(mother?.purchaseCostUGX)??(n(mother?.purchaseCostPerAnimalUGX)===null?null:Number(mother.purchaseCostPerAnimalUGX)*motherCount);
+        const remainingLitters=n(mother?.expectedRemainingLittersPerMother);
+        if(totalPurchase===null||remainingLitters===null||remainingLitters<=0)motherPurchaseComplete=false;
+        else motherPurchaseAllocated+=(totalPurchase/(motherCount*remainingLitters))*Math.max(1,Number(entry.sowCount)||1);
+      });
+      const feedAllocated=motherFeedComplete?motherFeedAllocated:null;
+      const assetAllocated=motherPurchaseComplete?motherPurchaseAllocated:null;
+      const directCost=cohort?.batchCostUGX;
+      const fullyLoadedCost=directCost==null||feedAllocated==null||assetAllocated==null?null:Number(directCost)+feedAllocated+assetAllocated;
+      const revenue=cohort?.totalBatchRevenueUGX;
+      const profit=fullyLoadedCost===null||revenue==null?null:Number(revenue)-fullyLoadedCost;
+      return '<tr><td><b>'+esc(litter.sowTag||"Breeding mother group")+'</b></td><td>'+esc(litter.date)+'</td><td>'+fmt(litter.sowCount||1)+'</td><td>'+fmt(litter.expectedPiglets)+'</td><td>'+((cohort?.targetSaleAgeWeeks==null)?"Not entered":fmt(cohort.targetSaleAgeWeeks)+" weeks")+'</td><td>'+esc(cohort?.harvestDate||"Not calculated")+'</td><td>'+(cohort?.harvestPigs==null?"Not complete":fmt(cohort.harvestPigs))+'</td><td>'+money(cohort?.sellingPriceUGX)+'</td><td>'+money(revenue)+'</td><td>'+money(cohort?.feedCostUGX)+'</td><td>'+(feedAllocated===null?"Not complete":money(feedAllocated))+'</td><td>'+(assetAllocated===null?"Not complete":money(assetAllocated))+'</td><td>'+(fullyLoadedCost===null?"Not complete":money(fullyLoadedCost))+'</td><td>'+(profit===null?"Not complete":money(profit))+'</td></tr>';
+    }).join("");
+    const breedingMotherRegisterRows=(payload.mothers||[]).map(mother=>{
+      const output=motherOutputsById.get(String(mother.id||""));
+      const futureDate=output?.nextFarrowingDate||mother.expectedFarrowingDate||"Not scheduled";
+      const pregnancyState=String(mother.status||"").toLowerCase()==="served"?"Mating recorded · pregnancy not confirmed":
+        String(mother.status||"").toLowerCase()==="pregnant"?"Pregnancy confirmed":
+        String(mother.status||"").toLowerCase()==="retired"?"Retired · no sale":
+        String(mother.status||"").toLowerCase()==="dead"?"Dead / lost · no sale":
+        String(mother.status||"").toLowerCase()==="culled"?"Removed from breeding · no sale":String(mother.status||"Not recorded");
+      return '<tr><td><b>'+esc(mother.name||"Breeding group")+'</b></td><td>'+fmt(mother.count)+'</td><td>'+esc(pregnancyState)+'</td><td>'+(mother.ageWeeks==null?"Not entered":fmt(mother.ageWeeks)+" weeks")+'</td><td>'+esc(mother.lastMatingDate||"Not recorded")+'</td><td>'+esc(futureDate)+'</td><td>'+fmt(output?.expectedLittersInPeriod)+'</td><td>'+fmt(output?.expectedPigletsInPeriod)+'</td><td>'+money(mother.purchaseCostUGX)+'</td><td>'+money(output?.motherFeedCostUGX)+'</td></tr>';
+    }).join("");
     const growthIntakeRows=(payload.growOutIntake||[]).map((value,index)=>{
       const week=index+1,stage=payload.stages.find(item=>week>=Number(item.startWeek)&&week<=Number(item.endWeek));
       const formulaId=stage?(payload.formulaSelections["stage:"+stage.id]||stage.formulaId):"";
