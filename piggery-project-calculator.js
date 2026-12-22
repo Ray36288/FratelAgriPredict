@@ -585,7 +585,7 @@
   }
   const projectEntryConfig={
     mothers:[
-      ["name","Breeding group name / reference","text"],["status","Reproductive status","select",["open:Open / ready","served:Served / awaiting confirmation","pregnant:Pregnant","lactating:Lactating","dry:Dry / resting","unclassified:Status not recorded"]],
+      ["name","Breeding group name / reference","text"],["status","Reproductive status","select",["open:Open / ready","served:Served / awaiting confirmation","pregnant:Pregnant","lactating:Lactating","dry:Dry / resting","retired:Retired","dead:Dead / lost","culled:Removed from breeding","unclassified:Status not recorded"]],
       ["count","Number of mothers in this group","number"],["ageWeeks","Average age at project start / arrival (weeks)","number"],["entryDate","Date joined / planned arrival","date"],["purchaseCostPerAnimalUGX","Acquisition cost per mother (UGX)","number"]
     ],
     breedingStock:[
