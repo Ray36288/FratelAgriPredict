@@ -454,6 +454,86 @@
     scenario.farmMotherSourceSummary={...imported.summary,hasFarmMotherBatches:hasFarmBatches,newFarmMode:scenario.farmType==="new",syncedAt:new Date().toISOString()};
     scheduleSave();return true;
   }
+  function buildFarmBreedingStockImport() {
+    const sourceBatches=(feed()?.state?.batches||[]).filter(batch=>
+      batch&&["boars","gilts"].includes(String(batch.kind||""))&&
+      !["closed","completed","archived"].includes(String(batch.status||"active").toLowerCase()));
+    const asOf=String(scenario?.settings?.startDate||today()),rows=[];
+    let boars=0,gilts=0,plannedBoars=0,plannedGilts=0;
+    sourceBatches.forEach(batch=>{
+      const entryDate=String(batch.placementDate||"");
+      const future=validFarmDate(entryDate)&&entryDate>asOf;
+      if(future&&String(batch.status||"active").toLowerCase()!=="planned")return;
+      const snapshotDate=future?entryDate:asOf;
+      const count=farmBatchLiveCountAt(batch,snapshotDate);
+      if(count<1)return;
+      const history=(batch.records||[]).filter(record=>
+        validFarmDate(String(record.date||""))&&String(record.date)<=snapshotDate);
+      const purchaseRecords=history.filter(record=>
+        record.type==="purchase"&&n(record.amount??record.cost??record.totalCost)!==null);
+      const purchaseTotal=purchaseRecords.reduce((sum,record)=>
+        sum+Math.max(0,Number(record.amount??record.cost??record.totalCost)||0),0);
+      const originalCount=Math.max(1,Math.floor(Number(batch.initialBirds)||count));
+      const unitCost=purchaseRecords.length?purchaseTotal/originalCount:null;
+      const kind=String(batch.kind);
+      const age=farmBatchAgeAt(batch,snapshotDate);
+      rows.push({
+        id:"farm-breeding-batch-"+String(batch.id),
+        name:String(batch.name||(kind==="boars"?"Breeding boar batch":"Replacement gilt batch")),
+        kind,count,ageWeeks:age,entryDate,
+        purchaseCostPerAnimalUGX:unitCost===null?"":unitCost,
+        purchaseCostUGX:unitCost===null?"":unitCost*count,
+        purchaseCostRecordedInHistory:unitCost!==null,
+        sourceFarmKey:"breeding-batch:"+String(batch.id),
+        sourceFarmBatchId:String(batch.id),sourceFarmBatchName:String(batch.name||""),
+        breed:String(batch.breed||"")
+      });
+      if(kind==="boars"){if(future)plannedBoars+=count;else boars+=count;}
+      else {if(future)plannedGilts+=count;else gilts+=count;}
+    });
+    return {
+      rows,summary:{source:"Piggery Management",boars,gilts,plannedBoars,plannedGilts,batchCount:rows.length},
+      fingerprint:JSON.stringify({asOf,batches:sourceBatches.map(batch=>({
+        id:batch.id,name:batch.name,kind:batch.kind,status:batch.status,placementDate:batch.placementDate,
+        initialBirds:batch.initialBirds,initialAgeWeeks:batch.initialAgeWeeks,ageRecordedOn:batch.ageRecordedOn,
+        records:batch.records||[]
+      })).sort((a,b)=>String(a.id).localeCompare(String(b.id)))})
+    };
+  }
+  function syncExistingBreedingStockFromFarmRecords(force=false) {
+    if(!scenario||!Array.isArray(feed()?.state?.batches))return false;
+    const imported=buildFarmBreedingStockImport();
+    if(!force&&String(scenario.farmBreedingStockSourceFingerprint||"")===imported.fingerprint)return false;
+    const previous=Array.isArray(scenario.breedingStock)?scenario.breedingStock:[];
+    const oldImported=new Map(previous.filter(row=>String(row.sourceFarmKey||"").startsWith("breeding-batch:"))
+      .map(row=>[String(row.sourceFarmKey),row]));
+    const merged=imported.rows.map(row=>{
+      const prior=oldImported.get(String(row.sourceFarmKey))||{};
+      const next={...row};
+      ["ageWeeks","purchaseCostPerAnimalUGX"].forEach(field=>{
+        if(prior[field]!==undefined&&prior[field]!=="")next[field]=prior[field];
+      });
+      if(n(next.purchaseCostPerAnimalUGX)!==null)next.purchaseCostUGX=Number(next.purchaseCostPerAnimalUGX)*Number(next.count||0);
+      return next;
+    });
+    const manual=previous.filter(row=>!String(row.sourceFarmKey||"").startsWith("breeding-batch:"));
+    scenario.breedingStock=scenario.farmType==="new"?manual:[...merged,...manual];
+    scenario.farmBreedingStockSourceFingerprint=imported.fingerprint;
+    scenario.farmBreedingStockSourceSummary={
+      ...imported.summary,hasFarmBreedingStockBatches:imported.rows.length>0,
+      newFarmMode:scenario.farmType==="new",syncedAt:new Date().toISOString()
+    };
+    if(scenario.farmType!=="new"&&merged.some(row=>number(row.count)>0))scenario.settings.breedingMode="yes";
+    scheduleSave();return true;
+  }
+  function farmBreedingStockSourceSummaryHtml() {
+    const s=scenario?.farmBreedingStockSourceSummary;
+    if(!s)return '<p class="pig-project-note">Checking breeding boar and replacement-gilt batches…</p>';
+    if(s.newFarmMode)return '<p class="pig-project-note">New-farm plan selected. No existing breeding-stock batches are imported.</p>';
+    if(!s.hasFarmBreedingStockBatches)return '<p class="pig-project-note">No separate boar or replacement-gilt batches were found. Replacement gilts registered inside a mother batch are counted from their reproductive status.</p>';
+    return '<div class="pig-project-source-summary"><b>Breeding stock imported from Piggery Management</b><span>'+fmt(s.boars)+' available boars · '+fmt(s.gilts)+' available replacement gilts</span><small>'+fmt(s.plannedBoars)+' planned boars · '+fmt(s.plannedGilts)+' planned replacement gilts · '+fmt(s.batchCount)+' source batches</small><button type="button" class="pig-btn pig-btn-outline" data-project-refresh-breeding-stock>Refresh breeding-stock counts</button></div>';
+  }
+
   function farmMotherSourceSummaryHtml() {
     const s=scenario?.farmMotherSourceSummary;if(!s)return '<p class="pig-project-note">Checking the existing breeding-mother register…</p>';
     if(s.newFarmMode)return '<p class="pig-project-note">New-farm plan selected. Existing Piggery Management mother records are not included in this new-farm opening position.</p>';
@@ -1279,7 +1359,7 @@
       '<div class="pig-project-stock-grid">'+metric("Pigs at project start",fmt(liveAnimals),"Current external and internal production batches","opening-animal-count")+metric("Current batches",fmt((scenario.openingBatches||[]).length),"Imported or entered at project start","opening-production-count")+'</div>'+
       '<div id="pigProjectProductionSourceSummary">'+farmProductionSourceSummaryHtml()+'</div><div id="pigProjectOpeningBatches">'+projectEntryRows("openingBatches")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-project-entry="openingBatches">＋ Add an external batch bought to fatten, or an internal batch already on the farm</button>'+
       '<p class="pig-project-note">Choose Purchased for animals brought in from outside. Choose Farm-born for pigs born on this farm and enter the parent/source batch. If an imported batch has no age in the farm register, enter its age in the project copy; this does not change the original record.</p></section>'+
-'<section class="pig-panel"><h2>3. Breeding mothers and offspring production</h2><p>Use this step only when the farm keeps breeding mothers. Mothers remain on the farm as breeding stock and are never forecast for sale. Their mating dates create estimated farrowing dates; after farrowing, the actual piglet count becomes a new linked offspring batch.</p><div class="pig-project-grid"><label class="pig-form-field"><span>Expected litters per mother per year</span><input id="pcLittersPerSowYear" type="number" min="1" max="3" step="0.1" value="'+esc(scenario.settings.littersPerSowPerYear)+'" placeholder="Enter your farm target"></label><label class="pig-form-field"><span>Expected live-born piglets per mother per litter</span><input id="pcPigletsPerLitter" type="number" min="1" step="1" value="'+esc(scenario.settings.pigletsPerLitter)+'" placeholder="Enter your farm estimate"></label><label class="pig-form-field"><span>First service age (weeks)</span><input id="pcServiceAgeWeeks" type="number" min="1" step="1" value="'+esc(scenario.settings.serviceAgeWeeks)+'" placeholder="Only for unserved young females"></label></div><div id="pigProjectMotherSourceSummary">'+farmMotherSourceSummaryHtml()+'</div><div id="pigProjectMothers">'+projectEntryRows("mothers")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-project-entry="mothers">＋ Add breeding mother group</button><h3>Mother feeding by reproductive stage</h3><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Stage</th><th>Animals</th><th>Daily intake / mother</th><th>Total daily feed</th><th>Feed formula</th><th>Formula cost/kg</th><th>Daily cost</th></tr></thead><tbody>'+breedingRows()+'</tbody></table></div><details class="pig-project-advanced"><summary>Advanced · gestation and lactation intake per day</summary><h4>Gestation</h4><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Day</th><th>Intake (kg/mother/day)</th><th>Equivalent (g)</th></tr></thead><tbody>'+breedingCurveRows("gestation")+'</tbody></table></div><h4>Lactation</h4><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Day</th><th>Intake (kg/mother/day)</th><th>Equivalent (g)</th></tr></thead><tbody>'+breedingCurveRows("lactation")+'</tbody></table></div></details><p class="pig-project-note">A served mother’s farrowing date is estimated from her mating date and the gestation Variables curve. It is not a confirmed pregnancy. Select Pregnant only after confirmation, then record the actual farrowing date and actual piglets born. The calculator groups mothers expected to farrow on the same date into one offspring batch.</p></section>'+
+'<section class="pig-panel"><h2>3. Breeding mothers and offspring production</h2><p>Use this step only when the farm keeps breeding mothers. Mothers remain on the farm as breeding stock and are never forecast for sale. Their mating dates create estimated farrowing dates; after farrowing, the actual piglet count becomes a new linked offspring batch.</p><div class="pig-project-grid"><label class="pig-form-field"><span>Expected litters per mother per year</span><input id="pcLittersPerSowYear" type="number" min="1" max="3" step="0.1" value="'+esc(scenario.settings.littersPerSowPerYear)+'" placeholder="Enter your farm target"></label><label class="pig-form-field"><span>Expected live-born piglets per mother per litter</span><input id="pcPigletsPerLitter" type="number" min="1" step="1" value="'+esc(scenario.settings.pigletsPerLitter)+'" placeholder="Enter your farm estimate"></label><label class="pig-form-field"><span>First service age (weeks)</span><input id="pcServiceAgeWeeks" type="number" min="1" step="1" value="'+esc(scenario.settings.serviceAgeWeeks)+'" placeholder="Only for unserved young females"></label></div><div id="pigProjectMotherSourceSummary">'+farmMotherSourceSummaryHtml()+'</div><div id="pigProjectBreedingStockSourceSummary">'+farmBreedingStockSourceSummaryHtml()+'</div><div id="pigProjectMothers">'+projectEntryRows("mothers")+'</div><button type="button" class="pig-btn pig-btn-outline" data-add-project-entry="mothers">＋ Add breeding mother group</button><h3>Mother feeding by reproductive stage</h3><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Stage</th><th>Animals</th><th>Daily intake / mother</th><th>Total daily feed</th><th>Feed formula</th><th>Formula cost/kg</th><th>Daily cost</th></tr></thead><tbody>'+breedingRows()+'</tbody></table></div><details class="pig-project-advanced"><summary>Advanced · gestation and lactation intake per day</summary><h4>Gestation</h4><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Day</th><th>Intake (kg/mother/day)</th><th>Equivalent (g)</th></tr></thead><tbody>'+breedingCurveRows("gestation")+'</tbody></table></div><h4>Lactation</h4><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Day</th><th>Intake (kg/mother/day)</th><th>Equivalent (g)</th></tr></thead><tbody>'+breedingCurveRows("lactation")+'</tbody></table></div></details><p class="pig-project-note">A served mother’s farrowing date is estimated from her mating date and the gestation Variables curve. It is not a confirmed pregnancy. Select Pregnant only after confirmation, then record the actual farrowing date and actual piglets born. The calculator groups mothers expected to farrow on the same date into one offspring batch.</p></section>'+
        '<section class="pig-panel"><div class="pig-project-heading-row"><div><h2>3. Daily feed intake · calculator copy</h2><p>Copied from Feed Management → Variables. Edits here apply only to this project and do not change the original intake list.</p></div><button type="button" class="pig-btn pig-btn-outline" data-project-reload-intake>Reload intake from Variables</button></div><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Age</th><th>Feed stage</th><th>Daily intake (kg/pig)</th><th>Equivalent (g/pig/day)</th></tr></thead><tbody>'+intakeRows()+'</tbody></table></div><p class="pig-project-note">Blank weeks stay blank. Missing intake is shown in the results; it is never filled with an assumed value.</p></section>'+
       '<section class="pig-panel"><h2>4. Feed formulas by stage</h2><p>Stage ranges and saved formulas come from Feed Management Variables. The calculator uses a private price copy for project testing.</p><div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Grow-out stage</th><th>Age range</th><th>Saved formula</th></tr></thead><tbody>'+stageRows()+'</tbody></table></div></section>'+
       '<section class="pig-panel"><h2>5. How each batch is followed</h2><p>Every external batch is followed from its arrival age to its target sale age. Weekly intake and age-stage formulas determine feed quantity and cost. Internal batches are kept separate and can be traced to their farm source batch. This fattening plan does not ask for mating dates, mating records, farrowing dates, lactation periods or litter-size assumptions for purchased animals.</p></section>'+
@@ -2009,8 +2089,14 @@
     if(button.hasAttribute("data-wizard-go")){goToProjectWizard(button.dataset.wizardGo);return;}
     if (button.hasAttribute("data-project-refresh-mothers")) {
       syncExistingMothersFromFarmRecords(true);
+      syncExistingBreedingStockFromFarmRecords(true);
       render();
-      statusMessage("Breeding mothers refreshed from the current Piggery Management register. Imported records remain read-only here.", "success");
+      statusMessage("Breeding mothers, replacement gilts and boars refreshed from Piggery Management. Imported records remain read-only here.", "success");
+    }
+    else if(button.hasAttribute("data-project-refresh-breeding-stock")) {
+      syncExistingBreedingStockFromFarmRecords(true);
+      render();
+      statusMessage("Available breeding boars and replacement gilts refreshed from Piggery Management.", "success");
     }
     else if (button.hasAttribute("data-project-refresh-production")) {
       syncExistingProductionBatchesFromFarmRecords(true);
@@ -2077,6 +2163,7 @@
 
     syncExistingProductionBatchesFromFarmRecords();
     syncExistingMothersFromFarmRecords();
+    syncExistingBreedingStockFromFarmRecords();
     if(portfolioHistoryOwner!==ownerId)refreshPortfolioHistory(false);
     if(boundHost!==host){
       if(boundHost){
