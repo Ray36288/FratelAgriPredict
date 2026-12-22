@@ -1370,7 +1370,7 @@
       historicalFarmRevenueUGX:actualFarmHistory().revenueUGX,
       actualFarmHistory:actualFarmHistory(),
       labourPlan:(scenario.labourPlan||[]).map(row=>({...row})),
-      salesPlan:(scenario.salesPlan||[]).map(row=>({...row})),
+      salesPlan:[],
       farmSalesSnapshot:(scenario.farmSalesSnapshot||[]).map(row=>({...row})),
       breedingDailyIntake:{...(scenario.breedingDailyIntake||{})},otherCosts:scenario.otherCosts.map(x=>({...x})),capitalCosts:scenario.capitalCosts.map(x=>({...x}))};
   }
