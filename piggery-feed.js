@@ -1254,6 +1254,7 @@
       ? pigEngine.currentCount(batch) : number(batch.initialBirds);
     if (batch.kind !== "mothers") return group === batch.kind ? liveCount : 0;
     const statuses = {
+      gilts: ["replacement_gilt"],
       openSows: ["open", "served", "uncertain"],
       gestatingSows: ["pregnant"],
       pregnantSows: ["pregnant"],
