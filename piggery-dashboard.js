@@ -13,6 +13,10 @@ let batches=[],ownerId="",view="overview",selected="",busy=false,search="",filte
 function notify(msg,error=false){const el=$("#pigNotice");el.textContent=msg;el.hidden=false;el.dataset.kind=error?"error":"success";clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>el.hidden=true,5000);}
 function live(b){return E.currentCount(b);}
 function kind(b){return kinds[b.kind]||"Pig batch";}
+function reproductiveStatusLabel(status){
+ const labels={replacement_gilt:"Replacement gilt",open:"Open / not served",served:"Served; not confirmed",pregnant:"Pregnancy confirmed",lactating:"Lactating / nursing",dry:"Dry / resting",uncertain:"Status uncertain"};
+ return labels[String(status||"open").toLowerCase()]||String(status||"open").replace(/_/g," ");
+}
 function costs(b){return E.batchCosts(b);}
 function revenue(b){return E.batchRevenue(b);}
 function active(){return batches.filter(b=>!["closed","completed"].includes(b.status));}
@@ -69,7 +73,7 @@ function detail(b){
  actions+='<button class="pig-btn pig-btn-outline" data-action="edit-batch" data-batch="'+esc(b.id)+'">Edit batch</button><button class="pig-btn pig-btn-danger" data-action="delete-batch" data-batch="'+esc(b.id)+'">Delete batch</button>';
  if(["piglets","weaners","growers"].includes(b.kind))actions+='<button class="pig-btn pig-btn-outline" data-action="move" data-batch="'+esc(b.id)+'">⇄ Move pigs</button>';
  if(b.kind==="mothers")actions+='<button class="pig-btn pig-btn-outline" data-action="add-sow" data-batch="'+esc(b.id)+'">Register sow</button><button class="pig-btn pig-btn-outline" data-action="mating" data-batch="'+esc(b.id)+'">Record mating</button><button class="pig-btn pig-btn-outline" data-action="pregnancy" data-batch="'+esc(b.id)+'">Pregnancy check</button><button class="pig-btn pig-btn-primary" data-action="litter" data-batch="'+esc(b.id)+'">＋ New litter / farrowing</button>';
- let sowTable=sows.length?'<div class="pig-table-wrap"><table class="pig-table"><thead><tr><th>Sow ID</th><th>Breed</th><th>Parity</th><th>Status</th><th>Expected farrowing</th><th>Daily feed</th><th></th></tr></thead><tbody>'+sows.map(s=>'<tr><td>'+esc(s.tag||s.name)+(s.identityStatus==="provisional"?' <small>Temporary ID</small>':'')+'</td><td>'+esc(s.breed||b.breed||"—")+'</td><td>'+fmt(s.parity)+'</td><td>'+esc(s.status||"open")+'</td><td>'+date(s.expectedFarrowingDate)+'</td><td>'+(s.dailyFeedKgPerDay==null?"Uses group setting":fmt(s.dailyFeedKgPerDay)+" kg/day")+'</td><td><button data-action="edit-sow" data-batch="'+esc(b.id)+'" data-sow="'+esc(s.id)+'">Update</button></td></tr>').join("")+'</tbody></table></div>':'<p class="pig-empty-inline">No sow profiles yet. Register each mother to maintain litter genealogy.</p>';
+ let sowTable=sows.length?'<div class="pig-table-wrap"><table class="pig-table"><thead><tr><th>Sow ID</th><th>Breed</th><th>Parity</th><th>Status</th><th>Expected farrowing</th><th>Daily feed</th><th></th></tr></thead><tbody>'+sows.map(s=>'<tr><td>'+esc(s.tag||s.name)+(s.identityStatus==="provisional"?' <small>Temporary ID</small>':'')+'</td><td>'+esc(s.breed||b.breed||"—")+'</td><td>'+fmt(s.parity)+'</td><td>'+esc(reproductiveStatusLabel(s.status))+'</td><td>'+date(s.expectedFarrowingDate)+'</td><td>'+(s.dailyFeedKgPerDay==null?"Uses group setting":fmt(s.dailyFeedKgPerDay)+" kg/day")+'</td><td><button data-action="edit-sow" data-batch="'+esc(b.id)+'" data-sow="'+esc(s.id)+'">Update</button></td></tr>').join("")+'</tbody></table></div>':'<p class="pig-empty-inline">No sow profiles yet. Register each mother to maintain litter genealogy.</p>';
  return '<section class="pig-panel pig-detail" id="pigBatchDetail"><div class="pig-panel-heading"><div><span class="pig-kind-pill kind-'+esc(b.kind)+'">'+esc(kind(b))+'</span><h2>'+esc(b.name)+'</h2><p>'+esc(b.breed||"Breed not recorded")+' · '+fmt(live(b))+' live pigs · started '+date(b.placementDate)+'</p></div><button class="pig-icon-button" data-action="close-detail">×</button></div><div class="pig-action-row">'+actions+'</div><div class="pig-detail-stats"><div><small>Live pigs</small><b>'+fmt(live(b))+'</b></div><div><small>Recorded costs</small><b>'+money(costs(b))+'</b></div><div><small>Sales</small><b>'+money(revenue(b))+'</b></div><div><small>Latest avg. weight</small><b>'+(E.latestWeight(b)?fmt(E.latestWeight(b).averageWeight)+" kg":"—")+'</b></div></div>'+
  (b.motherSowTag?'<p class="pig-lineage-note">Biological mother: <b>'+esc(b.motherSowTag)+'</b> · '+esc(b.motherBatchName||"")+'</p>':"")+
  (b.sourceBatchName?'<p class="pig-lineage-note">Transferred from: <b>'+esc(b.sourceBatchName)+'</b></p>':"")+
@@ -222,7 +226,7 @@ function sowForm(batchId,sowId){
  input("breed","Breed","text",sow?.breed||b.breed||"")+
  input("birthDate","Date of birth (if known)","date",sow?.birthDate||"")+
  input("parity","Previous litters","number",String(sow?.parity??0),"min='0' step='1'")+
- select("status","Reproductive status",[["open","Open / not served"],["served","Served; not confirmed"],["pregnant","Pregnancy confirmed"],["lactating","Lactating / nursing"],["dry","Dry / resting"],["uncertain","Status uncertain"]],sow?.status||"open")+
+ select("status","Reproductive status",[["replacement_gilt","Replacement gilt"],["open","Open / not served"],["served","Served; not confirmed"],["pregnant","Pregnancy confirmed"],["lactating","Lactating / nursing"],["dry","Dry / resting"],["uncertain","Status uncertain"]],sow?.status||"open")+
  input("lastMatingDate","Last mating / service date (if known)","date",sow?.lastMatingDate||"")+
  input("expectedFarrowingDate","Expected farrowing date (if known)","date",sow?.expectedFarrowingDate||"")+
  input("gestationWeek","Confirmed pregnancy week (if known)","number",sow?.gestationWeek==null?"":String(sow.gestationWeek),"min='0' max='17' step='0.1'")+
@@ -342,7 +346,7 @@ async function editSow(d){
  const expectedDateIsEstimated=expectedFarrowingDateChanged?false:(sow.expectedFarrowingDateEstimated===true);
  Object.assign(sow,{tag,name:d.name.trim()||tag,breed:d.breed.trim()||b.breed||"",birthDate:d.birthDate||null,parity:num(d.parity),status:d.status||"open",lastMatingDate:d.lastMatingDate||null,expectedFarrowingDate:nextExpectedFarrowingDate,expectedFarrowingDateEstimated:expectedDateIsEstimated,gestationWeek:d.gestationWeek===""?null:Number(d.gestationWeek),notes:d.notes||"",dailyFeedKgPerDay:d.dailyFeedKgPerDay===""?null:Number(d.dailyFeedKgPerDay),feedCostPerKgUGX:d.feedCostPerKgUGX===""?null:Number(d.feedCostPerKgUGX),identityStatus:"confirmed",provisionalIdentity:false});
  if(sow.status==="pregnant"&&!sow.expectedFarrowingDate&&sow.lastMatingDate){sow.expectedFarrowingDate=E.addDays(sow.lastMatingDate,114);sow.expectedFarrowingDateEstimated=true;}
- if(["open","lactating","dry"].includes(sow.status)){sow.expectedFarrowingDate=null;sow.expectedFarrowingDateEstimated=false;}
+ if(["replacement_gilt","open","lactating","dry"].includes(sow.status)){sow.expectedFarrowingDate=null;sow.expectedFarrowingDateEstimated=false;}
  await saveBatch(b);view=sow.status==="pregnant"?"pregnant":"breeding";render();notify("Sow "+tag+" updated.");
 }
 async function addLitter(d){
