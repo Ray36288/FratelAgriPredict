@@ -34,7 +34,7 @@
     { id:"finisher", name:"Finisher", startWeek:17, endWeek:30 }
   ];
   let host = null, ownerId = "", scenario = null, sourceFingerprint = "", lastResult = null, lastPayload = null;
-  let bound = false, saveTimer = null, loadedOwnerId = "", savedPlans = [], savedPlansLoaded = false, savedPlansLoading = false;
+  let boundHost = null, clickHandlerBound = false, saveTimer = null, loadedOwnerId = "", savedPlans = [], savedPlansLoaded = false, savedPlansLoading = false;
   let portfolioHistoryTransactions = [], portfolioHistoryOwner = "", portfolioHistoryPromise = null, portfolioHistoryRequestOwner = "";
   let piggeryEnterpriseId = "", portfolioHistoryError = "";
 
@@ -82,7 +82,8 @@
   }
   function actualFarmHistory() {
     const state=feed()?.state||{}, allBatches=Array.isArray(state.batches)?state.batches:[];
-    const batches=scenario?.farmType==="new"?[]:allBatches;
+    const breedingIncluded=scenario?.settings?.breedingMode==="yes";
+    const batches=scenario?.farmType==="new"?[]:allBatches.filter(batch=>breedingIncluded||!["mothers","boars","gilts"].includes(String(batch?.kind||"")));
     const cutoff=String(scenario?.settings?.startDate||today());
     const costTypes=new Set(["feed","expense","health","treatment","vaccination","purchase","other_cost"]);
     const activeProductionIds=new Set((scenario?.openingBatches||[])
@@ -144,8 +145,10 @@
     (scenario?.openingBatches||[]).filter(row=>row.sourceFarmKey&&row.source==="purchased"&&row.purchaseCostRecordedInHistory!==true&&validFarmDate(String(row.date||""))&&String(row.date)<=cutoff).forEach(row=>{
       manualOpeningCosts+=Math.max(0,Number(row.purchaseCostUGX)||0);
     });
-    (scenario?.mothers||[]).filter(row=>row.purchaseCostRecordedInHistory!==true&&String(row.entryDate||"")<=cutoff).forEach(row=>{manualOpeningCosts+=Math.max(0,Number(row.purchaseCostUGX)||0);});
-    (scenario?.breedingStock||[]).filter(row=>String(row.entryDate||"")<=cutoff).forEach(row=>{manualOpeningCosts+=Math.max(0,Number(row.purchaseCostUGX)||0);});
+    if(scenario?.settings?.breedingMode==="yes"){
+      (scenario?.mothers||[]).filter(row=>row.purchaseCostRecordedInHistory!==true&&String(row.entryDate||"")<=cutoff).forEach(row=>{manualOpeningCosts+=Math.max(0,Number(row.purchaseCostUGX)||0);});
+      (scenario?.breedingStock||[]).filter(row=>String(row.entryDate||"")<=cutoff).forEach(row=>{manualOpeningCosts+=Math.max(0,Number(row.purchaseCostUGX)||0);});
+    }
     const costUGX=batchCostsUGX+manualOpeningCosts+sharedFarmExpensesUGX+piggeryLedgerExpensesUGX;
     return {
       asOfDate:cutoff,batchCostsUGX,manualOpeningCostsUGX:manualOpeningCosts,costUGX,
@@ -1188,8 +1191,7 @@
   function refreshProjectWizard() {
     const root=$("#pigProjectWizard",host);
     if(!root||!scenario)return;
-    const hasMothers=(scenario.mothers||[]).some(row=>number(row.count)>0);
-    const hasBreeding=scenario.settings.breedingMode==="yes"||hasMothers;
+    const hasBreeding=scenario.settings.breedingMode==="yes";
     const steps=PROJECT_WIZARD_STEPS.filter(step=>step.id!=="breeding"||hasBreeding);
     let index=steps.findIndex(step=>step.id===scenario.wizardStep);
     if(index<0){index=0;scenario.wizardStep=steps[0].id;}
@@ -1216,7 +1218,7 @@
   function moveProjectWizard(delta) {
     if(!scenario)return;
     collectWizardInputs();
-    const hasBreeding=scenario.settings.breedingMode==="yes"||(scenario.mothers||[]).some(row=>number(row.count)>0);
+    const hasBreeding=scenario.settings.breedingMode==="yes";
     const steps=PROJECT_WIZARD_STEPS.filter(step=>step.id!=="breeding"||hasBreeding);
     const index=steps.findIndex(step=>step.id===scenario.wizardStep);
     const nextIndex=Math.max(0,Math.min(steps.length-1,index+delta));
@@ -1228,7 +1230,7 @@
   }
   function goToProjectWizard(stepId) {
     collectWizardInputs();
-    const hasBreeding=scenario.settings.breedingMode==="yes"||(scenario.mothers||[]).some(row=>number(row.count)>0);
+    const hasBreeding=scenario.settings.breedingMode==="yes";
     const steps=PROJECT_WIZARD_STEPS.filter(step=>step.id!=="breeding"||hasBreeding);
     if(!steps.some(step=>step.id===stepId))return;
     scenario.wizardStep=stepId;
@@ -1317,7 +1319,7 @@
       if(n(row.unitCostUGX)===null||Number(row.unitCostUGX)<0)entryMissing.push(label+": enter the quoted purchase cost per pig.");
     });
     const currentBatches=currentGrowOutBatches();
-    const breedingEnabled=scenario.settings.breedingMode==="yes"||(scenario.mothers||[]).some(row=>number(row.count)>0);
+    const breedingEnabled=scenario.settings.breedingMode==="yes";
     if(breedingEnabled&&!(scenario.mothers||[]).some(row=>number(row.count)>0))entryMissing.push("Breeding is enabled, but no breeding mother group has been entered.");
     (scenario.mothers||[]).forEach((row,index)=>{
       const label=row.name||("Breeding mother group "+(index+1));
@@ -1930,10 +1932,7 @@
       return;
     }
     if(target.id==="pcBreedingMode"){
-      if(target.value==="no"&&(scenario.mothers||[]).some(row=>number(row.count)>0)){
-        scenario.settings.breedingMode="yes";target.value="yes";
-        statusMessage("Remove or retire the breeding mother groups before switching breeding off. Their records have been preserved.","warning");
-      }
+      if(target.value==="no"&&scenario.wizardStep==="breeding")scenario.wizardStep="feeding";
       refreshProjectWizard();
     }
     if((target.matches("[data-project-sales-field]")&&/^(motherFormula|offspringFormula|feedFormula):/.test(target.dataset.projectSalesField||""))||target.matches("[data-planned-feed-formula]"))updateFormulaPriceSection();
@@ -1971,14 +1970,20 @@
       refreshFarmSourceAfterFarmTypeChange();
       return;
     }
+    if(target.id==="pcBreedingMode"){
+      if(target.value==="no"&&scenario.wizardStep==="breeding")scenario.wizardStep="feeding";
+      refreshProjectWizard();
+    }
     if((target.matches("[data-project-sales-field]")&&/^(motherFormula|offspringFormula|feedFormula):/.test(target.dataset.projectSalesField||""))||target.matches("[data-planned-feed-formula]"))updateFormulaPriceSection();
     refreshBreedingGroupCells();
     scheduleSave();
     recalculate(false);
   }
   async function handleClick(event) {
-    const button = event.target.closest("button");
-    if (!button) return;
+    const eventTarget=event.target instanceof Element?event.target:event.target?.parentElement;
+    if(!host||!eventTarget||!host.contains(eventTarget))return;
+    const button=eventTarget.closest("button");
+    if(!button)return;
     if(button.hasAttribute("data-wizard-next")){moveProjectWizard(1);return;}
     if(button.hasAttribute("data-wizard-previous")){moveProjectWizard(-1);return;}
     if(button.hasAttribute("data-wizard-go")){goToProjectWizard(button.dataset.wizardGo);return;}
@@ -2053,11 +2058,18 @@
     syncExistingProductionBatchesFromFarmRecords();
     syncExistingMothersFromFarmRecords();
     if(portfolioHistoryOwner!==ownerId)refreshPortfolioHistory(false);
-    if (!bound) {
-      host.addEventListener("input", handleInput);
-      host.addEventListener("change", handleChange);
-      host.addEventListener("click", handleClick);
-      bound = true;
+    if(boundHost!==host){
+      if(boundHost){
+        boundHost.removeEventListener("input",handleInput);
+        boundHost.removeEventListener("change",handleChange);
+      }
+      host.addEventListener("input",handleInput);
+      host.addEventListener("change",handleChange);
+      boundHost=host;
+    }
+    if(!clickHandlerBound){
+      document.addEventListener("click",handleClick,true);
+      clickHandlerBound=true;
     }
     render();
   }
