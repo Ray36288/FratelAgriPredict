@@ -1415,7 +1415,7 @@
     });
     const currentBatches=currentGrowOutBatches();
     const breedingEnabled=scenario.settings.breedingMode==="yes";
-    if(breedingEnabled&&!(scenario.mothers||[]).some(row=>number(row.count)>0))entryMissing.push("Breeding is enabled, but no breeding mother group has been entered.");
+    if(breedingEnabled&&!(scenario.mothers||[]).some(row=>number(row.count)>0)&&!(scenario.breedingStock||[]).some(row=>number(row.count)>0))entryMissing.push("Breeding is enabled, but no breeding mother or replacement-stock group has been entered.");
     (scenario.mothers||[]).forEach((row,index)=>{
       const label=row.name||("Breeding mother group "+(index+1));
       if(!validCount(row.count))entryMissing.push(label+": enter the number of breeding mothers.");
