@@ -931,6 +931,7 @@ test("each projected offspring batch is sold completely in one transaction at it
     assert.equal(futureSales.length,1);
     assert.equal(futureSales[0].date,batch.harvestDate);
     assert.equal(futureSales[0].quantity,batch.harvestPigs);
+    assert.equal(futureSales[0].sellingBasis,"per_pig");
     assert.equal(futureSales[0].revenueUGX,batch.harvestPigs*500000);
   }
 });
