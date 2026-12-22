@@ -1295,7 +1295,7 @@
       const select=$('[data-stage-formula="'+stage.id+'"]',host);
       scenario.formulaSelections["stage:"+stage.id]=select?select.value:(scenario.formulaSelections["stage:"+stage.id]||stage.formulaId||"");
     });
-    collectPlannedBatches();collectExpenseRows();collectLabourPlan();collectSalesPlan();
+    collectPlannedBatches();collectExpenseRows();collectLabourPlan();
     const entryMissing=[];
     if(scenario.farmType!=="new"&&portfolioHistoryOwner!==ownerId)entryMissing.push("Shared farm expense ledger has not loaded. Historical farm-wide overheads are excluded until it is available; this report is provisional.");
     const validCount=value=>Number.isInteger(Number(value))&&Number(value)>=1;
@@ -1370,7 +1370,7 @@
       historicalFarmRevenueUGX:actualFarmHistory().revenueUGX,
       actualFarmHistory:actualFarmHistory(),
       labourPlan:(scenario.labourPlan||[]).map(row=>({...row})),
-      salesPlan:[],
+      salesPlan:(scenario.salesPlan||[]).map(row=>({...row})),
       farmSalesSnapshot:(scenario.farmSalesSnapshot||[]).map(row=>({...row})),
       breedingDailyIntake:{...(scenario.breedingDailyIntake||{})},otherCosts:scenario.otherCosts.map(x=>({...x})),capitalCosts:scenario.capitalCosts.map(x=>({...x}))};
   }
@@ -1912,8 +1912,6 @@
       }
     } else if (target.matches("[data-planned-batch-row] input, [data-planned-batch-row] select")) {
       collectPlannedBatches();
-    } else if (target.matches("[data-sales-plan-row] input, [data-sales-plan-row] select")) {
-      collectSalesPlan();
     } else if (target.matches("[data-price-formula]")) {
       const key = String(target.dataset.priceFormula) + "::" + String(target.dataset.priceIngredient);
       scenario.priceOverrides[key] = target.value === "" ? "" : Number(target.value);
