@@ -132,6 +132,8 @@
     let knownGrowOutFeedKg = 0, knownGrowOutFeedCost = 0, growOutFeedComplete = true;
     let plannedPurchaseCost = 0, plannedPurchaseCostComplete = true;
     let totalRevenue = 0, revenueComplete = true;
+    let motherBreedingOperatingCost = 0, motherBreedingCostComplete = true;
+    const motherBreedingCostsById = new Map();
     let harvestPigs = 0, harvestCountComplete = true, numberOfNewBatches = 0, latestHarvestDate = startDate;
 
     function stageForWeek(week) {
@@ -566,6 +568,7 @@
     // the lactation curve; the farmer-entered lactation duration moves that same group
     // into the dry phase. The next gestation starts from the saved gestation curve length.
     const motherRecords = Array.isArray(p.motherRecords) ? p.motherRecords : [];
+    const motherRecordById = new Map(motherRecords.map(mother=>[String(mother.id||""),mother]));
     const projectedLitters = [];
     const projectedLitterGroups = new Map();
     let latestMotherFeedDate = "";
@@ -766,6 +769,26 @@
         projectedLitterPiglets+=group.totalPiglets;
         projectedLitterBatchCount++;
         numberOfNewBatches++;
+        let litterReproductiveCost=0,litterReproductiveCostComplete=true;
+        group.entries.forEach(entry=>{
+          const mother=motherRecordById.get(String(entry.sowId||""));
+          const unitCost=mother&&finite(mother.veterinaryBreedingCostPerMotherPerLitterUGX)&&Number(mother.veterinaryBreedingCostPerMotherPerLitterUGX)>=0
+            ?Number(mother.veterinaryBreedingCostPerMotherPerLitterUGX):null;
+          if(unitCost===null){
+            litterReproductiveCostComplete=false;
+            motherBreedingCostComplete=false;
+            missing.push((entry.sowTag||"A breeding mother")+": enter the veterinary and breeding cost per mother per litter, or enter 0.");
+          }else{
+            const amount=unitCost*entry.sowCount;
+            litterReproductiveCost+=amount;
+            const id=String(entry.sowId||"");
+            motherBreedingCostsById.set(id,(motherBreedingCostsById.get(id)||0)+amount);
+          }
+        });
+        if(litterReproductiveCostComplete&&litterReproductiveCost>0){
+          motherBreedingOperatingCost+=litterReproductiveCost;
+          addMonthlySpend(date,"operatingCostUGX",litterReproductiveCost);
+        }
         processCohort({
           id:cohortId,
           name:litterName,kind:"piglets",source:"Farm-produced litter",
@@ -1198,6 +1221,8 @@
         includedInForecast:included,
         motherFeedCostUGX:motherFeedCost?(motherFeedCost.complete?round(motherFeedCost.costUGX):null):(included?null:0),
         motherFeedCostComplete:motherFeedCost?motherFeedCost.complete:!included,
+        motherBreedingCostUGX:motherBreedingCostsById.has(String(mother.id||""))?round(motherBreedingCostsById.get(String(mother.id||""))):0,
+        motherBreedingCostComplete:motherBreedingCostComplete,
         nextFarrowingDate:firstScheduledDate||null,
         expectedLittersInPeriod:included?litterCount:null,
         expectedPigletsPerYear:pigletsPerYear,
@@ -1328,7 +1353,7 @@
     const historicalFarmRevenueUGX = Math.max(0,number(p.historicalFarmRevenueUGX));
     const feedCostComplete = growOutFeedComplete && breedingComplete;
     const feedCost = feedCostComplete ? knownFeedCost : null;
-    const totalKnownInvestment = knownFeedCost + plannedPurchaseCost + operatingCost + capitalCost;
+    const totalKnownInvestment = knownFeedCost + plannedPurchaseCost + operatingCost + capitalCost + motherBreedingOperatingCost;
     const investmentComplete = entryComplete && feedCostComplete && currentBatchPurchaseCostsComplete && plannedPurchaseCostComplete && operatingComplete && capitalComplete;
     const totalInvestment = investmentComplete ? totalKnownInvestment : null;
     const periodSpend = investmentComplete ? Array.from(dailySpendMap.entries()).filter(([date])=>date<=horizonEndDate).reduce((sum,[,amount])=>sum+amount,0) : null;
@@ -1426,6 +1451,7 @@
       breedingGroups: breedingGroupSummaries,
       breedingFeedKg: round(breedingFeedKg, 3),
       breedingFeedCostUGX: round(breedingFeedCost),
+      motherBreedingOperatingCostUGX:round(motherBreedingOperatingCost),
       growOutFeedKg: round(knownGrowOutFeedKg, 3),
       totalKnownFeedKg: round(knownGrowOutFeedKg + breedingFeedKg, 3),
       feedCostUGX: feedCost === null ? null : round(feedCost),
