@@ -969,3 +969,12 @@ test("project calculator labels replacement gilts and excludes non-productive st
   assert.match(uiSource, /replacement_gilt:Replacement gilt/);
   assert.match(uiSource, /includedInForecast:isProductiveMotherStatus\(row.status\)/);
 });
+
+test("Project Calculator imports existing standalone breeding-stock batches and counts replacement gilts", () => {
+  const uiSource=readFileSync(new URL("../piggery-project-calculator.js", import.meta.url), "utf8");
+  assert.match(uiSource, /function buildFarmBreedingStockImport\(\)/);
+  assert.match(uiSource, /\["boars","gilts"\]\.includes\(String\(batch\.kind\|\|"")\)/);
+  assert.match(uiSource, /syncExistingBreedingStockFromFarmRecords\(\)/);
+  assert.match(uiSource, /farmBreedingStockSourceSummaryHtml\(\)/);
+  assert.match(uiSource, /data-project-refresh-breeding-stock/);
+});
