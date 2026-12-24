@@ -1,0 +1,940 @@
+/* =========================================================
+   FRATELAGRIPREDICT — BROILERS VISUAL RELEASE 1
+   Appearance-only layer. Existing IDs, forms and behaviours remain unchanged.
+   ========================================================= */
+
+:root {
+  --br-ui-bg: #f3f7f4;
+  --br-ui-ink: #193b2d;
+  --br-ui-muted: #718178;
+  --br-ui-line: #e2ebe5;
+  --br-ui-green: #229b59;
+  --br-ui-deep: #174b35;
+  --br-ui-soft: #eaf5ed;
+  --br-ui-shadow: 0 10px 28px rgba(24, 64, 43, .065);
+  --br-ui-shadow-hover: 0 16px 34px rgba(24, 64, 43, .11);
+}
+
+/* Global canvas */
+html,
+body {
+  background: var(--br-ui-bg);
+  color: var(--br-ui-ink);
+}
+
+#workspaceView.workspace-view,
+#workspaceView .app-body,
+#workspaceView .main-content {
+  background: var(--br-ui-bg) !important;
+}
+
+#workspaceView .main-content {
+  width: calc(100% - var(--sidebar-width));
+  min-height: calc(100vh - 74px);
+  padding: 27px clamp(20px, 2.8vw, 44px) 72px;
+}
+
+/* Refined fixed product header */
+#workspaceView .app-header {
+  position: fixed !important;
+  inset: 0 0 auto 0;
+  z-index: 120;
+  height: 74px;
+  min-height: 74px;
+  padding: 0 26px;
+  gap: 18px;
+  background: rgba(255, 255, 255, .97) !important;
+  border-bottom: 1px solid #e1eae4 !important;
+  box-shadow: 0 4px 18px rgba(24, 64, 43, .055) !important;
+  backdrop-filter: blur(16px);
+}
+
+#workspaceView .app-header > .broiler-exit-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 39px;
+  padding: 8px 13px;
+  border: 1px solid #dce8df;
+  border-radius: 10px;
+  background: #fff;
+  color: #315b43;
+  font-size: 11px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+#workspaceView .app-header > .broiler-exit-link:hover {
+  background: #f2f8f4;
+  border-color: #bbd9c5;
+}
+
+#workspaceView .app-header .brand.fratel-product-brand {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 9px;
+}
+
+#workspaceView .app-header .fratel-farm-logo {
+  width: 49px !important;
+  height: 44px !important;
+  object-fit: contain;
+  border: 1px solid #e2ebe5;
+  border-radius: 9px;
+  background: #fff;
+}
+
+#workspaceView .app-header .fratel-product-name {
+  color: #174b35 !important;
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: -.055em;
+  white-space: nowrap;
+}
+
+#workspaceView .header-center {
+  flex: 1 1 auto;
+  padding-left: 18px;
+}
+
+#workspaceView .application-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: #62766a !important;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+
+#workspaceView .application-name::before {
+  content: "";
+  width: 1px;
+  height: 22px;
+  background: #dfe8e2;
+}
+
+#workspaceView .header-actions {
+  gap: 10px;
+}
+
+#workspaceView .icon-button {
+  width: 39px;
+  height: 39px;
+  border: 1px solid #e3ebe6;
+  border-radius: 11px;
+  background: #fff;
+  color: #315d43;
+  transition: background .18s ease, border-color .18s ease, transform .18s ease;
+}
+
+#workspaceView .icon-button:hover {
+  background: #f1f8f3;
+  border-color: #c6dece;
+  transform: translateY(-1px);
+}
+
+#workspaceView .profile-button {
+  gap: 9px;
+  padding: 4px 3px 4px 7px;
+  border-radius: 12px;
+}
+
+#workspaceView .profile-avatar {
+  width: 36px;
+  height: 36px;
+  background: #e7f4eb !important;
+  color: #17633d !important;
+  box-shadow: none !important;
+}
+
+/* Deep green navigation with consistent, legible active states */
+#workspaceView .app-sidebar {
+  top: 74px;
+  padding: 22px 14px 17px;
+  background: #174b35 !important;
+  border-right: 0 !important;
+  box-shadow: 7px 0 25px rgba(17, 62, 39, .10) !important;
+}
+
+#workspaceView .sidebar-label {
+  margin: 17px 10px 9px;
+  color: #a9cbb5 !important;
+  font-size: 9px;
+  font-weight: 850;
+  letter-spacing: 1.35px;
+}
+
+#workspaceView .sidebar-link {
+  min-height: 45px;
+  padding: 7px 10px;
+  gap: 11px;
+  margin-bottom: 4px;
+  border: 1px solid transparent !important;
+  border-radius: 11px !important;
+  color: #e8f2eb !important;
+  font-size: 12px;
+  font-weight: 650;
+  transition: background .16s ease, border-color .16s ease, transform .16s ease;
+}
+
+#workspaceView .sidebar-link .nav-icon {
+  display: inline-flex;
+  flex: 0 0 31px;
+  width: 31px;
+  height: 31px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, .10) !important;
+  color: #d9ebdf !important;
+  font-size: 16px;
+}
+
+#workspaceView .sidebar-link:hover {
+  background: rgba(255, 255, 255, .10) !important;
+  color: #fff !important;
+  transform: translateX(2px);
+}
+
+#workspaceView .sidebar-link.active {
+  background: #fff !important;
+  border-color: rgba(255, 255, 255, .5) !important;
+  box-shadow: 0 5px 14px rgba(7, 37, 22, .15) !important;
+  color: #174b35 !important;
+}
+
+#workspaceView .sidebar-link.active .nav-icon {
+  background: #e5f4e9 !important;
+  color: #17663e !important;
+}
+
+#workspaceView .sidebar-brand-note {
+  padding: 11px 12px;
+  border: 1px solid rgba(255, 255, 255, .13) !important;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .075) !important;
+  color: #eaf4ed !important;
+  font-size: 11px;
+}
+
+/* Batch selector and top-of-page controls */
+#workspaceView .page-context {
+  position: relative;
+  z-index: 30;
+  padding: 12px 15px;
+  margin-bottom: 25px;
+  border: 1px solid var(--br-ui-line);
+  border-radius: 14px;
+  background: #fff !important;
+  box-shadow: 0 3px 12px rgba(24, 64, 43, .035) !important;
+}
+
+#workspaceView .context-batch label {
+  color: #78887e;
+  font-size: 9px;
+  font-weight: 850;
+  letter-spacing: 1px;
+}
+
+#workspaceView .context-batch select {
+  color: #1e4732;
+  font-weight: 750;
+}
+
+#workspaceView .context-actions {
+  gap: 8px;
+}
+
+#workspaceView .btn {
+  min-height: 41px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+#workspaceView .btn-primary {
+  border-color: #208e52 !important;
+  background: linear-gradient(135deg, #26a660, #18874d) !important;
+  color: #fff !important;
+  box-shadow: 0 5px 13px rgba(34, 155, 89, .18) !important;
+}
+
+#workspaceView .btn-primary:hover {
+  background: linear-gradient(135deg, #218f54, #146f40) !important;
+  box-shadow: 0 8px 17px rgba(34, 155, 89, .22) !important;
+  transform: translateY(-1px);
+}
+
+#workspaceView .btn-outline,
+#workspaceView .btn-secondary {
+  border-color: #dce8df !important;
+  background: #fff !important;
+  color: #315d43 !important;
+}
+
+#workspaceView .btn-outline:hover,
+#workspaceView .btn-secondary:hover {
+  border-color: #b8d7c2 !important;
+  background: #f2f8f4 !important;
+  color: #17633d !important;
+}
+
+/* First impression: full-width poultry-house hero on the home page */
+#homePage .page-heading {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  min-height: 310px;
+  padding: 36px 38px;
+  margin: 0 0 22px;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid rgba(17, 63, 39, .12);
+  border-radius: 22px;
+  background-color: #174b35;
+  background-image:
+    linear-gradient(90deg, rgba(12, 47, 30, .93) 0%, rgba(15, 57, 36, .78) 36%, rgba(17, 61, 39, .22) 78%, rgba(12, 47, 30, .10) 100%),
+    linear-gradient(0deg, rgba(10, 43, 27, .36), transparent 54%),
+    url("https://images.pexels.com/photos/17765441/pexels-photo-17765441/free-photo-of-chickens-on-farm.jpeg?auto=compress&dpr=1&h=750&w=1260");
+  background-position: center, center, center 48%;
+  background-size: cover;
+  box-shadow: 0 16px 36px rgba(19, 65, 40, .16);
+}
+
+#homePage .page-heading > div {
+  position: relative;
+  z-index: 2;
+  max-width: 680px;
+}
+
+#homePage .page-heading .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 11px;
+  margin-bottom: 13px;
+  border: 1px solid rgba(228, 255, 237, .28);
+  border-radius: 99px;
+  background: rgba(255, 255, 255, .12);
+  color: #e3f5e8 !important;
+  font-size: 9px;
+  letter-spacing: 1.55px;
+  backdrop-filter: blur(8px);
+}
+
+#homePage .page-heading .eyebrow::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #8ee0a8;
+  box-shadow: 0 0 0 4px rgba(142, 224, 168, .18);
+}
+
+#homePage .page-heading h1 {
+  max-width: 640px;
+  margin: 0 0 9px;
+  color: #fff !important;
+  font-size: clamp(28px, 3.1vw, 43px);
+  font-weight: 850;
+  letter-spacing: -1.7px;
+  line-height: 1.1;
+  text-shadow: 0 3px 15px rgba(0, 0, 0, .16);
+}
+
+#homePage .page-heading p {
+  max-width: 560px;
+  color: rgba(246, 252, 247, .88) !important;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+#homePage .page-heading::after {
+  content: "BROILER MANAGEMENT  •  FARM INTELLIGENCE";
+  position: absolute;
+  right: 26px;
+  bottom: 24px;
+  z-index: 1;
+  padding: 9px 12px;
+  border: 1px solid rgba(255, 255, 255, .24);
+  border-radius: 99px;
+  background: rgba(12, 47, 30, .42);
+  color: rgba(255, 255, 255, .9);
+  font-size: 8px;
+  font-weight: 850;
+  letter-spacing: 1.2px;
+  backdrop-filter: blur(8px);
+}
+
+/* Active flock spotlight */
+#homePage .home-active-batch {
+  position: relative;
+  min-height: 118px;
+  padding: 23px 26px;
+  margin-bottom: 25px;
+  overflow: hidden;
+  border: 1px solid #d4e6d9 !important;
+  border-left: 4px solid #229b59 !important;
+  border-radius: 17px;
+  background: linear-gradient(115deg, #fff 0%, #f4faf6 100%) !important;
+  box-shadow: var(--br-ui-shadow) !important;
+}
+
+#homePage .home-active-batch::before {
+  content: "";
+  position: absolute;
+  top: -60px;
+  right: 13%;
+  width: 210px;
+  height: 210px;
+  border: 1px solid rgba(34, 155, 89, .12);
+  border-radius: 50%;
+  box-shadow: 0 0 0 22px rgba(34, 155, 89, .035), 0 0 0 48px rgba(34, 155, 89, .025);
+  pointer-events: none;
+}
+
+#homePage .home-active-batch::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 36%;
+  height: 4px;
+  background: linear-gradient(90deg, transparent, #b4dec1);
+}
+
+#homePage .home-active-batch .active-batch-info,
+#homePage .home-active-batch .active-batch-status {
+  position: relative;
+  z-index: 1;
+}
+
+#homePage .home-active-batch .eyebrow {
+  color: #208e52 !important;
+}
+
+#homePage .home-active-batch h2 {
+  margin-bottom: 5px;
+  color: #1c4932 !important;
+  font-size: 21px;
+  letter-spacing: -.45px;
+}
+
+#homePage .home-active-batch p {
+  color: #6b7d72 !important;
+  font-size: 12px;
+}
+
+#homePage .home-active-batch .active-batch-status {
+  padding: 8px 12px;
+  border: 1px solid #d9ebdf;
+  border-radius: 99px;
+  background: #edf7f0;
+  color: #20653e;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+/* Quick action */
+#homePage .quick-action-area {
+  margin-bottom: 27px;
+}
+
+#homePage .section-heading {
+  margin-bottom: 12px;
+}
+
+#homePage .section-heading h2 {
+  color: #1b4430;
+  font-size: 16px;
+  letter-spacing: -.25px;
+}
+
+#homePage .section-heading p {
+  margin-top: 3px;
+  color: #77877d;
+  font-size: 11px;
+}
+
+#homePage .quick-record-card {
+  min-height: 82px;
+  padding: 17px 19px;
+  gap: 15px;
+  border: 1px solid #dcebe1 !important;
+  border-radius: 15px;
+  background: #fff !important;
+  box-shadow: 0 4px 15px rgba(24, 64, 43, .035);
+}
+
+#homePage .quick-record-card:hover {
+  border-color: #afd4ba !important;
+  background: #fbfefc !important;
+  box-shadow: var(--br-ui-shadow) !important;
+  transform: translateY(-2px);
+}
+
+#homePage .quick-record-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #2cad68, #187d48) !important;
+  box-shadow: 0 5px 12px rgba(34, 155, 89, .18);
+  font-size: 22px;
+}
+
+#homePage .quick-record-card strong {
+  color: #214a34;
+  font-size: 13px;
+}
+
+#homePage .quick-record-card small {
+  display: block;
+  margin-top: 3px;
+  color: #74847a;
+  font-size: 11px;
+}
+
+#homePage .quick-record-arrow {
+  color: #268a52;
+  font-size: 19px;
+}
+
+/* Workspace menu cards */
+#homePage .home-menu-area {
+  margin-top: 5px;
+}
+
+#homePage .app-menu-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+#homePage .app-menu-card {
+  min-height: 164px;
+  padding: 19px;
+  border: 1px solid #e2ebe5 !important;
+  border-radius: 15px;
+  background: #fff !important;
+  box-shadow: 0 3px 12px rgba(24, 64, 43, .025);
+  transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+
+#homePage .app-menu-card:hover {
+  border-color: #b8d8c3 !important;
+  background: #fbfefc !important;
+  box-shadow: var(--br-ui-shadow-hover) !important;
+  transform: translateY(-3px);
+}
+
+#homePage .menu-card-icon,
+#homePage .app-menu-icon {
+  display: inline-flex;
+  width: 42px;
+  height: 42px;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: #eaf5ed;
+  color: #1b7546;
+  font-size: 19px;
+}
+
+#homePage .app-menu-card strong {
+  color: #224a35;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+#homePage .app-menu-card small {
+  max-width: 240px;
+  margin-top: 5px;
+  color: #77867d;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+#homePage .menu-card-arrow {
+  position: absolute;
+  top: 20px;
+  right: 17px;
+  color: #8ba997;
+  font-size: 17px;
+}
+
+/* Shared page hierarchy */
+#workspaceView .page-heading:not(#homePage .page-heading) {
+  margin-bottom: 23px;
+}
+
+#workspaceView .page-heading:not(#homePage .page-heading) h1 {
+  color: #1b4430;
+  font-size: clamp(24px, 2.3vw, 31px);
+  letter-spacing: -.9px;
+}
+
+#workspaceView .page-heading:not(#homePage .page-heading) p {
+  color: #728278;
+  font-size: 12px;
+}
+
+#workspaceView .eyebrow {
+  color: #23864e !important;
+  letter-spacing: 1.25px;
+}
+
+#workspaceView .content-panel,
+#workspaceView .dashboard-card,
+#workspaceView .feed-module-panel,
+#workspaceView .report-card {
+  border: 1px solid var(--br-ui-line);
+  border-radius: 15px;
+  background: #fff;
+  box-shadow: 0 4px 16px rgba(24, 64, 43, .035);
+}
+
+#workspaceView .metric-card {
+  padding: 17px;
+  border: 1px solid #e1ebe4;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 3px 12px rgba(24, 64, 43, .03);
+}
+
+#workspaceView .metric-label {
+  color: #74847a;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: .02em;
+}
+
+#workspaceView .metric-value {
+  color: #1b7043;
+  font-size: clamp(20px, 2.2vw, 27px);
+  letter-spacing: -.7px;
+}
+
+#workspaceView .panel-heading h2 {
+  color: #214a34;
+  font-size: 15px;
+}
+
+#workspaceView .panel-heading p {
+  color: #77867d;
+  font-size: 10px;
+}
+
+#workspaceView .overview-welcome {
+  border: 1px solid #dbe9df;
+  border-radius: 17px;
+  background: linear-gradient(115deg, #fff, #f2f8f4);
+  box-shadow: var(--br-ui-shadow);
+}
+
+#workspaceView .overview-welcome h2 {
+  color: #1b4932;
+}
+
+#workspaceView .overview-age {
+  background: #e5f3e9;
+  color: #1a7848;
+  box-shadow: inset 0 0 0 1px #d5eadb;
+}
+
+#workspaceView .lifecycle-panel {
+  border: 1px solid #e0eae3;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 4px 16px rgba(24, 64, 43, .035);
+}
+
+/* Consistent fields and keyboard focus; no input behaviour changes */
+#workspaceView .main-content input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+#workspaceView .main-content select,
+#workspaceView .main-content textarea,
+#setupView input,
+#setupView select,
+#setupView textarea {
+  border-color: #dce7df;
+  border-radius: 9px;
+  background-color: #fbfdfb;
+  color: #1e4430;
+}
+
+#workspaceView .main-content input:focus,
+#workspaceView .main-content select:focus,
+#workspaceView .main-content textarea:focus,
+#setupView input:focus,
+#setupView select:focus,
+#setupView textarea:focus {
+  border-color: #4eae75;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(34, 155, 89, .12);
+}
+
+/* Setup page */
+#setupView.setup-view {
+  background:
+    radial-gradient(ellipse at 85% 7%, rgba(143, 204, 160, .17), transparent 29%),
+    linear-gradient(180deg, #f7faf8 0%, #f1f6f2 100%);
+}
+
+#setupView .setup-header {
+  height: 78px;
+  padding: 0 clamp(18px, 5vw, 76px);
+  border-bottom: 1px solid #e1eae4;
+  background: rgba(255, 255, 255, .96);
+  box-shadow: 0 3px 14px rgba(24, 64, 43, .035);
+}
+
+#setupView .setup-container {
+  width: min(940px, calc(100% - 36px));
+  margin: 48px auto 70px;
+}
+
+#setupView .setup-intro {
+  padding: 25px 28px;
+  margin-bottom: 17px;
+  border: 1px solid #dce9e0;
+  border-radius: 17px;
+  background: linear-gradient(120deg, #fff, #f2f9f4);
+  box-shadow: 0 5px 18px rgba(24, 64, 43, .04);
+}
+
+#setupView .setup-intro h1 {
+  color: #1b4932;
+  font-size: clamp(25px, 3vw, 34px);
+  letter-spacing: -1px;
+}
+
+#setupView .setup-intro p {
+  color: #718178;
+  font-size: 12px;
+}
+
+#setupView .setup-form {
+  padding: clamp(20px, 3.5vw, 36px);
+  border: 1px solid #e0eae3;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: var(--br-ui-shadow);
+}
+
+#setupView .section-number {
+  border-radius: 10px;
+  background: #e8f5ec;
+  color: #1c7b49;
+}
+
+#setupView .form-field input,
+#setupView .form-field select,
+#setupView .form-field textarea {
+  min-height: 45px;
+  padding: 10px 12px;
+  border: 1px solid #dce7df;
+  border-radius: 9px;
+  background: #fbfdfb;
+}
+
+#setupView .form-field label {
+  color: #31513e;
+  font-size: 11px;
+}
+
+/* Tables: clear headings and careful density */
+#workspaceView .table-container,
+#workspaceView .table-responsive,
+#workspaceView .table-scroll {
+  border: 1px solid #e1ebe4;
+  border-radius: 12px;
+  background: #fff;
+}
+
+#workspaceView .main-content table thead th {
+  background: #f0f7f2;
+  color: #42634f;
+  font-size: 10px;
+  font-weight: 850;
+  letter-spacing: .045em;
+}
+
+#workspaceView .main-content table tbody tr:nth-child(even) {
+  background: #fbfdfb;
+}
+
+#workspaceView .main-content table tbody tr:hover td {
+  background: #f3f9f5;
+}
+
+/* Accessibility */
+#workspaceView button:focus-visible,
+#workspaceView a:focus-visible,
+#setupView button:focus-visible,
+#setupView a:focus-visible {
+  outline: 3px solid rgba(65, 174, 108, .55);
+  outline-offset: 3px;
+}
+
+@media (max-width: 1100px) {
+  #homePage .app-menu-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #workspaceView .main-content {
+    padding-left: 23px;
+    padding-right: 23px;
+  }
+}
+
+@media (max-width: 760px) {
+  #workspaceView .main-content {
+    width: 100%;
+    padding: 17px 15px 104px;
+  }
+  #workspaceView .app-header {
+    height: 64px;
+    min-height: 64px;
+    padding: 0 12px;
+    gap: 8px;
+  }
+  #workspaceView .app-header > .broiler-exit-link {
+    min-height: 34px;
+    padding: 6px 8px;
+    font-size: 9px;
+  }
+  #workspaceView .app-header .fratel-farm-logo {
+    width: 40px !important;
+    height: 38px !important;
+  }
+  #workspaceView .app-header .fratel-product-name {
+    max-width: 116px;
+    white-space: normal;
+    font-size: 12px;
+    line-height: 1.12;
+  }
+  #workspaceView .header-center {
+    display: none;
+  }
+  #workspaceView .header-actions {
+    gap: 5px;
+  }
+  #workspaceView .profile-label {
+    display: none;
+  }
+  #workspaceView .profile-button {
+    padding: 0;
+  }
+  #workspaceView .app-sidebar {
+    display: none;
+  }
+  #workspaceView .page-context {
+    padding: 10px;
+    margin-bottom: 17px;
+  }
+  #workspaceView .context-actions {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  #workspaceView .context-actions .btn {
+    flex: 1 1 auto;
+  }
+  #homePage .page-heading {
+    min-height: 260px;
+    padding: 27px 22px;
+    margin-bottom: 16px;
+    border-radius: 17px;
+    background-position: center, center, 56% center;
+  }
+  #homePage .page-heading h1 {
+    font-size: clamp(26px, 7vw, 34px);
+    letter-spacing: -1px;
+  }
+  #homePage .page-heading p {
+    max-width: 420px;
+    font-size: 12px;
+  }
+  #homePage .page-heading::after {
+    right: 14px;
+    bottom: 13px;
+    font-size: 7px;
+  }
+  #homePage .home-active-batch {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 13px;
+    padding: 18px;
+  }
+  #homePage .home-active-batch h2 {
+    font-size: 18px;
+  }
+  #homePage .app-menu-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  #homePage .app-menu-card {
+    min-height: 145px;
+    padding: 14px;
+  }
+  #homePage .menu-card-icon,
+  #homePage .app-menu-icon {
+    width: 36px;
+    height: 36px;
+    margin-bottom: 10px;
+    font-size: 16px;
+  }
+  #setupView .setup-header {
+    height: 68px;
+    gap: 9px;
+    padding: 0 13px;
+  }
+  #setupView .setup-container {
+    margin-top: 23px;
+  }
+  #setupView .setup-intro {
+    padding: 20px 17px;
+  }
+  #setupView .setup-form {
+    padding: 18px 15px;
+  }
+}
+
+@media (max-width: 420px) {
+  #workspaceView .main-content {
+    padding-left: 11px;
+    padding-right: 11px;
+  }
+  #workspaceView .app-header > .broiler-exit-link {
+    gap: 4px;
+    padding: 5px 6px;
+    font-size: 8px;
+  }
+  #workspaceView .app-header .fratel-product-name {
+    max-width: 93px;
+    font-size: 11px;
+  }
+  #homePage .page-heading {
+    min-height: 245px;
+    padding: 22px 17px;
+  }
+  #homePage .page-heading::after {
+    display: none;
+  }
+  #homePage .app-menu-card {
+    min-height: 138px;
+    padding: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #workspaceView *,
+  #setupView * {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
