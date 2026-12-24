@@ -28,6 +28,10 @@ body {
   background: var(--br-ui-bg) !important;
 }
 
+#workspaceView .app-body {
+  padding-top: 74px;
+}
+
 #workspaceView .main-content {
   width: calc(100% - var(--sidebar-width));
   min-height: calc(100vh - 74px);
@@ -790,6 +794,9 @@ body {
 }
 
 @media (max-width: 760px) {
+  #workspaceView .app-body {
+    padding-top: 64px;
+  }
   #workspaceView .app-body {
     padding-top: 64px;
   }
