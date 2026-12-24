@@ -301,9 +301,15 @@ body {
   border-radius: 22px;
   background-color: #e8efe9;
   background-image:
-    linear-gradient(90deg, rgba(12, 15, 13, .34) 0%, rgba(12, 15, 13, .18) 32%, rgba(12, 15, 13, .035) 66%, rgba(12, 15, 13, 0) 100%),
-    url("https://images.pexels.com/photos/17765441/pexels-photo-17765441/free-photo-of-chickens-on-farm.jpeg?auto=compress&dpr=1&h=750&w=1260");
-  background-position: center, center 48%;
+    linear-gradient(90deg,
+      rgba(7, 17, 11, .76) 0%,
+      rgba(7, 17, 11, .66) 24%,
+      rgba(7, 17, 11, .48) 45%,
+      rgba(7, 17, 11, .22) 62%,
+      rgba(7, 17, 11, .05) 78%,
+      rgba(7, 17, 11, 0) 100%),
+    url("https://images.pexels.com/photos/17765441/pexels-photo-17765441.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=2560&h=1440");
+  background-position: center, center 60%;
   background-size: cover;
   box-shadow: 0 12px 28px rgba(24, 64, 43, .10);
 }
