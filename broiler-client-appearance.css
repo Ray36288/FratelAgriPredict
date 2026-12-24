@@ -297,16 +297,15 @@ body {
   margin: 0 0 22px;
   overflow: hidden;
   isolation: isolate;
-  border: 1px solid rgba(17, 63, 39, .12);
+  border: 1px solid rgba(36, 78, 52, .10);
   border-radius: 22px;
-  background-color: #174b35;
+  background-color: #e8efe9;
   background-image:
-    linear-gradient(90deg, rgba(12, 47, 30, .93) 0%, rgba(15, 57, 36, .78) 36%, rgba(17, 61, 39, .22) 78%, rgba(12, 47, 30, .10) 100%),
-    linear-gradient(0deg, rgba(10, 43, 27, .36), transparent 54%),
+    linear-gradient(90deg, rgba(13, 35, 23, .48) 0%, rgba(13, 35, 23, .28) 34%, rgba(13, 35, 23, .07) 68%, rgba(13, 35, 23, 0) 100%),
     url("https://images.pexels.com/photos/17765441/pexels-photo-17765441/free-photo-of-chickens-on-farm.jpeg?auto=compress&dpr=1&h=750&w=1260");
-  background-position: center, center, center 48%;
+  background-position: center, center 48%;
   background-size: cover;
-  box-shadow: 0 16px 36px rgba(19, 65, 40, .16);
+  box-shadow: 0 12px 28px rgba(24, 64, 43, .10);
 }
 
 #homePage .page-heading > div {
@@ -347,31 +346,19 @@ body {
   font-weight: 850;
   letter-spacing: -1.7px;
   line-height: 1.1;
-  text-shadow: 0 3px 15px rgba(0, 0, 0, .16);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, .38);
 }
 
 #homePage .page-heading p {
   max-width: 560px;
-  color: rgba(246, 252, 247, .88) !important;
+  color: rgba(255, 255, 255, .96) !important;
   font-size: 14px;
   line-height: 1.7;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, .42);
 }
 
 #homePage .page-heading::after {
-  content: "BROILER MANAGEMENT  •  FARM INTELLIGENCE";
-  position: absolute;
-  right: 26px;
-  bottom: 24px;
-  z-index: 1;
-  padding: 9px 12px;
-  border: 1px solid rgba(255, 255, 255, .24);
-  border-radius: 99px;
-  background: rgba(12, 47, 30, .42);
-  color: rgba(255, 255, 255, .9);
-  font-size: 8px;
-  font-weight: 850;
-  letter-spacing: 1.2px;
-  backdrop-filter: blur(8px);
+  content: none;
 }
 
 /* Active flock spotlight */
