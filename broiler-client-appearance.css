@@ -301,7 +301,7 @@ body {
   border-radius: 22px;
   background-color: #e8efe9;
   background-image:
-    linear-gradient(90deg, rgba(13, 35, 23, .48) 0%, rgba(13, 35, 23, .28) 34%, rgba(13, 35, 23, .07) 68%, rgba(13, 35, 23, 0) 100%),
+    linear-gradient(90deg, rgba(12, 15, 13, .34) 0%, rgba(12, 15, 13, .18) 32%, rgba(12, 15, 13, .035) 66%, rgba(12, 15, 13, 0) 100%),
     url("https://images.pexels.com/photos/17765441/pexels-photo-17765441/free-photo-of-chickens-on-farm.jpeg?auto=compress&dpr=1&h=750&w=1260");
   background-position: center, center 48%;
   background-size: cover;
