@@ -567,7 +567,7 @@ body {
 }
 
 /* Shared page hierarchy */
-#workspaceView .page-heading:not(#homePage .page-heading) {
+#workspaceView .app-page:not(#homePage) .page-heading {
   margin-bottom: 23px;
 }
 
@@ -790,6 +790,9 @@ body {
 }
 
 @media (max-width: 760px) {
+  #workspaceView .app-body {
+    padding-top: 64px;
+  }
   #workspaceView .main-content {
     width: 100%;
     padding: 17px 15px 104px;
