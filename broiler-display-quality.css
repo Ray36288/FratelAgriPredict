@@ -1,0 +1,517 @@
+/* =========================================================
+   FRATELAGRIPREDICT — BROILERS DISPLAY QUALITY LAYER
+   Responsive, high-density presentation for HD, 2K and 4K displays.
+   Visual-only: does not alter application logic, data or controls.
+   ========================================================= */
+
+:root {
+  --br-display-text: #203b2d;
+  --br-display-muted: #63766a;
+  --br-display-line: #dce7df;
+  --br-display-surface: #ffffff;
+  --br-display-soft: #f5f9f6;
+  --br-display-radius: 16px;
+  --br-display-focus: 0 0 0 3px rgba(34, 155, 89, .15);
+}
+
+/* Let the browser use the screen's native device-pixel ratio.
+   Keep text and vector artwork crisp without artificial image sharpening. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  text-rendering: optimizeLegibility;
+  font-kerning: normal;
+}
+
+body {
+  color: var(--br-display-text);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+#workspaceView .main-content,
+#setupView .setup-container {
+  text-rendering: optimizeLegibility;
+  font-kerning: normal;
+}
+
+#workspaceView .main-content {
+  min-width: 0;
+  padding: clamp(26px, 2.2vw, 42px) clamp(22px, 2.5vw, 46px) 88px;
+}
+
+#workspaceView .app-page,
+#workspaceView .app-page > *,
+#workspaceView .content-panel,
+#workspaceView .dashboard-card,
+#workspaceView .feed-module-panel,
+#workspaceView .report-card,
+#workspaceView .metric-card {
+  min-width: 0;
+}
+
+/* Clearer hierarchy across every Broilers workspace page. */
+#workspaceView .page-heading:not(#homePage .page-heading) h1 {
+  font-size: clamp(27px, 2vw, 35px);
+  line-height: 1.18;
+  letter-spacing: -.8px;
+}
+
+#workspaceView .page-heading:not(#homePage .page-heading) p {
+  max-width: 780px;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+#workspaceView .main-content h2 {
+  line-height: 1.3;
+}
+
+#workspaceView .main-content p,
+#workspaceView .main-content .muted-note,
+#workspaceView .main-content .form-hint {
+  line-height: 1.6;
+}
+
+#workspaceView .sidebar-label {
+  font-size: 10px;
+  letter-spacing: 1.2px;
+}
+
+#workspaceView .sidebar-link {
+  min-height: 47px;
+  font-size: 13px;
+}
+
+#workspaceView .sidebar-link .nav-icon {
+  font-size: 18px;
+}
+
+/* Stronger, readable data labels and values. */
+#workspaceView .metric-label {
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+#workspaceView .metric-value {
+  font-size: clamp(23px, 2vw, 31px);
+  line-height: 1.2;
+  letter-spacing: -.5px;
+}
+
+#workspaceView .metric-card small {
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+#workspaceView .panel-heading h2,
+#workspaceView .section-heading h2 {
+  font-size: 17px;
+}
+
+#workspaceView .panel-heading p,
+#workspaceView .section-heading p {
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+#workspaceView .content-panel,
+#workspaceView .dashboard-card,
+#workspaceView .feed-module-panel,
+#workspaceView .report-card {
+  padding: clamp(18px, 1.5vw, 26px);
+  border-radius: var(--br-display-radius);
+}
+
+/* Consistent controls: comfortable, readable and still touch-friendly. */
+#workspaceView .main-content input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+#workspaceView .main-content select,
+#workspaceView .main-content textarea,
+#setupView input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+#setupView select,
+#setupView textarea {
+  min-height: 45px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+#workspaceView .main-content input::placeholder,
+#workspaceView .main-content textarea::placeholder,
+#setupView input::placeholder,
+#setupView textarea::placeholder {
+  color: #89988e;
+  opacity: 1;
+}
+
+#workspaceView .main-content label,
+#setupView .form-field label {
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+#workspaceView .btn {
+  min-height: 43px;
+  padding: 10px 15px;
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+/* Tables stay crisp and legible; horizontal-scroll wrappers remain usable. */
+#workspaceView .main-content table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+#workspaceView .main-content table thead th {
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+#workspaceView .main-content table tbody td {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+#workspaceView .main-content table th,
+#workspaceView .main-content table td {
+  padding: 11px 13px;
+  vertical-align: middle;
+}
+
+#workspaceView .table-container,
+#workspaceView .table-responsive,
+#workspaceView .table-scroll,
+#workspaceView .pc-report-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #bdcfc2 #f2f6f3;
+}
+
+/* Native SVG charts stay vector-sharp as their containers grow. */
+#workspaceView .main-content svg,
+#workspaceView .app-header svg,
+#workspaceView .app-sidebar svg {
+  shape-rendering: geometricPrecision;
+  text-rendering: geometricPrecision;
+}
+
+#workspaceView .main-content canvas,
+#workspaceView .main-content svg {
+  max-width: 100%;
+}
+
+#workspaceView .broiler-svg-chart,
+#workspaceView .afi-chart-wrap,
+#workspaceView .afi-chart,
+#workspaceView .chart-container {
+  min-width: 0;
+  max-width: 100%;
+}
+
+#workspaceView .broiler-financial-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+#workspaceView .main-content img {
+  max-width: 100%;
+  image-rendering: auto;
+}
+
+/* Project Calculator: bring its dense planning/report text up to the same standard. */
+#projectCalculatorPage .pc-subheading h3,
+#projectCalculatorPage .pc-stage-heading h3,
+#projectCalculatorPage .pc-formula-report-heading h3 {
+  font-size: 16px;
+}
+
+#projectCalculatorPage .pc-subheading p,
+#projectCalculatorPage .pc-stage-heading p,
+#projectCalculatorPage .pc-formula-report-heading p {
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+#projectCalculatorPage .pc-summary-card span,
+#projectCalculatorPage .pc-batch-metric span,
+#projectCalculatorPage .pc-formula-summary span,
+#projectCalculatorPage .pc-ingredient-line-cost span {
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+#projectCalculatorPage .pc-summary-card strong {
+  font-size: clamp(21px, 1.7vw, 29px);
+  line-height: 1.25;
+}
+
+#projectCalculatorPage .pc-summary-card small,
+#projectCalculatorPage .pc-batch-metric strong,
+#projectCalculatorPage .pc-formula-summary strong {
+  font-size: 13px;
+}
+
+#projectCalculatorPage .pc-status,
+#projectCalculatorPage .pc-confirm-costs,
+#projectCalculatorPage .pc-warnings {
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* The home hero uses a resolution-aware image source. Low-density screens
+   receive a lighter file; 2x/3x screens receive a higher-detail source. */
+#homePage .page-heading {
+  background-image:
+    linear-gradient(90deg,
+      rgba(7, 17, 11, .76) 0%,
+      rgba(7, 17, 11, .66) 24%,
+      rgba(7, 17, 11, .48) 45%,
+      rgba(7, 17, 11, .22) 62%,
+      rgba(7, 17, 11, .05) 78%,
+      rgba(7, 17, 11, 0) 100%),
+    image-set(
+      url("https://images.pexels.com/photos/17765441/pexels-photo-17765441.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=900&q=88") 1x,
+      url("https://images.pexels.com/photos/17765441/pexels-photo-17765441.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=2560&h=1440&q=90") 2x,
+      url("https://images.pexels.com/photos/17765441/pexels-photo-17765441.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=3840&h=2160&q=92") 3x
+    );
+  background-position: center, center 60%;
+  background-size: cover;
+}
+
+/* Setup view remains focused on a readable working width. */
+#setupView .setup-intro h1 {
+  font-size: clamp(27px, 2.4vw, 36px);
+}
+
+#setupView .setup-intro p,
+#setupView .setup-form p {
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+#setupView .setup-form {
+  box-shadow: 0 12px 32px rgba(24, 64, 43, .07);
+}
+
+/* HD laptop and standard desktop */
+@media (min-width: 1440px) {
+  #workspaceView .main-content {
+    padding-left: clamp(34px, 2.3vw, 48px);
+    padding-right: clamp(34px, 2.3vw, 48px);
+  }
+
+  #homePage .page-heading {
+    min-height: clamp(320px, 18vw, 390px);
+  }
+
+  #homePage .page-heading h1 {
+    font-size: clamp(38px, 2.5vw, 48px);
+  }
+}
+
+/* 2K monitors: keep the workspace centred in the usable area. */
+@media (min-width: 1920px) {
+  #workspaceView .main-content {
+    width: min(1840px, calc(100vw - var(--sidebar-width) - 64px));
+    max-width: 1840px;
+    margin-left: max(var(--sidebar-width), calc(var(--sidebar-width) + (100vw - var(--sidebar-width) - 1840px) / 2));
+    margin-right: auto;
+    padding: 42px 48px 100px;
+  }
+
+  #workspaceView .page-heading:not(#homePage .page-heading) h1 {
+    font-size: 36px;
+  }
+
+  #workspaceView .main-content table tbody td {
+    font-size: 13px;
+  }
+
+  #setupView .setup-container {
+    width: min(1080px, calc(100% - 64px));
+  }
+}
+
+/* 4K / ultra-wide: larger canvas, fluid cards and proportionate text. */
+@media (min-width: 2560px) {
+  #workspaceView .main-content {
+    width: min(2200px, calc(100vw - var(--sidebar-width) - 96px));
+    max-width: 2200px;
+    margin-left: max(var(--sidebar-width), calc(var(--sidebar-width) + (100vw - var(--sidebar-width) - 2200px) / 2));
+    padding: 48px 58px 112px;
+  }
+
+  #workspaceView .metric-card {
+    padding: 22px;
+  }
+
+  #workspaceView .content-panel,
+  #workspaceView .dashboard-card,
+  #workspaceView .feed-module-panel,
+  #workspaceView .report-card {
+    padding: 28px;
+  }
+
+  #workspaceView .page-heading:not(#homePage .page-heading) h1 {
+    font-size: 39px;
+  }
+
+  #workspaceView .page-heading:not(#homePage .page-heading) p {
+    font-size: 15px;
+  }
+
+  #workspaceView .metric-label {
+    font-size: 13px;
+  }
+
+  #workspaceView .metric-value {
+    font-size: clamp(28px, 1.35vw, 36px);
+  }
+
+  #workspaceView .main-content table thead th {
+    font-size: 12px;
+  }
+
+  #workspaceView .main-content table tbody td {
+    font-size: 14px;
+  }
+
+  #homePage .page-heading {
+    min-height: clamp(390px, 17vw, 470px);
+    padding: 48px 54px;
+  }
+
+  #homePage .page-heading h1 {
+    font-size: clamp(48px, 2.2vw, 58px);
+  }
+
+  #homePage .page-heading p {
+    font-size: 16px;
+  }
+
+  #setupView .setup-container {
+    width: min(1220px, calc(100% - 96px));
+  }
+
+  #setupView .setup-form {
+    padding: 42px;
+  }
+}
+
+/* Very wide 4K+ displays: prevent the interface becoming too spread out. */
+@media (min-width: 3200px) {
+  #workspaceView .main-content {
+    width: min(2400px, calc(100vw - var(--sidebar-width) - 128px));
+    max-width: 2400px;
+    margin-left: max(var(--sidebar-width), calc(var(--sidebar-width) + (100vw - var(--sidebar-width) - 2400px) / 2));
+    padding: 54px 68px 124px;
+  }
+}
+
+/* Tablet and phone layouts: preserve compact navigation without shrinking text. */
+@media (max-width: 1100px) {
+  #workspaceView .main-content {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+
+  #workspaceView .content-panel,
+  #workspaceView .dashboard-card,
+  #workspaceView .feed-module-panel,
+  #workspaceView .report-card {
+    padding: 18px;
+  }
+}
+
+@media (max-width: 760px) {
+  body {
+    font-size: 14px;
+  }
+
+  #workspaceView .main-content {
+    width: 100%;
+    max-width: none;
+    margin-left: 0;
+    padding: 18px 15px 104px;
+  }
+
+  #workspaceView .page-heading:not(#homePage .page-heading) h1 {
+    font-size: clamp(25px, 6vw, 31px);
+  }
+
+  #workspaceView .page-heading:not(#homePage .page-heading) p {
+    font-size: 13px;
+  }
+
+  #workspaceView .main-content table th,
+  #workspaceView .main-content table td {
+    padding: 9px 10px;
+  }
+
+  #workspaceView .main-content table tbody td {
+    font-size: 12px;
+  }
+
+  #workspaceView .main-content input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  #workspaceView .main-content select,
+  #workspaceView .main-content textarea,
+  #setupView input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  #setupView select,
+  #setupView textarea {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  #homePage .page-heading {
+    min-height: 265px;
+    padding: 26px 21px;
+  }
+
+  #homePage .page-heading h1 {
+    font-size: clamp(27px, 7.5vw, 36px);
+  }
+
+  #setupView .setup-container {
+    width: min(100% - 28px, 720px);
+    margin-top: 24px;
+  }
+
+  #setupView .setup-form {
+    padding: 20px 16px;
+  }
+}
+
+@media (max-width: 420px) {
+  #workspaceView .main-content {
+    padding-left: 11px;
+    padding-right: 11px;
+  }
+
+  #workspaceView .content-panel,
+  #workspaceView .dashboard-card,
+  #workspaceView .feed-module-panel,
+  #workspaceView .report-card {
+    padding: 15px;
+  }
+
+  #workspaceView .main-content table th,
+  #workspaceView .main-content table td {
+    padding: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #workspaceView *,
+  #setupView * {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
