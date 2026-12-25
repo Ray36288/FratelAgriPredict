@@ -32,7 +32,7 @@
       "background:#ffffff",
       "color:#203329",
       "font-family:Arial,Helvetica,sans-serif",
-      "z-index:-1",
+      "z-index:0",
       "pointer-events:none"
     ].join(";");
 
