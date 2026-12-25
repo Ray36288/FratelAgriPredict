@@ -8,6 +8,7 @@ const feedUI = await readFile(new URL("../broiler-feed-ui.js", import.meta.url),
 const feedEngine = await readFile(new URL("../broiler-feed.js", import.meta.url), "utf8");
 const cloudData = await readFile(new URL("../cloud-data.js", import.meta.url), "utf8");
 const portfolio = await readFile(new URL("../farm-portfolio.js", import.meta.url), "utf8");
+const overviewAnalytics = await readFile(new URL("../broiler-overview-analytics.js", import.meta.url), "utf8");
 
 test("Daily Records requires an existing allocation and writes to the canonical feed ledger", () => {
   assert.ok(dashboard.includes('["allocationId", "Batch allocation", "select", "required", []]'));
@@ -97,4 +98,27 @@ test("stock movement persistence skips zero tombstones and enforces database pre
   assert.match(feed, /Stock movement quantity must be at least 0\.001/);
   assert.match(feed, /Stock reversal for voided purchase/);
   assert.doesNotMatch(feed, /movement\.quantity = 0/);
+});
+
+test("Overview selects the latest valid current-weight record using normalized dates", () => {
+  assert.match(dashboard, /number\(record\.averageWeight\) > 0 && isoDate\(record\.date\)/);
+  assert.match(dashboard, /isoDate\(a\.date\)\.localeCompare\(isoDate\(b\.date\)\)/);
+  assert.match(dashboard, /const latestWeight = weights\.length/);
+  assert.match(dashboard, /\$\("#latestWeight"\)\.textContent = stats\.latestWeight/);
+  assert.doesNotMatch(dashboard, /\\\\d\{4\}-\\\\d\{2\}-\\\\d\{2\}/);
+});
+
+test("Overview financial trend includes actual Feed Management purchase payments without duplicating allocated feed consumption", () => {
+  assert.match(overviewAnalytics, /function feedPurchasePaymentTransactions\(\)/);
+  assert.match(overviewAnalytics, /purchase\.payments/);
+  assert.match(overviewAnalytics, /payment\.date \|\| purchase\.date/);
+  assert.match(overviewAnalytics, /purchase\.paidAmount/);
+  assert.match(overviewAnalytics, /purchase\.voidedAt/);
+  assert.match(overviewAnalytics, /transactions\.push\(\.\.\.feedPurchasePaymentTransactions\(\)\)/);
+  assert.match(overviewAnalytics, /!\["feed-management", "feed-consumption"\]\.includes\(String\(record\.source \|\| ""\)\)/);
+  assert.match(dashboard, /function feedManagementPayments\(\)/);
+  assert.match(dashboard, /\$\("#feedManagementPayments"\)\.textContent = money\(feedManagementPayments\(\)\)/);
+  assert.match(dashboardHtml, /id="feedManagementPayments"/);
+  assert.match(dashboardHtml, /payments actually recorded in Feed Management/i);
+  assert.match(dashboard, /agripredict:feed-data-updated/);
 });
