@@ -16,17 +16,24 @@
     const width = orientation === "landscape" ? "297mm" : "210mm";
     const stage = document.createElement("div");
     stage.className = "fratel-pdf-staging";
+    const pageBottom = Math.max(
+      (window.scrollY || 0) + (window.innerHeight || 700),
+      document.documentElement.scrollHeight || 0
+    );
+    stage.setAttribute("aria-hidden", "true");
+    stage.inert = true;
     stage.style.cssText = [
       "position:absolute",
-      "left:-10000px",
-      "top:0",
+      "left:0",
+      "top:" + (pageBottom + 32) + "px",
       "width:" + width,
       "box-sizing:border-box",
       "padding:12mm",
       "background:#ffffff",
       "color:#203329",
       "font-family:Arial,Helvetica,sans-serif",
-      "z-index:-1"
+      "z-index:-1",
+      "pointer-events:none"
     ].join(";");
 
     const style = document.createElement("style");
@@ -76,6 +83,11 @@
           allowTaint: false,
           backgroundColor: "#ffffff",
           logging: false,
+          windowWidth: Math.max(document.documentElement.clientWidth || 0, stage.scrollWidth || 0),
+          windowHeight: Math.max(
+            document.documentElement.clientHeight || 0,
+            stage.offsetTop + stage.scrollHeight + 32
+          ),
           scrollX: 0,
           scrollY: 0
         },
