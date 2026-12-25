@@ -12,7 +12,7 @@ const dashboardCSS=await readFile(new URL("../broiler-display-quality.css",impor
 test("Variables has quick-entry controls, day-to-day keyboard navigation and prominent intake fields",()=>{
   assert.match(dashboard,/id="openFeedIntakeStagesBtn"/);
   assert.match(dashboard,/feed-intake-entry-tip/);
-  assert.match(dashboard,/Press <kbd>Enter<\/kbd> to move to the next day/);
+  assert.match(dashboard,/then press <kbd>Enter<\/kbd> to move to the next day/);
   assert.match(dashboardJS,/\$\("#openFeedIntakeStagesBtn"\)\?\.addEventListener\("click"/);
   assert.match(dashboardJS,/event\.key!=="Enter"/);
   assert.match(dashboardJS,/const targetDay=day\+\(event\.shiftKey\?-1:1\)/);
