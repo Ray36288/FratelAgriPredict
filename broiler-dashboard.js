@@ -2490,7 +2490,7 @@
     renderCurrentPage();
   });
 
-  window.addEventListener("agripredict:feed-data-updated", () => {
+  document.addEventListener("agripredict:feed-data-updated", () => {
     if (!$("#workspaceView")?.hidden) renderDashboard();
   });
 
