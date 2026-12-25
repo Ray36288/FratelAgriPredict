@@ -22,6 +22,13 @@ test("Variables has quick-entry controls, day-to-day keyboard navigation and pro
   assert.match(dashboardCSS,/min-height: 46px/);
 });
 
+test("Variables intake cloud saves do not rebuild the active grid or reset its scroll position",()=>{
+  assert.match(dashboardJS,/function saveData\(options = \{\}\)/);
+  assert.match(dashboardJS,/if \(!options\.skipUpdateEvent\) \{/);
+  assert.match(dashboardJS,/await saveData\(\{skipUpdateEvent:true\}\)/);
+  assert.match(dashboardJS,/document\.dispatchEvent\(new CustomEvent\("agripredict:broiler-data-updated"\)\)/);
+});
+
 test("the standalone Feed Planner is removed from the Broiler dashboard",()=>{
   assert.doesNotMatch(dashboard,/data-view="feed-planner"|Feed Planner|feedPlannerPage/);
   assert.doesNotMatch(dashboard,/broiler-workbook-engine\.js|broiler-workbook-intelligence\.js/);

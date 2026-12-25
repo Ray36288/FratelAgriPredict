@@ -300,7 +300,7 @@
 
   let cloudSaveQueue = Promise.resolve();
 
-  function saveData() {
+  function saveData(options = {}) {
     const task = cloudSaveQueue.catch(() => {}).then(async () => {
       if (!window.FratelCloud) throw new Error("The cloud data service is not loaded.");
       const { user } = await window.FratelCloud.ready();
@@ -313,7 +313,12 @@
         batch.cloudId = saved.cloudId;
         batch.ownerId = user.id;
       }
-      document.dispatchEvent(new CustomEvent("agripredict:broiler-data-updated"));
+      // Intake edits already update their own calculation cells in-place.
+      // Suppress the global refresh for that save so the Variables grid keeps
+      // its current focus and scroll position while the cloud confirms it.
+      if (!options.skipUpdateEvent) {
+        document.dispatchEvent(new CustomEvent("agripredict:broiler-data-updated"));
+      }
       return true;
     });
     cloudSaveQueue = task;
@@ -2027,7 +2032,7 @@
       // Predictions will mark forecasts with missing days as incomplete.
       batch.dailyFeedIntakeKgPerBird=feedIntakeProfile(batch);
       $("#feedIntakeProfileStatus").textContent=automatic?"Saving daily intake values to the cloud…":"Saving intake curve to the cloud…";
-      await saveData();
+      await saveData({skipUpdateEvent:true});
       if(getBatch()?.id===batchId){
         $("#feedIntakeProfileStatus").textContent=automatic
           ?"Daily intake values saved to Supabase."
