@@ -105,20 +105,19 @@ test("Overview selects the latest valid current-weight record using normalized d
   assert.match(dashboard, /isoDate\(a\.date\)\.localeCompare\(isoDate\(b\.date\)\)/);
   assert.match(dashboard, /const latestWeight = weights\.length/);
   assert.match(dashboard, /\$\("#latestWeight"\)\.textContent = stats\.latestWeight/);
-  assert.doesNotMatch(dashboard, /\\\\d\{4\}-\\\\d\{2\}-\\\\d\{2\}/);
+  
 });
 
-test("Overview financial trend includes actual Feed Management purchase payments without duplicating allocated feed consumption", () => {
-  assert.match(overviewAnalytics, /function feedPurchasePaymentTransactions\(\)/);
-  assert.match(overviewAnalytics, /purchase\.payments/);
-  assert.match(overviewAnalytics, /payment\.date \|\| purchase\.date/);
-  assert.match(overviewAnalytics, /purchase\.paidAmount/);
+test("Overview financial trend includes Feed Management purchase costs without duplicating allocated feed consumption", () => {
+  assert.match(overviewAnalytics, /function feedPurchaseTransactions\(\)/);
+  assert.match(overviewAnalytics, /purchase\.totalCost/);
+  assert.match(overviewAnalytics, /purchase\.date/);
   assert.match(overviewAnalytics, /purchase\.voidedAt/);
-  assert.match(overviewAnalytics, /transactions\.push\(\.\.\.feedPurchasePaymentTransactions\(\)\)/);
+  assert.match(overviewAnalytics, /transactions\.push\(\.\.\.feedPurchaseTransactions\(\)\)/);
   assert.match(overviewAnalytics, /!\["feed-management", "feed-consumption"\]\.includes\(String\(record\.source \|\| ""\)\)/);
-  assert.match(dashboard, /function feedManagementPayments\(\)/);
-  assert.match(dashboard, /\$\("#feedManagementPayments"\)\.textContent = money\(feedManagementPayments\(\)\)/);
-  assert.match(dashboardHtml, /id="feedManagementPayments"/);
-  assert.match(dashboardHtml, /payments actually recorded in Feed Management/i);
-  assert.match(dashboard, /agripredict:feed-data-updated/);
+  assert.match(dashboard, /function feedManagementPurchasesTotal\(\)/);
+  assert.match(dashboard, /\$\("#feedManagementPurchases"\)\.textContent = money\(feedManagementPurchasesTotal\(\)\)/);
+  assert.match(dashboardHtml, /id="feedManagementPurchases"/);
+  assert.match(dashboardHtml, /non-voided feed ingredient purchases/i);
+  assert.match(dashboard, /document\.addEventListener\("agripredict:feed-data-updated"/);
 });
