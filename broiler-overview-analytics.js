@@ -233,7 +233,7 @@
 
   function svgFinancialChart(rows, grouping) {
     if (!rows.some(row => row.revenue || row.expenses)) {
-      return '<p class="analytics-empty">There are no sales or running costs recorded for this period yet. Add sales, feed consumption and farm expenses to see the comparison.</p>';
+      return '<p class="analytics-empty">There are no sales or running costs recorded for this period yet. Add sales, farm expenses and Feed Management purchases to see the comparison.</p>';
     }
     const width = 900, height = 340;
     const m = { top: 24, right: 22, bottom: 54, left: 112 };
@@ -298,7 +298,7 @@
     const insight = $("#broilerFinancialTrendInsight");
     if (insight) {
       if (!totals.revenue && !totals.expenses) {
-        insight.textContent = "No money-in or money-out records were found in the selected period.";
+        insight.textContent = "No sales or expense records were found in the selected period.";
       } else if (net > 0) {
         insight.textContent = "In this period, sales were " + money(net) + " higher than the recorded running costs.";
       } else if (net < 0) {
