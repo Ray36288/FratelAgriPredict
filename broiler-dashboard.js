@@ -30,6 +30,25 @@
   const money = value =>
     `UGX ${Math.round(number(value)).toLocaleString("en-UG")}`;
 
+  function feedManagementPayments() {
+    const purchases = window.AgriPredictFeed?.state?.purchases;
+    if (!Array.isArray(purchases)) return 0;
+    return purchases.reduce((total, purchase) => {
+      if (!purchase || purchase.voidedAt) return total;
+      const payments = Array.isArray(purchase.payments)
+        ? purchase.payments.filter(payment => number(payment?.amount) > 0)
+        : [];
+      const paidAmount = payments.length
+        ? payments.reduce((sum, payment) => sum + number(payment.amount), 0)
+        : number(purchase.paidAmount) > 0
+          ? number(purchase.paidAmount)
+          : String(purchase.paymentStatus || "").toLowerCase() === "paid"
+            ? number(purchase.totalCost)
+            : 0;
+      return total + Math.max(0, paidAmount);
+    }, 0);
+  }
+
   const formatNumber = value =>
     number(value).toLocaleString("en-UG", {
       maximumFractionDigits: 2
@@ -446,9 +465,9 @@
       : 0;
 
     const weights = records
-      .filter(record => record.type === "weight" && number(record.averageWeight) > 0 &&
-        /^\\d{4}-\\d{2}-\\d{2}$/.test(String(record.date || "")))
-      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+      .filter(record => record.type === "weight" &&
+        number(record.averageWeight) > 0 && isoDate(record.date))
+      .sort((a, b) => isoDate(a.date).localeCompare(isoDate(b.date)));
 
     const latestWeight = weights.length
       ? weights[weights.length - 1]
@@ -1364,6 +1383,7 @@
     $("#totalCosts").textContent = money(stats.totalCosts);
     $("#totalRevenue").textContent = money(stats.revenue);
     $("#profit").textContent = money(stats.profit);
+    $("#feedManagementPayments").textContent = money(feedManagementPayments());
 
     $("#summaryPlaced").textContent = formatNumber(batch.initialBirds);
     $("#summarySold").textContent = formatNumber(stats.sold);
