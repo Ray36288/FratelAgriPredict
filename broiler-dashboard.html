@@ -12,16 +12,18 @@
   <link rel="stylesheet" href="broiler-fresh-green.css?v=20261129-2">
   <link rel="stylesheet" href="broiler-workbook-intelligence.css?v=20261206-10">
   <link rel="stylesheet" href="broiler-project-calculator.css?v=20261210-5">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+<script src="vendor/html2pdf.bundle.min.js?v=0.10.3" defer></script>
+  <script src="broiler-pdf.js?v=20261225-1" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="supabase-config.js" defer></script>
   <script src="cloud-data.js?v=20261207-1" defer></script>
   <script src="broiler-feed.js?v=20261206-6" defer></script>
-  <script src="broiler-feed-ui.js?v=20261211-1" defer></script>
-  <script src="broiler-dashboard.js?v=20261211-4" defer></script>
+  <script src="broiler-feed-ui.js?v=20261225-1" defer></script>
+  <script src="broiler-dashboard.js?v=20261225-4" defer></script>
   <script src="broiler-overview-analytics.js?v=20261203-2" defer></script>
   <script src="broiler-capex.js?v=20261203-1" defer></script>
 
-  <script src="broiler-project-calculator.js?v=20261211-2" defer></script>
+  <script src="broiler-project-calculator.js?v=20261225-1" defer></script>
   <link rel="icon" type="image/svg+xml" href="images/fratel-favicon.svg">
   <link rel="stylesheet" href="fratel-brand.css">
   <link rel="stylesheet" href="broiler-client-appearance.css?v=20261225-3">
@@ -2233,7 +2235,7 @@
                 <h3>Inventory Report</h3>
                 <p>Raw material and finished feed stock balances.</p>
                 <button type="button" class="btn btn-secondary" data-feed-report="inventory">
-                    Generate Report
+                    Download PDF
                 </button>
             </div>
 
@@ -2241,7 +2243,7 @@
                 <h3>Formulation Report</h3>
                 <p>Ingredient composition, inclusion rates and nutritional analysis.</p>
                 <button type="button" class="btn btn-secondary" data-feed-report="formulation">
-                    Generate Report
+                    Download PDF
                 </button>
             </div>
 
@@ -2249,7 +2251,7 @@
                 <h3>Production Report</h3>
                 <p>Feed production quantities and manufacturing costs.</p>
                 <button type="button" class="btn btn-secondary" data-feed-report="production">
-                    Generate Report
+                    Download PDF
                 </button>
             </div>
 
@@ -2257,7 +2259,7 @@
                 <h3>Batch Consumption Report</h3>
                 <p>Feed issued, consumed and remaining for each batch.</p>
                 <button type="button" class="btn btn-secondary" data-feed-report="consumption">
-                    Generate Report
+                    Download PDF
                 </button>
             </div>
 
@@ -2265,7 +2267,7 @@
                 <h3>Feed Financial Report</h3>
                 <p>Feed expenditure, cost per bird and cost per kilogram of live weight.</p>
                 <button type="button" class="btn btn-secondary" data-feed-report="financial">
-                    Generate Report
+                    Download PDF
                 </button>
             </div>
 
@@ -2273,7 +2275,7 @@
                 <h3>Ingredient Price Report</h3>
                 <p>Historical purchase prices and price movements.</p>
                 <button type="button" class="btn btn-secondary" data-feed-report="prices">
-                    Generate Report
+                    Download PDF
                 </button>
             </div>
 
@@ -2314,7 +2316,7 @@
               <h2>Batch summary</h2>
               <p>Placement details, flock status and lifecycle information.</p>
               <button type="button" class="btn btn-outline" data-report="summary">
-                Generate report
+                Download PDF
               </button>
             </article>
 
@@ -2323,7 +2325,7 @@
               <h2>Daily activity report</h2>
               <p>Feed, weight, mortality, health and expense records.</p>
               <button type="button" class="btn btn-outline" data-report="activities">
-                Generate report
+                Download PDF
               </button>
             </article>
 
@@ -2332,7 +2334,7 @@
               <h2>Growth report</h2>
               <p>Weight measurements and growth performance.</p>
               <button type="button" class="btn btn-outline" data-report="growth">
-                Generate report
+                Download PDF
               </button>
             </article>
 
@@ -2341,7 +2343,7 @@
               <h2>Financial report</h2>
               <p>Expenditure, revenue and financial performance.</p>
               <button type="button" class="btn btn-outline" data-report="financials">
-                Generate report
+                Download PDF
               </button>
             </article>
 
@@ -2362,7 +2364,7 @@
               </button>
 
               <button type="button" class="btn btn-outline" id="printReportBtn">
-                Print report
+                Download PDF
               </button>
             </div>
 
@@ -2485,7 +2487,7 @@
           <section id="pcResults" class="pc-results" hidden aria-live="polite">
             <div class="page-heading pc-results-heading">
               <div><span class="eyebrow">INVESTMENT REPORT</span><h2 id="pcResultTitle">Production investment plan</h2><p id="pcResultDates"></p></div>
-              <div class="pc-actions"><button type="button" class="btn btn-outline" id="pcPrintBtn">Print report</button></div>
+              <div class="pc-actions"><button type="button" class="btn btn-outline" id="pcPrintBtn">Download PDF</button></div>
             </div>
             <div id="pcSummaryCards" class="pc-summary-grid"></div>
             <div id="pcFirstBatchMeta" class="pc-summary-grid pc-first-batch-meta"></div>

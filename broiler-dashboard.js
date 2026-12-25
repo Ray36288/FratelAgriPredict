@@ -2363,12 +2363,38 @@
 
       if (!batch) return notify("Select a batch first.");
 
-      downloadCSV(
-        reportRows(type),
-        `${batch.name.replace(/[^a-z0-9]/gi, "_")}_${type}.csv`
-      );
+      const rows = reportRows(type);
+      const hasHeaderRow = type !== "summary";
+      const headers = hasHeaderRow ? (rows[0] || ["Date", "Details"]) : ["Field", "Value"];
+      const dataRows = hasHeaderRow ? rows.slice(1) : rows;
+      const reportTitles = {
+        summary: "Broiler batch summary",
+        activities: "Broiler daily activity report",
+        growth: "Broiler growth report",
+        financials: "Broiler financial report"
+      };
+      const pdf = window.FratelBroilerPDF;
+      if (!pdf?.downloadTable) {
+        notify("PDF service is unavailable. Check your internet connection and try again.");
+        return;
+      }
 
-      notify("Report generated.");
+      const filename = `${batch.name.replace(/[^a-z0-9]/gi, "_")}_${type}_report.pdf`;
+      button.disabled = true;
+      pdf.downloadTable({
+        title: reportTitles[type] || "Broiler report",
+        subtitle: `Batch: ${batch.name} · Generated: ${formatDate(today())}`,
+        headers,
+        rows: dataRows,
+        filename,
+        orientation: headers.length >= 5 ? "landscape" : "portrait"
+      }).then(() => {
+        notify("PDF report downloaded.");
+      }).catch(error => {
+        notify("Could not create PDF: " + (error?.message || "Please try again."));
+      }).finally(() => {
+        button.disabled = false;
+      });
     });
   });
 
@@ -2385,51 +2411,36 @@
     notify("CSV exported.");
   });
 
-  $("#printReportBtn")?.addEventListener("click", () => {
+  $("#printReportBtn")?.addEventListener("click", async () => {
     const batch = getBatch();
 
     if (!batch) return notify("Select a batch first.");
 
-    const rows = reportRows("summary");
-
-    const reportWindow = window.open("", "_blank");
-
-    if (!reportWindow) {
-      notify("Allow pop-ups to print the report.");
+    const pdf = window.FratelBroilerPDF;
+    if (!pdf?.downloadTable) {
+      notify("PDF service is unavailable. Check your internet connection and try again.");
       return;
     }
 
-    reportWindow.document.write(`
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>FratelAgriPredict Batch Report</title>
-        <style>
-          body{font-family:Arial,sans-serif;padding:35px;color:#26352c}
-          h1{color:#176b43}
-          table{width:100%;border-collapse:collapse;margin-top:25px}
-          td{padding:12px;border-bottom:1px solid #ddd}
-          td:first-child{font-weight:bold;width:40%}
-        </style>
-      </head>
-      <body>
-        <h1>FratelAgriPredict</h1>
-        <h2>Broiler batch report</h2>
-        <p>Generated: ${formatDate(today())}</p>
-        <table>
-          ${rows.map(row => `
-            <tr>
-              <td>${escapeHTML(row[0])}</td>
-              <td>${escapeHTML(row[1])}</td>
-            </tr>
-          `).join("")}
-        </table>
-        <script>window.onload=()=>window.print();<\/script>
-      </body>
-      </html>
-    `);
+    const rows = reportRows("summary");
+    const button = $("#printReportBtn");
+    if (button) button.disabled = true;
 
-    reportWindow.document.close();
+    try {
+      await pdf.downloadTable({
+        title: "Broiler batch report",
+        subtitle: `Batch: ${batch.name} · Generated: ${formatDate(today())}`,
+        headers: ["Field", "Value"],
+        rows,
+        filename: `${batch.name.replace(/[^a-z0-9]/gi, "_")}_batch_summary.pdf`,
+        orientation: "portrait"
+      });
+      notify("Batch report PDF downloaded.");
+    } catch (error) {
+      notify("Could not create PDF: " + (error?.message || "Please try again."));
+    } finally {
+      if (button) button.disabled = false;
+    }
   });
 
   /* =======================================================

@@ -8,6 +8,8 @@ const dashboard=await readFile(new URL("../broiler-dashboard.html",import.meta.u
 const dashboardJS=await readFile(new URL("../broiler-dashboard.js",import.meta.url),"utf8");
 const cloudData=await readFile(new URL("../cloud-data.js",import.meta.url),"utf8");
 const dashboardCSS=await readFile(new URL("../broiler-display-quality.css",import.meta.url),"utf8");
+const projectCalculator=await readFile(new URL("../broiler-project-calculator.js",import.meta.url),"utf8");
+const pdfUtility=await readFile(new URL("../broiler-pdf.js",import.meta.url),"utf8");
 
 test("Variables has quick-entry controls, day-to-day keyboard navigation and prominent intake fields",()=>{
   assert.match(dashboard,/id="openFeedIntakeStagesBtn"/);
@@ -204,4 +206,26 @@ test("Overview shows remaining feed cost from the saved daily intake curve and s
   assert.match(dashboardJS,/remainingFeedCostNode\.textContent = feedSnapshot\?\.remainingFeedCost == null/);
   assert.match(dashboardJS,/estimateBatchFeedRange\(batch, requestedDays, true, true\)/);
   assert.match(dashboardJS,/consumedFeedKg=offset===0\?todayFeedConsumed:0/);
+});
+
+test("all Broiler Management reports download PDFs while explicit CSV exports remain available",()=>{
+  assert.match(dashboard,/html2pdf\.bundle\.min\.js/);
+  assert.match(dashboard,/broiler-pdf\.js/);
+  assert.ok(dashboard.indexOf("html2pdf.bundle.min.js") < dashboard.indexOf("broiler-pdf.js"));
+  assert.ok(dashboard.indexOf("broiler-pdf.js") < dashboard.indexOf("broiler-dashboard.js"));
+  assert.equal((dashboard.match(/data-report="/g)||[]).length,4);
+  assert.equal((dashboard.match(/data-feed-report="/g)||[]).length,6);
+  assert.match(dashboard,/id="printReportBtn">\s*Download PDF/);
+  assert.match(dashboard,/id="pcPrintBtn">Download PDF/);
+  assert.doesNotMatch(dashboardJS,/window\.print|window\.open\(["']/, "Broiler batch reports must not open the print dialog");
+  assert.match(dashboardJS,/pdf\.downloadTable\(/);
+  assert.match(feedUI,/pdf\.downloadTable\(/);
+  assert.doesNotMatch(feedUI,/agripredict_feed_\$\{type\}_report\.csv|text\/csv/);
+  assert.doesNotMatch(projectCalculator,/window\.print/);
+  assert.match(projectCalculator,/pdf\.downloadElement\(/);
+  assert.match(pdfUtility,/window\.html2pdf\(\)\.set\(options\)\.from\(stage\)\.save\(\)/);
+  assert.match(pdfUtility,/function createStage\(/);
+  assert.match(dashboard,/id="exportCsvBtn"/);
+  assert.match(dashboard,/id="capexExportCsvBtn"/);
+  assert.match(dashboardJS,/downloadCSV\(\s*reportRows\("activities"\)/);
 });

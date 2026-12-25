@@ -802,7 +802,7 @@
         out.innerHTML=`<div class="feed-scenario-grid"><div><small>Baseline feed requirement</small><strong>${fmt(baselineFeed)} kg</strong></div><div><small>Scenario feed requirement</small><strong>${fmt(scenarioFeed)} kg</strong></div><div><small>Baseline feed cost</small><strong>${money(baselineCost)}</strong></div><div><small>Scenario feed cost</small><strong>${money(scenarioCost)}</strong></div><div><small>Baseline birds</small><strong>${fmt(birds)}</strong></div><div><small>Scenario birds</small><strong>${fmt(adjustedBirds)}</strong></div><div><small>Baseline indicative revenue</small><strong>${baseRevenue==null?"Not available":money(baseRevenue)}</strong></div><div><small>Scenario indicative revenue</small><strong>${scenarioRevenue==null?"Not available":money(scenarioRevenue)}</strong></div></div><p class="form-help">Illustrative comparison. Baseline feed uses the selected batch's saved daily intake curve and the recorded flock movements. Additional mortality and price changes are scenario assumptions.</p>`;
       }catch(err){out.textContent=err.message;}
     });
-    $$('[data-feed-report]').forEach(btn=>btn.addEventListener("click",()=>{
+    $$('[data-feed-report]').forEach(btn=>btn.addEventListener("click",async()=>{
       const type=btn.dataset.feedReport;
       const out=$("#feedReportOutput");
       if(!out)return;
@@ -815,14 +815,38 @@
         prices:{headers:["Purchase date","Supplier","Ingredient","Quantity (kg)","Unit price (UGX/kg)","Total (UGX)"],rows:state.purchases.map(x=>[x.date,APP.getSupplier(x.supplierId)?.name||"",APP.getIngredient(x.ingredientId)?.name||"",x.quantity,x.unitPrice,x.totalCost])}
       };
       const report=reportMap[type]||reportMap.inventory;
-      const csv=[report.headers,...report.rows].map(row=>row.map(value=>`"${String(value??"").replace(/"/g,'""')}"`).join(",")).join("\\n");
-      const blob=new Blob(["\\uFEFF"+csv],{type:"text/csv;charset=utf-8;"});
-      const url=URL.createObjectURL(blob);
-      const link=document.createElement("a");
-      link.href=url;link.download=`agripredict_feed_${type}_report.csv`;
-      document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);
-      out.innerHTML=`<div class="feed-report-confirmation"><strong>${esc(type)} report generated</strong><p>${report.rows.length} record(s) included. Your CSV download should begin automatically.</p></div>`;
-      notify(`${type.charAt(0).toUpperCase()+type.slice(1)} report generated.`);
+      const pdf=window.FratelBroilerPDF;
+      if(!pdf?.downloadTable){
+        out.innerHTML='<div class="feed-report-confirmation"><strong>PDF service unavailable</strong><p>Check your internet connection and try again. No CSV or print dialog was opened.</p></div>';
+        notify("PDF service is unavailable. Check your internet connection and try again.");
+        return;
+      }
+      const titles={
+        inventory:"Feed inventory report",
+        formulation:"Feed formulation report",
+        production:"Feed production report",
+        consumption:"Feed consumption report",
+        financial:"Feed financial report",
+        prices:"Ingredient price report"
+      };
+      btn.disabled=true;
+      try{
+        await pdf.downloadTable({
+          title:titles[type]||"Broiler feed report",
+          subtitle:"Broiler Feed Management · Generated: "+new Date().toLocaleString("en-UG"),
+          headers:report.headers,
+          rows:report.rows,
+          filename:`FratelAgriPredict_Broiler_Feed_${type}_Report_${new Date().toISOString().slice(0,10)}.pdf`,
+          orientation:report.headers.length>=5?"landscape":"portrait"
+        });
+        out.innerHTML=`<div class="feed-report-confirmation"><strong>${esc(type)} report downloaded as PDF</strong><p>${report.rows.length} record(s) included in the PDF file.</p></div>`;
+        notify(`${type.charAt(0).toUpperCase()+type.slice(1)} PDF report downloaded.`);
+      }catch(error){
+        out.innerHTML=`<div class="feed-report-confirmation"><strong>PDF generation failed</strong><p>${esc(error?.message||"Please try again.")}</p></div>`;
+        notify("Could not create PDF: "+(error?.message||"Please try again."));
+      }finally{
+        btn.disabled=false;
+      }
     }));
     const filterIngredients=()=>{
       const query=($("#ingredientSearch")?.value||"").trim().toLowerCase();
