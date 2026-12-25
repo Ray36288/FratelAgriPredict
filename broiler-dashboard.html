@@ -20,7 +20,7 @@
   <script src="broiler-feed.js?v=20261206-6" defer></script>
   <script src="broiler-feed-ui.js?v=20261225-1" defer></script>
   <script src="broiler-dashboard.js?v=20261225-5" defer></script>
-  <script src="broiler-overview-analytics.js?v=20261203-2" defer></script>
+  <script src="broiler-overview-analytics.js?v=20261225-1" defer></script>
   <script src="broiler-capex.js?v=20261203-1" defer></script>
 
   <script src="broiler-project-calculator.js?v=20261225-1" defer></script>
@@ -897,7 +897,7 @@
               <div id="broilerFinancialTrendChart" class="broiler-svg-chart" aria-live="polite">
                 <p class="empty-state">The comparison will appear after sales and running costs are recorded.</p>
               </div>
-              <p class="analytics-method-note">The difference is sales minus recorded running costs, not final farm profit. It includes recorded chick placement, feed consumed, health costs and other operating expenses. It excludes capital assets and any costs that have not been entered. Ingredient purchases are not counted again when the purchased feed ingredients are later consumed.</p>
+              <p class="analytics-method-note">The difference is sales minus recorded running costs, not final farm profit. It includes recorded chick placement and farm expenses, plus actual purchase payments recorded in Feed Management. Feed Management-linked consumption is not added again when its purchase payment is already counted, avoiding double-counting. Direct feed records remain included; unpaid feed purchase balances and costs not entered in the system are not included as cash outflows.</p>
             </article>
 
             <article class="content-panel broiler-analytics-panel">
