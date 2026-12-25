@@ -786,10 +786,10 @@
                 </div>
 
                 <div class="financial-summary-row">
-                  <span>Feed Management payments (all broiler batches)</span>
-                  <strong id="feedManagementPayments">UGX 0</strong>
+                  <span>Feed Management purchases (all broiler batches)</span>
+                  <strong id="feedManagementPurchases">UGX 0</strong>
                 </div>
-                <small class="form-help">Shows payments actually recorded in Feed Management. Kept separate from batch feed-consumption costs to prevent double-counting.</small>
+                <small class="form-help">Shows the full value of non-voided feed ingredient purchases. Feed-consumption costs are not added again in the financial trend.</small>
 
                 <div class="financial-summary-row">
                   <span>Recorded revenue</span>
@@ -888,8 +888,8 @@
                 </div>
               </div>
               <div class="analytics-kpis">
-                <div><small>Sales received (money in)</small><strong id="broilerTrendRevenue">UGX 0</strong></div>
-                <div><small>Running costs (money out)</small><strong id="broilerTrendExpenses">UGX 0</strong></div>
+                <div><small>Sales received</small><strong id="broilerTrendRevenue">UGX 0</strong></div>
+                <div><small>Recorded running costs</small><strong id="broilerTrendExpenses">UGX 0</strong></div>
                 <div><small>Difference (sales minus costs)</small><strong id="broilerTrendSurplus">UGX 0</strong></div>
               </div>
               <p id="broilerFinancialTrendInsight" class="analytics-insight" aria-live="polite">This summary will explain whether recorded sales were higher or lower than running costs.</p>
@@ -897,7 +897,7 @@
               <div id="broilerFinancialTrendChart" class="broiler-svg-chart" aria-live="polite">
                 <p class="empty-state">The comparison will appear after sales and running costs are recorded.</p>
               </div>
-              <p class="analytics-method-note">The difference is sales minus recorded running costs, not final farm profit. It includes recorded chick placement and farm expenses, plus actual purchase payments recorded in Feed Management. Feed Management-linked consumption is not added again when its purchase payment is already counted, avoiding double-counting. Direct feed records remain included; unpaid feed purchase balances and costs not entered in the system are not included as cash outflows.</p>
+              <p class="analytics-method-note">The difference is sales minus recorded running costs, not final farm profit. It includes recorded chick placement and farm expenses, plus non-voided ingredient purchase totals recorded in Feed Management. Feed Management-linked consumption rows are excluded from the same trend because the purchase cost is already counted. Direct feed records remain included. Payment instalments do not create extra expenses, and unpaid purchase balances remain part of the recorded purchase cost.</p>
             </article>
 
             <article class="content-panel broiler-analytics-panel">
