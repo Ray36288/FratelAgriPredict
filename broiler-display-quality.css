@@ -515,3 +515,123 @@ body {
     transition-duration: .01ms !important;
   }
 }
+
+
+/* Variables — make daily intake a fast, keyboard-friendly data-entry grid. */
+#variablesPage .feed-intake-entry-tip {
+  padding: 12px 15px;
+  margin: 12px 0 14px;
+  border: 1px solid #d5e8dc;
+  border-left: 4px solid #26965a;
+  border-radius: 10px;
+  background: #f4faf6;
+  color: #466052;
+  font-size: 13px;
+  line-height: 1.6;
+}
+#variablesPage .feed-intake-entry-tip kbd {
+  display: inline-block;
+  min-width: 25px;
+  padding: 2px 7px;
+  margin: 0 2px;
+  border: 1px solid #cbd9cf;
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: #fff;
+  color: #234e36;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+}
+#variablesPage .feed-intake-actions {
+  align-items: center;
+  gap: 10px;
+}
+#variablesPage .feed-intake-actions .btn {
+  min-height: 44px;
+  padding: 10px 16px;
+  font-size: 12px;
+}
+#variablesPage .feed-intake-stage > summary {
+  min-height: 54px;
+  padding: 14px 17px;
+  background: #f7faf8;
+}
+#variablesPage .feed-intake-stage > summary strong {
+  color: #234c36;
+  font-size: 14px;
+  font-weight: 850;
+}
+#variablesPage .feed-intake-stage > summary span {
+  color: #64796c;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#variablesPage .feed-intake-stage[open] > summary {
+  border-bottom: 1px solid #e4ece6;
+  background: #eff7f1;
+}
+#variablesPage .feed-intake-stage .table-container {
+  margin: 0 9px 10px;
+}
+#variablesPage .feed-intake-stage input[data-feed-intake-day] {
+  box-sizing: border-box;
+  width: 150px;
+  min-height: 46px;
+  padding: 8px 12px;
+  border: 1px solid #cbded1;
+  border-radius: 9px;
+  background: #fbfefc;
+  color: #174c31;
+  font-size: 16px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  transition: border-color .15s ease, box-shadow .15s ease, background .15s ease;
+}
+#variablesPage .feed-intake-stage input[data-feed-intake-day]:hover {
+  border-color: #91c6a3;
+  background: #fff;
+}
+#variablesPage .feed-intake-stage input[data-feed-intake-day]:focus {
+  border-color: #229b59;
+  outline: none;
+  background: #fff;
+  box-shadow: 0 0 0 4px rgba(34, 155, 89, .16);
+}
+#variablesPage .feed-intake-stage td:nth-child(2) {
+  min-width: 165px;
+  background: #fbfefc;
+}
+#variablesPage .feed-intake-stage table th {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+#variablesPage .feed-intake-stage table tbody tr:focus-within {
+  background: #eef8f1;
+}
+#variablesPage .feed-intake-stage table tbody tr:focus-within td {
+  background: #eef8f1;
+}
+#variablesPage #feedIntakeProfileStatus {
+  min-height: 24px;
+  padding: 8px 0;
+  font-size: 13px;
+}
+@media (max-width: 760px) {
+  #variablesPage .feed-intake-entry-tip {
+    font-size: 12px;
+  }
+  #variablesPage .feed-intake-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+  #variablesPage .feed-intake-actions .btn {
+    width: 100%;
+  }
+  #variablesPage .feed-intake-stage input[data-feed-intake-day] {
+    width: 138px;
+    min-height: 46px;
+  }
+}
