@@ -104,6 +104,48 @@
     return result;
   }
 
+  function feedPurchasePaymentTransactions() {
+    const feed = readFeedState();
+    const ingredients = Array.isArray(feed.ingredients) ? feed.ingredients : [];
+    const purchases = Array.isArray(feed.purchases) ? feed.purchases : [];
+    const transactions = [];
+
+    purchases.filter(purchase => purchase && !purchase.voidedAt).forEach(purchase => {
+      const ingredient = ingredients.find(item => item.id === purchase.ingredientId);
+      const description = "Feed Management · " +
+        (ingredient?.name || "ingredient purchase") +
+        (purchase.invoiceNumber ? " · " + purchase.invoiceNumber : "");
+      const payments = Array.isArray(purchase.payments)
+        ? purchase.payments.filter(payment => number(payment?.amount) > 0)
+        : [];
+
+      if (payments.length) {
+        payments.forEach(payment => {
+          const amount = number(payment.amount);
+          const date = String(payment.date || purchase.date || "").slice(0, 10);
+          if (amount > 0 && parseISO(date)) {
+            transactions.push({ date, type: "expense", amount, description });
+          }
+        });
+        return;
+      }
+
+      // Backward compatibility for older purchase records that kept the paid
+      // total but did not preserve individual payment rows in the browser state.
+      const paidAmount = number(purchase.paidAmount) > 0
+        ? number(purchase.paidAmount)
+        : String(purchase.paymentStatus || "").toLowerCase() === "paid"
+          ? number(purchase.totalCost)
+          : 0;
+      const date = String(purchase.date || "").slice(0, 10);
+      if (paidAmount > 0 && parseISO(date)) {
+        transactions.push({ date, type: "expense", amount: paidAmount, description });
+      }
+    });
+
+    return transactions;
+  }
+
   function financialTransactions() {
     const transactions = [];
     readBatches().forEach(batch => {
@@ -127,12 +169,17 @@
         } else if (record.type === "health") {
           const amount = number(record.cost);
           if (amount > 0) transactions.push({ date, type: "expense", amount });
-        } else if (record.type === "feed") {
+        } else if (record.type === "feed" &&
+          !["feed-management", "feed-consumption"].includes(String(record.source || ""))) {
+          // Direct farm feed logs remain in the batch cash-cost series.
+          // Feed Management-linked consumption is represented by the actual
+          // purchase payments below, so the same feed is not counted twice.
           const amount = number(record.totalCost) || number(record.quantity) * number(record.unitPrice);
           if (amount > 0) transactions.push({ date, type: "expense", amount });
         }
       });
     });
+    transactions.push(...feedPurchasePaymentTransactions());
     return transactions;
   }
 
