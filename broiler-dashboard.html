@@ -25,7 +25,7 @@
   <link rel="icon" type="image/svg+xml" href="images/fratel-favicon.svg">
   <link rel="stylesheet" href="fratel-brand.css">
   <link rel="stylesheet" href="broiler-client-appearance.css?v=20261225-3">
-  <link rel="stylesheet" href="broiler-display-quality.css?v=20261225-1">
+  <link rel="stylesheet" href="broiler-display-quality.css?v=20261225-2">
 </head>
 
 <body>
@@ -1044,9 +1044,11 @@
               </div>
             </div>
             <div class="form-actions feed-intake-actions">
+              <button type="button" class="btn btn-outline" id="openFeedIntakeStagesBtn">Show all days</button>
               <button type="button" class="btn btn-outline" id="resetFeedIntakeProfileBtn">Clear intake values</button>
               <button type="button" class="btn btn-primary" id="saveFeedIntakeProfileBtn">Save intake curve</button>
             </div>
+            <p class="feed-intake-entry-tip"><strong>Quick entry:</strong> Type the daily kg per bird value, then press <kbd>Enter</kbd> to move to the next day. The next stage opens automatically. Press <kbd>Shift</kbd> + <kbd>Enter</kbd> to go back.</p>
             <p id="feedIntakeProfileStatus" class="form-help" role="status">No sample intake values are preloaded. Enter the farmer's actual daily values.</p>
             <div id="feedIntakeStages" class="feed-intake-stages">
               <p class="empty-message">Daily intake stages will appear here.</p>
