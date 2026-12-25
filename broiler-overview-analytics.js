@@ -104,43 +104,25 @@
     return result;
   }
 
-  function feedPurchasePaymentTransactions() {
+  function feedPurchaseTransactions() {
     const feed = readFeedState();
     const ingredients = Array.isArray(feed.ingredients) ? feed.ingredients : [];
     const purchases = Array.isArray(feed.purchases) ? feed.purchases : [];
     const transactions = [];
 
     purchases.filter(purchase => purchase && !purchase.voidedAt).forEach(purchase => {
+      const amount = number(purchase.totalCost);
+      const date = String(purchase.date || "").slice(0, 10);
+      if (!(amount > 0) || !parseISO(date)) return;
+
       const ingredient = ingredients.find(item => item.id === purchase.ingredientId);
       const description = "Feed Management · " +
         (ingredient?.name || "ingredient purchase") +
         (purchase.invoiceNumber ? " · " + purchase.invoiceNumber : "");
-      const payments = Array.isArray(purchase.payments)
-        ? purchase.payments.filter(payment => number(payment?.amount) > 0)
-        : [];
 
-      if (payments.length) {
-        payments.forEach(payment => {
-          const amount = number(payment.amount);
-          const date = String(payment.date || purchase.date || "").slice(0, 10);
-          if (amount > 0 && parseISO(date)) {
-            transactions.push({ date, type: "expense", amount, description });
-          }
-        });
-        return;
-      }
-
-      // Backward compatibility for older purchase records that kept the paid
-      // total but did not preserve individual payment rows in the browser state.
-      const paidAmount = number(purchase.paidAmount) > 0
-        ? number(purchase.paidAmount)
-        : String(purchase.paymentStatus || "").toLowerCase() === "paid"
-          ? number(purchase.totalCost)
-          : 0;
-      const date = String(purchase.date || "").slice(0, 10);
-      if (paidAmount > 0 && parseISO(date)) {
-        transactions.push({ date, type: "expense", amount: paidAmount, description });
-      }
+      // The purchase is counted once on its purchase date. Later payment
+      // instalments are settlements of this purchase, not new expenses.
+      transactions.push({ date, type: "expense", amount, description });
     });
 
     return transactions;
@@ -179,7 +161,7 @@
         }
       });
     });
-    transactions.push(...feedPurchasePaymentTransactions());
+    transactions.push(...feedPurchaseTransactions());
     return transactions;
   }
 
@@ -291,8 +273,8 @@
         escapeHTML(titlePrefix + row.label + " · Running costs: " + money(row.expenses)) + '</title></rect>';
     }).join("");
     return '<div class="broiler-chart-legend">' +
-      '<span><i style="background:#159765"></i>Sales received (money in)</span>' +
-      '<span><i style="background:#e18a32"></i>Running costs (money out)</span>' +
+      '<span><i style="background:#159765"></i>Sales received</span>' +
+      '<span><i style="background:#e18a32"></i>Recorded running costs</span>' +
       '</div><svg class="broiler-financial-svg" viewBox="0 0 ' + width + ' ' + height +
       '" role="img" aria-label="Grouped bar chart comparing sales received and running costs in UGX by ' + escapeHTML(grouping) + '">' +
       '<text x="16" y="16" font-size="11" font-weight="700" fill="#52645a">Amount (UGX)</text>' +
