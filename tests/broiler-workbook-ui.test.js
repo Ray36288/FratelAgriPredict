@@ -7,6 +7,20 @@ const feedEngine=await readFile(new URL("../broiler-feed.js",import.meta.url),"u
 const dashboard=await readFile(new URL("../broiler-dashboard.html",import.meta.url),"utf8");
 const dashboardJS=await readFile(new URL("../broiler-dashboard.js",import.meta.url),"utf8");
 const cloudData=await readFile(new URL("../cloud-data.js",import.meta.url),"utf8");
+const dashboardCSS=await readFile(new URL("../broiler-display-quality.css",import.meta.url),"utf8");
+
+test("Variables has quick-entry controls, day-to-day keyboard navigation and prominent intake fields",()=>{
+  assert.match(dashboard,/id="openFeedIntakeStagesBtn"/);
+  assert.match(dashboard,/feed-intake-entry-tip/);
+  assert.match(dashboard,/Press <kbd>Enter<\/kbd> to move to the next day/);
+  assert.match(dashboardJS,/\$\("#openFeedIntakeStagesBtn"\)\?\.addEventListener\("click"/);
+  assert.match(dashboardJS,/event\.key!=="Enter"/);
+  assert.match(dashboardJS,/const targetDay=day\+\(event\.shiftKey\?-1:1\)/);
+  assert.match(dashboardJS,/if\(stage\)stage\.open=true/);
+  assert.match(dashboardJS,/target\.scrollIntoView\(\{block:"nearest",inline:"nearest"\}\)/);
+  assert.match(dashboardCSS,/width: 150px/);
+  assert.match(dashboardCSS,/min-height: 46px/);
+});
 
 test("the standalone Feed Planner is removed from the Broiler dashboard",()=>{
   assert.doesNotMatch(dashboard,/data-view="feed-planner"|Feed Planner|feedPlannerPage/);
