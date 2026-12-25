@@ -1987,8 +1987,9 @@
           '<td data-feed-intake-daily-cost="'+day+'">'+(intake==null?"—":dailyCost==null?"Not available":money(dailyCost))+'</td>'+
         '</tr>');
       }
+      const entered=profile.slice(stage.startDay-1,Math.min(stage.endDay??profile.length,profile.length)).filter(value=>Number.isFinite(value)&&value>0).length;
       return '<details class="feed-intake-stage" '+(stageIndex===0?"open":"")+'>'+
-        '<summary><strong>'+stage.name+'</strong><span>'+stage.rangeLabel+'</span></summary>'+
+        '<summary><strong>'+stage.name+'</strong><span>'+stage.rangeLabel+' · '+entered+'/'+rows.length+' days entered</span></summary>'+
         '<div class="table-container"><table><thead><tr><th>Flock age</th><th>Daily intake (kg/bird)</th><th>Equivalent (g/bird/day)</th><th>Live birds (automatic)</th><th>Daily feed for live flock (kg)</th><th>Cost per day (UGX)</th></tr></thead><tbody>'+rows.join("")+'</tbody></table></div>'+
       '</details>';
     }).join("");
@@ -2062,6 +2063,38 @@
     batch.dailyFeedIntakeKgPerBird=Array(feedIntakeProfile(batch).length).fill(null);
     renderFeedIntakeProfile(batch);
     $("#feedIntakeProfileStatus").textContent="All intake values cleared. Enter actual daily intake values and save the curve.";
+  });
+
+  // Expose all age bands at once and move focus to the first unfilled day.
+  $("#openFeedIntakeStagesBtn")?.addEventListener("click",()=>{
+    const stages=Array.from(document.querySelectorAll("#feedIntakeStages .feed-intake-stage"));
+    if(!stages.length)return;
+    stages.forEach(stage=>{stage.open=true;});
+    const inputs=Array.from(document.querySelectorAll("#feedIntakeStages [data-feed-intake-day]"));
+    const target=inputs.find(input=>String(input.value||"").trim()==="")||inputs[0];
+    if(target){
+      target.focus();
+      target.select?.();
+      target.scrollIntoView({block:"nearest",inline:"nearest"});
+    }
+  });
+
+  // Enter advances through the 50-day intake curve; Shift+Enter moves back.
+  // If the next day belongs to a collapsed age band, open that band first.
+  document.addEventListener("keydown",event=>{
+    if(event.key!=="Enter"||event.altKey||event.ctrlKey||event.metaKey)return;
+    const input=event.target.closest?.("[data-feed-intake-day]");
+    if(!input)return;
+    const day=Number(input.dataset.feedIntakeDay);
+    const targetDay=day+(event.shiftKey?-1:1);
+    const target=document.querySelector('[data-feed-intake-day="'+targetDay+'"]');
+    if(!target)return;
+    event.preventDefault();
+    const stage=target.closest(".feed-intake-stage");
+    if(stage)stage.open=true;
+    target.focus();
+    target.select?.();
+    target.scrollIntoView({block:"nearest",inline:"nearest"});
   });
 
   document.addEventListener("input",event=>{
