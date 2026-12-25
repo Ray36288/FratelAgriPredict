@@ -30,22 +30,12 @@
   const money = value =>
     `UGX ${Math.round(number(value)).toLocaleString("en-UG")}`;
 
-  function feedManagementPayments() {
+  function feedManagementPurchasesTotal() {
     const purchases = window.AgriPredictFeed?.state?.purchases;
     if (!Array.isArray(purchases)) return 0;
     return purchases.reduce((total, purchase) => {
       if (!purchase || purchase.voidedAt) return total;
-      const payments = Array.isArray(purchase.payments)
-        ? purchase.payments.filter(payment => number(payment?.amount) > 0)
-        : [];
-      const paidAmount = payments.length
-        ? payments.reduce((sum, payment) => sum + number(payment.amount), 0)
-        : number(purchase.paidAmount) > 0
-          ? number(purchase.paidAmount)
-          : String(purchase.paymentStatus || "").toLowerCase() === "paid"
-            ? number(purchase.totalCost)
-            : 0;
-      return total + Math.max(0, paidAmount);
+      return total + Math.max(0, number(purchase.totalCost));
     }, 0);
   }
 
@@ -1383,7 +1373,7 @@
     $("#totalCosts").textContent = money(stats.totalCosts);
     $("#totalRevenue").textContent = money(stats.revenue);
     $("#profit").textContent = money(stats.profit);
-    $("#feedManagementPayments").textContent = money(feedManagementPayments());
+    $("#feedManagementPurchases").textContent = money(feedManagementPurchasesTotal());
 
     $("#summaryPlaced").textContent = formatNumber(batch.initialBirds);
     $("#summarySold").textContent = formatNumber(stats.sold);
