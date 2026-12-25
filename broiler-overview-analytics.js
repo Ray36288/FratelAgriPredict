@@ -104,6 +104,30 @@
     return result;
   }
 
+  function feedPurchaseTransactions() {
+    const feed = readFeedState();
+    const ingredients = Array.isArray(feed.ingredients) ? feed.ingredients : [];
+    const purchases = Array.isArray(feed.purchases) ? feed.purchases : [];
+    const transactions = [];
+
+    purchases.filter(purchase => purchase && !purchase.voidedAt).forEach(purchase => {
+      const amount = number(purchase.totalCost);
+      const date = String(purchase.date || "").slice(0, 10);
+      if (!(amount > 0) || !parseISO(date)) return;
+
+      const ingredient = ingredients.find(item => item.id === purchase.ingredientId);
+      const description = "Feed Management · " +
+        (ingredient?.name || "ingredient purchase") +
+        (purchase.invoiceNumber ? " · " + purchase.invoiceNumber : "");
+
+      // The purchase is counted once on its purchase date. Later payment
+      // instalments are settlements of this purchase, not new expenses.
+      transactions.push({ date, type: "expense", amount, description });
+    });
+
+    return transactions;
+  }
+
   function financialTransactions() {
     const transactions = [];
     readBatches().forEach(batch => {
@@ -127,12 +151,17 @@
         } else if (record.type === "health") {
           const amount = number(record.cost);
           if (amount > 0) transactions.push({ date, type: "expense", amount });
-        } else if (record.type === "feed") {
+        } else if (record.type === "feed" &&
+          !["feed-management", "feed-consumption"].includes(String(record.source || ""))) {
+          // Direct farm feed logs remain in the batch cash-cost series.
+          // Feed Management-linked consumption is represented by the actual
+          // purchase payments below, so the same feed is not counted twice.
           const amount = number(record.totalCost) || number(record.quantity) * number(record.unitPrice);
           if (amount > 0) transactions.push({ date, type: "expense", amount });
         }
       });
     });
+    transactions.push(...feedPurchaseTransactions());
     return transactions;
   }
 
@@ -204,7 +233,7 @@
 
   function svgFinancialChart(rows, grouping) {
     if (!rows.some(row => row.revenue || row.expenses)) {
-      return '<p class="analytics-empty">There are no sales or running costs recorded for this period yet. Add sales, feed consumption and farm expenses to see the comparison.</p>';
+      return '<p class="analytics-empty">There are no sales or running costs recorded for this period yet. Add sales, farm expenses and Feed Management purchases to see the comparison.</p>';
     }
     const width = 900, height = 340;
     const m = { top: 24, right: 22, bottom: 54, left: 112 };
@@ -244,8 +273,8 @@
         escapeHTML(titlePrefix + row.label + " · Running costs: " + money(row.expenses)) + '</title></rect>';
     }).join("");
     return '<div class="broiler-chart-legend">' +
-      '<span><i style="background:#159765"></i>Sales received (money in)</span>' +
-      '<span><i style="background:#e18a32"></i>Running costs (money out)</span>' +
+      '<span><i style="background:#159765"></i>Sales received</span>' +
+      '<span><i style="background:#e18a32"></i>Recorded running costs</span>' +
       '</div><svg class="broiler-financial-svg" viewBox="0 0 ' + width + ' ' + height +
       '" role="img" aria-label="Grouped bar chart comparing sales received and running costs in UGX by ' + escapeHTML(grouping) + '">' +
       '<text x="16" y="16" font-size="11" font-weight="700" fill="#52645a">Amount (UGX)</text>' +
@@ -269,7 +298,7 @@
     const insight = $("#broilerFinancialTrendInsight");
     if (insight) {
       if (!totals.revenue && !totals.expenses) {
-        insight.textContent = "No money-in or money-out records were found in the selected period.";
+        insight.textContent = "No sales or expense records were found in the selected period.";
       } else if (net > 0) {
         insight.textContent = "In this period, sales were " + money(net) + " higher than the recorded running costs.";
       } else if (net < 0) {

@@ -30,6 +30,15 @@
   const money = value =>
     `UGX ${Math.round(number(value)).toLocaleString("en-UG")}`;
 
+  function feedManagementPurchasesTotal() {
+    const purchases = window.AgriPredictFeed?.state?.purchases;
+    if (!Array.isArray(purchases)) return 0;
+    return purchases.reduce((total, purchase) => {
+      if (!purchase || purchase.voidedAt) return total;
+      return total + Math.max(0, number(purchase.totalCost));
+    }, 0);
+  }
+
   const formatNumber = value =>
     number(value).toLocaleString("en-UG", {
       maximumFractionDigits: 2
@@ -446,9 +455,9 @@
       : 0;
 
     const weights = records
-      .filter(record => record.type === "weight" && number(record.averageWeight) > 0 &&
-        /^\\d{4}-\\d{2}-\\d{2}$/.test(String(record.date || "")))
-      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+      .filter(record => record.type === "weight" &&
+        number(record.averageWeight) > 0 && isoDate(record.date))
+      .sort((a, b) => isoDate(a.date).localeCompare(isoDate(b.date)));
 
     const latestWeight = weights.length
       ? weights[weights.length - 1]
@@ -1364,6 +1373,7 @@
     $("#totalCosts").textContent = money(stats.totalCosts);
     $("#totalRevenue").textContent = money(stats.revenue);
     $("#profit").textContent = money(stats.profit);
+    $("#feedManagementPurchases").textContent = money(feedManagementPurchasesTotal());
 
     $("#summaryPlaced").textContent = formatNumber(batch.initialBirds);
     $("#summarySold").textContent = formatNumber(stats.sold);
@@ -2470,7 +2480,7 @@
     renderCurrentPage();
   });
 
-  window.addEventListener("agripredict:feed-data-updated", () => {
+  document.addEventListener("agripredict:feed-data-updated", () => {
     if (!$("#workspaceView")?.hidden) renderDashboard();
   });
 

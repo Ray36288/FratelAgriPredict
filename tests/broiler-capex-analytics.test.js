@@ -23,23 +23,24 @@ test("Broiler Overview graphs use plain-language controls and reading guides", (
   assert.ok(dashboardHtml.includes("Green"));
   assert.ok(dashboardHtml.includes("Orange"));
   assert.ok(!dashboardHtml.includes('id="broilerFinanceGrouping"'), "The extra grouping control should be removed.");
-  assert.ok(analyticsSource.includes("Sales received (money in)"));
-  assert.ok(analyticsSource.includes("Running costs (money out)"));
+  assert.ok(analyticsSource.includes("Sales received"));
+  assert.ok(analyticsSource.includes("Recorded running costs"));
   assert.ok(analyticsSource.includes("The highest ingredient spend is"));
 });
 
-test("financial analysis derives operating costs from consumed feed, not ingredient purchases", () => {
+test("financial analysis includes Feed Management purchases once and excludes duplicate consumption mirrors", () => {
   assert.ok(analyticsSource.includes("function financialTransactions()"));
   assert.ok(analyticsSource.includes('if (record.type === "sale")'));
-  assert.ok(analyticsSource.includes('} else if (record.type === "feed")'));
-  assert.ok(analyticsSource.includes("number(record.quantity) * number(record.unitPrice)"));
-  assert.ok(analyticsSource.includes("function ingredientAnalysis()"));
+  assert.ok(analyticsSource.includes("function feedPurchaseTransactions()"));
   assert.ok(analyticsSource.includes("purchase.totalCost"));
-  assert.ok(dashboardHtml.includes("Ingredient purchases are not counted again when"));
-  assert.ok(dashboardHtml.includes("It excludes capital assets"));
+  assert.ok(analyticsSource.includes('!["feed-management", "feed-consumption"].includes(String(record.source || ""))'));
+  assert.ok(analyticsSource.includes("transactions.push(...feedPurchaseTransactions())"));
+  assert.ok(analyticsSource.includes("function ingredientAnalysis()"));
+  assert.ok(dashboardHtml.includes("non-voided ingredient purchase totals recorded in Feed Management"));
+  assert.ok(dashboardHtml.includes("Feed Management-linked consumption rows are excluded"));
 });
 
-test("financial graph uses canonical feed quantities and allocation costs", () => {
+test("financial graph counts Feed Management purchase costs once and excludes consumption mirrors", () => {
   const elements = new Map();
   const element = (id, value = "") => {
     if (!elements.has(id)) elements.set(id, { value, innerHTML: "", textContent: "", classList: { toggle() {} }, addEventListener() {} });
@@ -84,13 +85,13 @@ test("financial graph uses canonical feed quantities and allocation costs", () =
   window.addEventListener = () => {};
   vm.runInNewContext(analyticsSource, { window, document, console, Date, Math, Map, Set, String, Number, Array, Object, Boolean });
   const graph = element("#broilerFinancialTrendChart").innerHTML;
-  assert.ok(graph.includes("Sales received (money in)"));
-  assert.ok(graph.includes("Running costs (money out)"));
+  assert.ok(graph.includes("Sales received"));
+  assert.ok(graph.includes("Recorded running costs"));
   assert.ok(graph.includes("<rect"));
   assert.ok(!graph.includes("<polyline"), "The difficult three-line graph should be replaced by simple bars.");
   assert.equal(element("#broilerTrendRevenue").textContent, "UGX 250,000");
-  assert.equal(element("#broilerTrendExpenses").textContent, "UGX 67,000");
-  assert.equal(element("#broilerTrendSurplus").textContent, "UGX 183,000");
+  assert.equal(element("#broilerTrendExpenses").textContent, "UGX 225,000");
+  assert.equal(element("#broilerTrendSurplus").textContent, "UGX 25,000");
 });
 
 test("ingredient analysis ranks spend and computes weighted landed cost per kg", () => {

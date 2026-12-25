@@ -19,8 +19,8 @@
   <script src="cloud-data.js?v=20261207-1" defer></script>
   <script src="broiler-feed.js?v=20261206-6" defer></script>
   <script src="broiler-feed-ui.js?v=20261225-1" defer></script>
-  <script src="broiler-dashboard.js?v=20261225-4" defer></script>
-  <script src="broiler-overview-analytics.js?v=20261203-2" defer></script>
+  <script src="broiler-dashboard.js?v=20261225-5" defer></script>
+  <script src="broiler-overview-analytics.js?v=20261225-1" defer></script>
   <script src="broiler-capex.js?v=20261203-1" defer></script>
 
   <script src="broiler-project-calculator.js?v=20261225-1" defer></script>
@@ -786,6 +786,12 @@
                 </div>
 
                 <div class="financial-summary-row">
+                  <span>Feed Management purchases (all broiler batches)</span>
+                  <strong id="feedManagementPurchases">UGX 0</strong>
+                </div>
+                <small class="form-help">Shows the full value of non-voided feed ingredient purchases, separately from the selected-batch total. The financial trend counts each purchase once, not again at allocation or consumption.</small>
+
+                <div class="financial-summary-row">
                   <span>Recorded revenue</span>
                   <strong id="totalRevenue">UGX 0</strong>
                 </div>
@@ -882,8 +888,8 @@
                 </div>
               </div>
               <div class="analytics-kpis">
-                <div><small>Sales received (money in)</small><strong id="broilerTrendRevenue">UGX 0</strong></div>
-                <div><small>Running costs (money out)</small><strong id="broilerTrendExpenses">UGX 0</strong></div>
+                <div><small>Sales received</small><strong id="broilerTrendRevenue">UGX 0</strong></div>
+                <div><small>Recorded running costs</small><strong id="broilerTrendExpenses">UGX 0</strong></div>
                 <div><small>Difference (sales minus costs)</small><strong id="broilerTrendSurplus">UGX 0</strong></div>
               </div>
               <p id="broilerFinancialTrendInsight" class="analytics-insight" aria-live="polite">This summary will explain whether recorded sales were higher or lower than running costs.</p>
@@ -891,7 +897,7 @@
               <div id="broilerFinancialTrendChart" class="broiler-svg-chart" aria-live="polite">
                 <p class="empty-state">The comparison will appear after sales and running costs are recorded.</p>
               </div>
-              <p class="analytics-method-note">The difference is sales minus recorded running costs, not final farm profit. It includes recorded chick placement, feed consumed, health costs and other operating expenses. It excludes capital assets and any costs that have not been entered. Ingredient purchases are not counted again when the purchased feed ingredients are later consumed.</p>
+              <p class="analytics-method-note">The difference is sales minus recorded running costs, not final farm profit. It includes recorded chick placement and farm expenses, plus non-voided ingredient purchase totals recorded in Feed Management. Feed Management-linked consumption rows are excluded from the same trend because the purchase cost is already counted. Direct feed records remain included. Payment instalments do not create extra expenses, and unpaid purchase balances remain part of the recorded purchase cost.</p>
             </article>
 
             <article class="content-panel broiler-analytics-panel">
