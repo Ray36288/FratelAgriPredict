@@ -6,7 +6,7 @@
 
   const safeFilename = value => {
     const base = String(value || "FratelAgriPredict_Report")
-      .replace(/\\.pdf$/i, "")
+      .replace(/\.pdf$/i, "")
       .replace(/[^a-z0-9_-]+/gi, "_")
       .replace(/^_+|_+$/g, "");
     return (base || "FratelAgriPredict_Report") + ".pdf";
