@@ -1143,12 +1143,36 @@
       const button = event.target.closest("[data-open-plan]");
       if (button) openSavedPlan(button.dataset.openPlan);
     });
-    $("#pcPrintBtn")?.addEventListener("click", () => {
-      document.body.classList.add("pc-printing");
-      window.print();
-      setTimeout(() => document.body.classList.remove("pc-printing"), 700);
+    $("#pcPrintBtn")?.addEventListener("click", async event => {
+      const button = event.currentTarget;
+      const report = $("#pcResults");
+      if (!report || report.hidden) {
+        setError("Generate the investment plan before downloading its PDF.");
+        return;
+      }
+
+      const pdf = window.FratelBroilerPDF;
+      if (!pdf?.downloadElement) {
+        setStatus("PDF service is unavailable. Check your internet connection and try again.", "warning");
+        return;
+      }
+
+      button.disabled = true;
+      button.textContent = "Creating PDF...";
+      try {
+        await pdf.downloadElement(
+          report,
+          "FratelAgriPredict_Broiler_Investment_Plan_" + localDateValue() + ".pdf",
+          { orientation: "landscape" }
+        );
+        setStatus("Investment plan PDF downloaded.", "ready");
+      } catch (error) {
+        setStatus("Could not create PDF: " + (error?.message || "Please try again."), "warning");
+      } finally {
+        button.disabled = false;
+        button.textContent = "Download PDF";
+      }
     });
-    window.addEventListener("afterprint", () => document.body.classList.remove("pc-printing"));
     document.addEventListener("agripredict:broiler-data-loaded", refreshCurrentBatches);
     document.addEventListener("agripredict:broiler-data-updated", refreshCurrentBatches);
     document.addEventListener("click", event => {
