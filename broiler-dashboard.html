@@ -19,7 +19,7 @@
   <script src="cloud-data.js?v=20261207-1" defer></script>
   <script src="broiler-feed.js?v=20261206-6" defer></script>
   <script src="broiler-feed-ui.js?v=20261225-1" defer></script>
-  <script src="broiler-dashboard.js?v=20261225-4" defer></script>
+  <script src="broiler-dashboard.js?v=20261225-5" defer></script>
   <script src="broiler-overview-analytics.js?v=20261203-2" defer></script>
   <script src="broiler-capex.js?v=20261203-1" defer></script>
 
@@ -784,6 +784,12 @@
                   <span>Total expenditure</span>
                   <strong id="totalCosts">UGX 0</strong>
                 </div>
+
+                <div class="financial-summary-row">
+                  <span>Feed Management payments (all broiler batches)</span>
+                  <strong id="feedManagementPayments">UGX 0</strong>
+                </div>
+                <small class="form-help">Shows payments actually recorded in Feed Management. Kept separate from batch feed-consumption costs to prevent double-counting.</small>
 
                 <div class="financial-summary-row">
                   <span>Recorded revenue</span>
