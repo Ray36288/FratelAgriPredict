@@ -315,6 +315,11 @@
         kind:String(batch.kind),source,originalCount:original,liveCount:live,
         ageWeeks:age===""?"":age,date:entryDate,
         parentBreedingBatch:parentId,parentBreedingBatchName:parentBatch,
+        motherBatchId:String(batch.motherBatchId||""),motherBatchName:String(batch.motherBatchName||parentBatch||""),
+        motherSowId:String(batch.motherSowId||""),motherSowTag:String(batch.motherSowTag||""),
+        litterId:String(batch.litterId||""),farrowingDate:String(batch.farrowingDate||batch.placementDate||""),
+        totalBorn:n(batch.totalBorn),bornAlive:n(batch.bornAlive),stillborn:n(batch.stillborn),
+        mummified:n(batch.mummified),averageWeightKg:n(batch.averageWeightKg),
         purchaseCostUGX:recordedPurchaseCost,purchaseCostRecordedInHistory:purchaseRecords.length>0,
         historicalCostUGX:historicalCost,historicalRevenueUGX:0,historicalSoldCount:0,
         mortalityPercent:"",sellingBasis:"",sellingPrice:"",saleWeightKg:"",targetSaleAgeWeeks:""
@@ -409,6 +414,7 @@
       expectedFarrowingDate:validFarmDate(expected)?expected:"",expectedFarrowingDateEstimated:expectedEstimated,
       lastFarrowingDate:validFarmDate(lastFarrow)?lastFarrow:"",gestationWeek:n(sow.gestationWeek)??"",
       dailyFeedKgPerDay:n(sow.dailyFeedKgPerDay)??"",feedCostPerKgUGX:n(sow.feedCostPerKgUGX)??"",
+      expectedServiceDate:validFarmDate(String(sow.expectedServiceDate||""))?String(sow.expectedServiceDate):"",
       offspringMortalityPercent:sow.offspringMortalityPercent??"",offspringSellingBasis:sow.offspringSellingBasis||"",
       offspringSellingPrice:sow.offspringSellingPrice??"",offspringSaleWeightKg:sow.offspringSaleWeightKg??"",
       historicalLitterCount:farrowings.length,historicalBornAlive:bornAlive,
@@ -694,7 +700,8 @@
       ["count","Number of animals in this group","number"],["ageWeeks","Average age at project start / arrival (weeks)","number"],["entryDate","Date joined / planned arrival","date"],["purchaseCostPerAnimalUGX","Acquisition cost per animal (UGX)","number"]
     ],
     breedingStock:[
-      ["name","Batch name / reference","text"],["kind","Animal category","select",["boars:Breeding boars","gilts:Replacement gilts"]],["count","Number of animals","number"],["ageWeeks","Average age (weeks)","number"],["entryDate","Date joined / planned arrival","date"],["purchaseCostPerAnimalUGX","Acquisition cost per animal (UGX)","number"]
+      ["name","Batch name / reference","text"],["kind","Animal category","select",["boars:Breeding boars","gilts:Replacement gilts"]],["count","Number of animals","number"],["ageWeeks","Average age (weeks)","number"],["entryDate","Date joined / planned arrival","date"],["purchaseCostPerAnimalUGX","Acquisition cost per animal (UGX)","number"],
+      ["expectedServiceDate","Expected first service date (gilts)","date"],["expectedPigletsPerLitter","Expected live-born piglets per litter","number"],["farrowingToNextServiceWeeks","Weeks from farrowing until next service","number"],["lactationWeeks","Planned lactation duration (weeks)","number"],["expectedRemainingLittersPerMother","Expected remaining litters per gilt","number"],["veterinaryBreedingCostPerMotherPerLitterUGX","Vet & breeding cost per litter per gilt (UGX)","number"]
     ],
     openingBatches:[
       ["name","Batch name / reference","text"],["kind","Animal stage","select",["piglets:Piglets","weaners:Weaners","growers:Growers","finishers:Finishers"]],
@@ -723,6 +730,7 @@
     ];
     const lifecycleFields=mother?[
       ["serviceAgeWeeks","First service age for this batch (weeks)","number"],
+      ["expectedServiceDate","Expected first service date (replacement gilts)","date"],
       ["farrowingToNextServiceWeeks","Weeks from farrowing until next service","number"],
       ["lactationWeeks","Planned lactation duration (weeks)","number"],
       ["expectedPigletsPerLitter","Expected live-born piglets per mother per litter","number"],
@@ -765,10 +773,13 @@
       const controls=fields.map(([field,label,type,options])=>{
         const rawValue=field==="purchaseCostPerAnimalUGX"?acquisitionUnitValue(row,collection):row[field];
         const missingImportedPurchaseCost=imported&&field==="purchaseCostPerAnimalUGX"&&n(row.purchaseCostUGX)===null&&row.purchaseCostRecordedInHistory!==true;
-        const value=esc(rawValue??""),locked=imported&&field!=="ageWeeks"&&!missingImportedPurchaseCost?" disabled":"";
+        const giltOnly=collection==="breedingStock"&&["expectedServiceDate","expectedPigletsPerLitter","farrowingToNextServiceWeeks","lactationWeeks","expectedRemainingLittersPerMother","veterinaryBreedingCostPerMotherPerLitterUGX"].includes(field);
+        const editableProjectField=["ageWeeks","expectedServiceDate","expectedPigletsPerLitter","farrowingToNextServiceWeeks","lactationWeeks","expectedRemainingLittersPerMother","veterinaryBreedingCostPerMotherPerLitterUGX"].includes(field);
+        const value=esc(rawValue??""),locked=imported&&!editableProjectField&&!missingImportedPurchaseCost?" disabled":"";
+        const giltAttrs=giltOnly?' data-breeding-stock-gilt-only'+(row.kind!=="gilts"?" hidden":""):"";
         if(type==="select")return '<label class="pig-form-field"><span>'+label+'</span><select data-project-entry-field="'+field+'"'+locked+'>'+(options||[]).map(option=>{const [v,t]=option.split(":");return '<option value="'+v+'" '+(String(row[field]||"")===v?"selected":"")+'>'+t+'</option>';}).join("")+'</select></label>';
         const numeric=type==="number",step=field==="count"?"1":"any",minimum=field==="count"?"1":"0";
-        return '<label class="pig-form-field"><span>'+label+'</span><input type="'+type+'" '+(numeric?'min="'+minimum+'" step="'+step+'"':'')+' data-project-entry-field="'+field+'" value="'+value+'"'+locked+'></label>';
+        return '<label class="pig-form-field"'+giltAttrs+'><span>'+label+'</span><input type="'+type+'" '+(numeric?'min="'+minimum+'" step="'+step+'"':'')+' data-project-entry-field="'+field+'" value="'+value+'"'+locked+'></label>';
       }).join("");
       const details=imported?[
         row.sourceFarmBatchName?"Source batch: "+row.sourceFarmBatchName:"",row.breed?"Breed: "+row.breed:"",
@@ -845,6 +856,10 @@
     });
     const openingMothers=counts.openSows+counts.pregnantSows+counts.lactatingSows+counts.drySows+counts.unclassifiedSows;
     const openingBreeding=counts.boars+counts.gilts;
+    $('[data-project-entry-row="breedingStock"]',host).forEach(row=>{
+      const kind=row.querySelector('[data-project-entry-field="kind"]')?.value||"boars";
+      row.querySelectorAll("[data-breeding-stock-gilt-only]").forEach(field=>{field.hidden=kind!=="gilts";});
+    });
     const openingProduction=(scenario.openingBatches||[]).reduce((sum,row)=>sum+Math.max(0,Math.floor(number(row.liveCount))),0);
     const metricValues={
       "opening-animal-count":openingMothers+openingBreeding+openingProduction,
@@ -1435,6 +1450,7 @@
       includedInForecast:isProductiveMotherStatus(row.status),
       entryDate:String(row.entryDate||scenario.settings.startDate),
       ageWeeks:n(row.ageWeeks),
+      expectedServiceDate:String(row.expectedServiceDate||""),
       serviceAgeWeeks:n(row.serviceAgeWeeks)??n(scenario.settings.serviceAgeWeeks),
       farrowingToNextServiceWeeks:n(row.farrowingToNextServiceWeeks),
       lactationWeeks:n(row.lactationWeeks),
