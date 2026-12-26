@@ -2648,6 +2648,69 @@
     ];
   }
 
+  function reportVisualizations(type, batch, stats = calculate(batch)) {
+    if (type === "growth") {
+      const points = (stats.weights || []).map(record => ({
+        label: formatDate(record.date),
+        value: number(record.averageWeight)
+      })).filter(point => point.value > 0);
+      return [{
+        type: "line",
+        title: "Recorded average bird weight over time",
+        unit: "kg",
+        points,
+        note: "Each point is a recorded sample average for this batch. The line connects measurements in date order; it does not fill in unrecorded weights.",
+        emptyText: "Record average bird weights on different dates to build this graph."
+      }];
+    }
+    if (type !== "financials") return [];
+    const byMonth = new Map();
+    const add = (dateValue, field, amountValue) => {
+      const date = String(dateValue || "").slice(0, 10), amount = number(amountValue);
+      if (!isoDate(date) || date > today() || amount <= 0) return;
+      const month = date.slice(0, 7);
+      if (!byMonth.has(month)) byMonth.set(month, { month, expenses: 0, sales: 0 });
+      byMonth.get(month)[field] += amount;
+    };
+    if (number(stats.chickCost) > 0) add(batch.placementDate, "expenses", stats.chickCost);
+    (stats.records || []).forEach(record => {
+      if (record.type === "sale") add(record.date, "sales", record.amount);
+      else if (record.type === "expense") add(record.date, "expenses", record.amount);
+      else if (record.type === "feed") add(record.date, "expenses",
+        number(record.totalCost) || number(record.quantity) * number(record.unitPrice));
+      else if (record.type === "health") add(record.date, "expenses", record.cost);
+    });
+    const monthRows = [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month)).map(row => ({
+      label: new Date(row.month + "-01T12:00:00").toLocaleDateString("en-UG", { month: "short", year: "2-digit" }),
+      expenses: row.expenses,
+      sales: row.sales
+    }));
+    const mixRows = [
+      { label: "Chick placement", value: number(stats.chickCost) },
+      { label: "Feed used", value: number(stats.feedCost) },
+      { label: "Other farm expenses", value: number(stats.expenses) },
+      { label: "Health costs", value: number(stats.healthCost) }
+    ].filter(row => row.value > 0);
+    return [
+      {
+        type: "grouped-bar",
+        title: "Monthly recorded sales vs costs",
+        unit: "UGX",
+        rows: monthRows,
+        series: [{ key: "expenses", label: "Recorded costs" }, { key: "sales", label: "Sales received" }],
+        note: "Transactions are grouped by their recorded month. Costs include chick placement, feed used, other expenses and health costs. Future-dated entries are excluded.",
+        emptyText: "There are no dated financial transactions with amounts to graph yet."
+      },
+      {
+        type: "horizontal-bar",
+        title: "What makes up recorded batch costs",
+        unit: "UGX",
+        rows: mixRows,
+        note: "This breakdown uses the selected batch's recorded cost categories. Ingredient purchases made for the whole feed store are not added again to batch consumption costs."
+      }
+    ];
+  }
+
   function downloadCSV(rows, filename) {
     const csv = rows.map(row =>
       row.map(value =>
@@ -2703,7 +2766,8 @@
         headers,
         rows: dataRows,
         filename,
-        orientation: headers.length >= 5 ? "landscape" : "portrait"
+        orientation: headers.length >= 5 ? "landscape" : "portrait",
+        visualizations: reportVisualizations(type, batch)
       }).then(() => {
         notify("PDF report downloaded.");
       }).catch(error => {
