@@ -118,7 +118,7 @@ test("Project Calculator guides current batches, breeding stock and offspring sa
   assert.match(calculator, /id="pig-report-internal"/);
   assert.match(calculator, /id="pig-report-offspring"/);
   assert.match(calculator, /id="pig-report-mothers"/);
-  assert.match(calculator, /No breeding mothers are included, so the calculator adds no offspring feed costs or offspring sales income/);
+  assert.match(calculator, /No breeding mothers or replacement gilts are included, so the calculator adds no offspring feed costs or offspring sales income/);
   assert.match(calculator, /Expected complete sale date/);
   assert.match(calculator, /sellingBasis:"per_pig"/);
   assert.match(calculator, /Provisional report · inputs incomplete/);
@@ -138,9 +138,9 @@ test("Variables are cloud-backed and the refreshed calculator scripts are loaded
   assert.ok(cloud.includes("former assessment-linked location"));
   assert.ok(html.includes("cloud-data.js?v=20261217-1"));
   assert.match(html, /piggery-feed-ui\.js\?v=20261223-2/);
-  assert.ok(html.includes("piggery-project-calculator-engine.js?v=20261222-3"));
-  assert.ok(html.includes("piggery-project-calculator.js?v=20261223-2"));
-  assert.ok(html.includes("piggery-project-calculator.css?v=20261222-1"));
+  assert.ok(html.includes("piggery-project-calculator-engine.js?v=20261226-1"));
+  assert.ok(html.includes("piggery-project-calculator.js?v=20261226-2"));
+  assert.ok(html.includes("piggery-project-calculator.css?v=20261226-1"));
   assert.match(html, /piggery-dashboard\.js\?v=20261223-1/);
 });
 
