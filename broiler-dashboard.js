@@ -265,6 +265,9 @@
     batch.records = Array.isArray(batch.records)
       ? batch.records
       : [];
+    batch.dailyTaskLogs = batch.dailyTaskLogs && typeof batch.dailyTaskLogs === "object" && !Array.isArray(batch.dailyTaskLogs)
+      ? batch.dailyTaskLogs
+      : {};
 
     batch.priceChanges = Array.isArray(batch.priceChanges)
       ? batch.priceChanges
@@ -520,6 +523,7 @@
 
     if (view === "overview" || view === "home") renderDashboard();
     if (view === "daily-records") renderActivity();
+    if (view === "daily-tasks") renderDailyTasks();
 
     if (view === "variables") renderFeedIntakeProfile(getBatch());
     if (view === "financials") renderFinancials();
@@ -1243,6 +1247,7 @@
       home: renderDashboard,
       overview: renderDashboard,
       "daily-records": renderActivity,
+      "daily-tasks": renderDailyTasks,
 
       variables: () => renderFeedIntakeProfile(getBatch()),
       financials: renderFinancials,
@@ -1488,6 +1493,307 @@
   }
 
   $("#activityFilter")?.addEventListener("change", renderActivity);
+
+
+  // DAILY TASKS — derived from the selected batch's saved daily intake profile.
+  function ageOnDate(batch, date) {
+    const basis = flockDateBasis(batch);
+    const startSerial = dateSerial(basis?.date);
+    const targetSerial = dateSerial(date);
+    if (!basis || startSerial == null || targetSerial == null) return null;
+    const age = Number(basis.initialAgeDays || 1) + targetSerial - startSerial;
+    return age >= 1 ? age : null;
+  }
+
+  function getDailyTaskLog(batch, date) {
+    if (!batch.dailyTaskLogs || typeof batch.dailyTaskLogs !== "object" ||
+        Array.isArray(batch.dailyTaskLogs)) batch.dailyTaskLogs = {};
+    if (!batch.dailyTaskLogs[date] || typeof batch.dailyTaskLogs[date] !== "object") {
+      batch.dailyTaskLogs[date] = { completed: {}, notes: "" };
+    }
+    if (!batch.dailyTaskLogs[date].completed ||
+        typeof batch.dailyTaskLogs[date].completed !== "object") {
+      batch.dailyTaskLogs[date].completed = {};
+    }
+    return batch.dailyTaskLogs[date];
+  }
+
+  function dailyTaskDefinitions(age, feedTargetKg) {
+    const feedText = feedTargetKg == null
+      ? "Enter this flock age's intake value in Variables. Do not guess the quantity."
+      : "Today's calculated flock allowance is " +
+        feedTargetKg.toLocaleString("en-UG", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) +
+        " kg in total. Divide it across your normal feeding rounds and record the actual amount used.";
+    const tasks = [
+      {
+        key: "flock-walk",
+        period: "Morning",
+        title: "Walk through the flock",
+        detail: "Look at activity, appetite, breathing, droppings and how evenly the birds are spread. Note unusual behaviour early."
+      },
+      {
+        key: "feed",
+        period: "Feeding rounds",
+        title: "Give today's feed allowance",
+        detail: feedText
+      },
+      {
+        key: "water",
+        period: "Throughout the day",
+        title: "Check clean drinking water",
+        detail: "Keep fresh water available at all times. Check that drinkers are clean, working and easy for every bird to reach."
+      },
+      {
+        key: "house",
+        period: "Morning and afternoon",
+        title: "Check house conditions and litter",
+        detail: "Check temperature at bird level, ventilation and litter dryness. Remove wet patches and avoid strong drafts or stuffy air."
+      },
+      {
+        key: "health",
+        period: "During each inspection",
+        title: "Check for sick or dead birds",
+        detail: "Identify weak or unusual birds, remove dead birds promptly and record mortality or health events. Seek veterinary advice when birds are unwell."
+      },
+      {
+        key: "biosecurity",
+        period: "Throughout the day",
+        title: "Maintain hygiene and biosecurity",
+        detail: "Keep the house and equipment clean, control visitors and use the farm's footwear and hand-cleaning routine before entering."
+      },
+      {
+        key: "records",
+        period: "End of day",
+        title: "Update the day's farm records",
+        detail: "Record actual feed consumed, mortality, treatments or vaccinations, weight checks, additions and sales so the flock balance stays accurate."
+      }
+    ];
+
+    const stage = feedStageForAge(age);
+    if (stage?.id === "brooding") {
+      tasks.splice(3, 0, {
+        key: "brooder",
+        period: "Morning and afternoon",
+        title: "Check brooder warmth and chick spread",
+        detail: "Check heat at chick level and observe whether chicks are evenly spread. Huddling or moving away from the heat can signal discomfort; verify with a thermometer and adjust carefully."
+      });
+    } else if (stage?.id === "starter") {
+      tasks.splice(3, 0, {
+        key: "equipment-height",
+        period: "Morning",
+        title: "Check feeder and drinker access",
+        detail: "Adjust feeder and drinker height as the chicks grow. Make sure smaller birds can reach feed and water without crowding."
+      });
+    } else if (stage?.id === "grower") {
+      tasks.splice(3, 0, {
+        key: "grower-space",
+        period: "Morning",
+        title: "Check growing-bird space",
+        detail: "Check that birds have enough feeder and drinker access and that ventilation keeps the house comfortable as the flock gets larger."
+      });
+    } else if (stage?.id === "finisher") {
+      tasks.splice(3, 0, {
+        key: "finish-readiness",
+        period: "Morning",
+        title: "Review weight and harvest readiness",
+        detail: "Review the latest sample weight against the batch target, check flock uniformity and confirm the planned buyer or harvest arrangements."
+      });
+    }
+
+    return tasks;
+  }
+
+  function updateDailyTaskProgress(batch, date, tasks) {
+    const log = getDailyTaskLog(batch, date);
+    const completed = tasks.filter(task => log.completed[task.key] === true).length;
+    const progress = document.querySelector("#dailyTaskProgress");
+    const bar = document.querySelector("#dailyTaskProgressBar");
+    const status = document.querySelector("#dailyTaskStatus");
+    if (progress) progress.textContent = completed + " of " + tasks.length + " tasks complete";
+    if (bar) bar.style.width = (tasks.length ? completed / tasks.length * 100 : 0) + "%";
+    if (status && !status.dataset.saving) {
+      status.textContent = completed === tasks.length
+        ? "All tasks checked for this date."
+        : "Tick tasks as you complete them. Your checklist and notes save to this batch.";
+    }
+  }
+
+  function renderDailyTasks() {
+    const batch = getBatch();
+    const dateInput = document.querySelector("#dailyTaskDate");
+    const host = document.querySelector("#dailyTaskChecklist");
+    if (!host) return;
+    if (!batch) {
+      host.innerHTML = '<div class="empty-state"><p>Select a broiler batch to view its daily tasks.</p></div>';
+      return;
+    }
+
+    const selectedDate = dateInput?.value || today();
+    if (dateInput && !dateInput.value) dateInput.value = selectedDate;
+    const age = ageOnDate(batch, selectedDate);
+    const birds = birdCountOnDate(batch, selectedDate);
+    const stage = feedStageForAge(age);
+    const profile = feedIntakeProfile(batch);
+    const perBirdKg = age != null ? profile[age - 1] : null;
+    const validPerBirdKg = Number.isFinite(Number(perBirdKg)) && Number(perBirdKg) > 0
+      ? Number(perBirdKg) : null;
+    const feedTargetKg = validPerBirdKg != null && birds > 0 ? validPerBirdKg * birds : null;
+    const futureDate = dateSerial(selectedDate) != null && dateSerial(selectedDate) > dateSerial(today());
+
+    const setText = (selector, value) => {
+      const node = document.querySelector(selector);
+      if (node) node.textContent = value;
+    };
+    setText("#dailyTaskBatchName", batch.name || "Selected batch");
+    setText("#dailyTaskAge", age == null ? "Not available" : "Day " + age);
+    setText("#dailyTaskBirds", formatNumber(birds) + " birds");
+    setText("#dailyTaskStage", stage?.name || "Not available");
+    setText("#dailyTaskPerBird", validPerBirdKg == null
+      ? "Not set"
+      : (validPerBirdKg * 1000).toLocaleString("en-UG", { maximumFractionDigits: 1 }) + " g per bird");
+    setText("#dailyTaskFeedTarget", feedTargetKg == null
+      ? (birds === 0 ? "No live birds" : "Not set in Variables")
+      : feedTargetKg.toLocaleString("en-UG", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " kg");
+    setText("#dailyTaskFeedBasis", age == null
+      ? "A valid batch placement date and initial age are needed."
+      : validPerBirdKg == null
+        ? "Day " + age + " has no saved intake value. Add the farmer's value in Variables; no amount is estimated."
+        : formatNumber(birds) + " live birds × " +
+          (validPerBirdKg * 1000).toLocaleString("en-UG", { maximumFractionDigits: 1 }) +
+          " g per bird for Day " + age + ".");
+
+    const note = document.querySelector("#dailyTaskForecastNote");
+    if (note) {
+      note.hidden = !futureDate;
+      note.textContent = futureDate
+        ? "Future-date guide: the bird count uses recorded flock movements up to this date. Unrecorded future mortality, sales or additions are not predicted."
+        : "Feed amount uses the intake value saved for this exact flock age and the birds recorded alive on this date.";
+    }
+
+    const log = getDailyTaskLog(batch, selectedDate);
+    const tasks = dailyTaskDefinitions(age, feedTargetKg);
+    host.innerHTML = tasks.map(task => {
+      const done = log.completed[task.key] === true;
+      return '<label class="daily-task-item' + (done ? ' is-complete' : '') + '">' +
+        '<input type="checkbox" data-daily-task-key="' + escapeHTML(task.key) + '"' +
+        (done ? ' checked' : '') + '>' +
+        '<span class="daily-task-checkmark" aria-hidden="true"></span>' +
+        '<span class="daily-task-copy"><span class="daily-task-period">' + escapeHTML(task.period) + '</span>' +
+        '<strong>' + escapeHTML(task.title) + '</strong><small>' + escapeHTML(task.detail) + '</small></span>' +
+        '</label>';
+    }).join("");
+
+    const notes = document.querySelector("#dailyTaskNotes");
+    if (notes && document.activeElement !== notes) notes.value = log.notes || "";
+    updateDailyTaskProgress(batch, selectedDate, tasks);
+
+    const recordButton = document.querySelector("#recordDailyTaskFeedBtn");
+    if (recordButton) recordButton.disabled = false;
+    const variablesButton = document.querySelector("#openDailyTaskVariablesBtn");
+    if (variablesButton) variablesButton.textContent = age == null ? "Open Variables" : "Set Day " + age + " intake in Variables";
+  }
+
+  let dailyTaskSaveTimer = null;
+
+  async function saveDailyTaskProgress() {
+    const batch = getBatch();
+    if (!batch) return false;
+    const date = document.querySelector("#dailyTaskDate")?.value || today();
+    const status = document.querySelector("#dailyTaskStatus");
+    if (status) {
+      status.dataset.saving = "true";
+      status.textContent = "Saving checklist to the cloud…";
+    }
+    try {
+      await saveData({ skipUpdateEvent: true });
+      if (getBatch()?.id === batch.id && document.querySelector("#dailyTaskDate")?.value === date && status) {
+        status.textContent = "Checklist and notes saved to the cloud.";
+        delete status.dataset.saving;
+      }
+      return true;
+    } catch (error) {
+      if (status && getBatch()?.id === batch.id) {
+        status.textContent = "Cloud save failed: " + (error.message || "Try saving again.");
+        delete status.dataset.saving;
+      }
+      return false;
+    }
+  }
+
+  function scheduleDailyTaskSave() {
+    if (dailyTaskSaveTimer) clearTimeout(dailyTaskSaveTimer);
+    dailyTaskSaveTimer = setTimeout(() => {
+      dailyTaskSaveTimer = null;
+      void saveDailyTaskProgress();
+    }, 850);
+  }
+
+  document.querySelector("#dailyTaskDate")?.addEventListener("change", renderDailyTasks);
+
+  document.addEventListener("change", event => {
+    const checkbox = event.target.closest?.("[data-daily-task-key]");
+    if (!checkbox) return;
+    const batch = getBatch();
+    const date = document.querySelector("#dailyTaskDate")?.value || today();
+    if (!batch) return;
+    const log = getDailyTaskLog(batch, date);
+    log.completed[checkbox.dataset.dailyTaskKey] = checkbox.checked;
+    checkbox.closest(".daily-task-item")?.classList.toggle("is-complete", checkbox.checked);
+    const tasks = dailyTaskDefinitions(ageOnDate(batch, date), (() => {
+      const age = ageOnDate(batch, date);
+      const perBird = age == null ? null : Number(feedIntakeProfile(batch)[age - 1]);
+      const birds = birdCountOnDate(batch, date);
+      return Number.isFinite(perBird) && perBird > 0 && birds > 0 ? perBird * birds : null;
+    })());
+    updateDailyTaskProgress(batch, date, tasks);
+    const status = document.querySelector("#dailyTaskStatus");
+    if (status) {
+      status.textContent = "Saving checklist…";
+      status.dataset.saving = "true";
+    }
+    scheduleDailyTaskSave();
+  });
+
+  document.querySelector("#dailyTaskNotes")?.addEventListener("input", event => {
+    const batch = getBatch();
+    const date = document.querySelector("#dailyTaskDate")?.value || today();
+    if (!batch) return;
+    getDailyTaskLog(batch, date).notes = event.target.value;
+    const status = document.querySelector("#dailyTaskStatus");
+    if (status) {
+      status.textContent = "Saving notes…";
+      status.dataset.saving = "true";
+    }
+    scheduleDailyTaskSave();
+  });
+
+  document.querySelector("#saveDailyTaskProgressBtn")?.addEventListener("click", async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    await saveDailyTaskProgress();
+    button.disabled = false;
+  });
+
+  document.querySelector("#recordDailyTaskFeedBtn")?.addEventListener("click", async () => {
+    const batch = getBatch();
+    const date = document.querySelector("#dailyTaskDate")?.value || today();
+    if (!batch) return;
+    const age = ageOnDate(batch, date);
+    const birds = birdCountOnDate(batch, date);
+    const rawIntake = age == null ? null : Number(feedIntakeProfile(batch)[age - 1]);
+    const suggestedKg = Number.isFinite(rawIntake) && rawIntake > 0 && birds > 0
+      ? rawIntake * birds : null;
+    await openRecord("feed");
+    const modal = document.querySelector("#recordModal");
+    if (modal && !modal.hidden) {
+      const dateField = document.querySelector("#recordFields [name='date']");
+      const quantityField = document.querySelector("#recordFields [name='quantity']");
+      if (dateField) dateField.value = date;
+      if (quantityField && suggestedKg != null) quantityField.value = suggestedKg.toFixed(2);
+    }
+  });
+
+  document.querySelector("#openDailyTaskVariablesBtn")?.addEventListener("click", () => navigate("variables"));
 
   function openFeedConsumptionEdit(consumptionId) {
     const record = window.AgriPredictFeed?.state?.consumption?.find(item => item.id === consumptionId && item.type === "feed");
