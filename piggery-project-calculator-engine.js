@@ -451,7 +451,15 @@
         motherSowIds:Array.isArray(cohort.motherSowIds)?cohort.motherSowIds.slice():[],
         motherSowTags:Array.isArray(cohort.motherSowTags)?cohort.motherSowTags.slice():[],
         motherSowTag:cohort.motherSowTag||"",
-        litterDate:cohort.litterDate||null,
+        motherBatchName:cohort.motherBatchName||"",
+        litterId:cohort.litterId||null,
+        farrowingDate:cohort.farrowingDate||cohort.litterDate||null,
+        totalBorn:finite(cohort.totalBorn)?Number(cohort.totalBorn):null,
+        bornAlive:finite(cohort.bornAlive)?Number(cohort.bornAlive):null,
+        stillborn:finite(cohort.stillborn)?Number(cohort.stillborn):null,
+        mummified:finite(cohort.mummified)?Number(cohort.mummified):null,
+        averageWeightKg:finite(cohort.averageWeightKg)?Number(cohort.averageWeightKg):null,
+        ageWeeks:finite(cohort.ageWeeks)?Number(cohort.ageWeeks):null,
         startingPigs:positiveInt(cohort.originalCount) || live, currentLivePigs:live,
         harvestPigs:saleCount, remainingHarvestPigs, mortalityPercentUsed:mortalityRaw,
         sellingBasis:defaultBasis,sellingPriceUGX:defaultPrice,saleWeightKg:defaultSaleWeight,
@@ -594,6 +602,10 @@
       const status=motherStatus(mother);
       const direct=String(mother.farrowingDate||mother.nextFarrowingDate||"");
       if(parseDate(direct))return direct;
+      if(status==="replacement_gilt"){
+        const expectedService=String(mother.expectedServiceDate||"");
+        return parseDate(expectedService)&&gestationDays>0?addDays(expectedService,gestationDays):"";
+      }
       if(["pregnant","served"].includes(status)){
         const expected=String(mother.expectedFarrowingDate||"");
         if(parseDate(expected))return expected;
@@ -650,7 +662,7 @@
       return dates;
     }
 
-    const motherForecastStatuses=new Set(["open","served","uncertain","pregnant","lactating","dry"]);
+    const motherForecastStatuses=new Set(["open","served","uncertain","pregnant","lactating","dry","replacement_gilt"]);
     const isMotherIncluded=mother=>mother.includedInForecast===undefined
       ?motherForecastStatuses.has(motherStatus(mother))
       :mother.includedInForecast===true;
@@ -824,10 +836,10 @@
     // be duplicated when a sow moves from open -> pregnant -> lactating -> dry.
     let breedingFeedKg = 0, breedingFeedCost = 0, breedingComplete = true;
     const breedingGroupSummaries = [];
-    const lifecyclePhaseKeys = new Set(["openSows", "pregnantSows", "lactatingSows", "drySows"]);
+    const lifecyclePhaseKeys = new Set(["gilts", "openSows", "pregnantSows", "lactatingSows", "drySows"]);
     const groupByKey = new Map(groups.map(group => [group.key, group]));
     for (const group of groups) {
-      if (lifecyclePhaseKeys.has(group.key) && eligibleMotherRecords.length) continue;
+      if (lifecyclePhaseKeys.has(group.key) && group.key !== "gilts" && eligibleMotherRecords.length) continue;
       const startCount = positiveInt(group.count);
       const additions = (Array.isArray(group.additions) ? group.additions : [])
         .filter(row => parseDate(String(row.date || "")) && String(row.date) >= startDate && String(row.date) <= horizonEndDate)
@@ -930,6 +942,7 @@
       }
       if (hasCompletedFarrowing) return { key: "drySows", dayIndex: null };
       if (initialStatus === "dry") return { key: "drySows", dayIndex: null };
+      if (initialStatus === "replacement_gilt") return { key: "gilts", dayIndex: null };
       if (["open", "served", "uncertain"].includes(initialStatus)) {
         return { key: "openSows", dayIndex: null };
       }
@@ -1154,12 +1167,12 @@
       });
     }
     const reproductiveKeys=new Set(["openSows","pregnantSows","lactatingSows","drySows"]);
-    const motherKeys=new Set([...reproductiveKeys,"unclassifiedSows"]);
-    const eligibleStatuses=new Set(["open","served","uncertain","pregnant","lactating","dry"]);
+    const motherKeys=new Set([...reproductiveKeys,"gilts","unclassifiedSows"]);
+    const eligibleStatuses=new Set(["open","served","uncertain","pregnant","lactating","dry","replacement_gilt"]);
     const projectMothers=Array.isArray(p.motherRecords)?p.motherRecords:[];
     const motherHeadcount=mother=>mother.count===undefined?1:positiveInt(mother.count);
     const motherRecordsAreBatches=projectMothers.length>0&&projectMothers.every(mother=>mother.count!==undefined);
-    const datedMotherCount=projectMothers.filter(m=>eligibleStatuses.has(String(m.status||"").toLowerCase())&&parseDate(String(m.entryDate||startDate))&&String(m.entryDate||startDate)<=horizonEndDate).reduce((sum,m)=>sum+motherHeadcount(m),0);
+    const datedMotherCount=projectMothers.filter(m=>eligibleStatuses.has(String(m.status||"").toLowerCase())&&m.includedInForecast!==false&&parseDate(String(m.entryDate||startDate))&&String(m.entryDate||startDate)<=horizonEndDate).reduce((sum,m)=>sum+motherHeadcount(m),0);
     const groupMotherCount=groups.reduce((sum,g)=>sum+(motherKeys.has(g.key)?positiveInt(g.count):0),0);
     const groupProductiveCount=groups.reduce((sum,g)=>sum+(reproductiveKeys.has(g.key)?positiveInt(g.count):0),0);
     const groupUnclassifiedCount=groups.reduce((sum,g)=>sum+(g.key==="unclassifiedSows"?positiveInt(g.count):0),0);
@@ -1174,7 +1187,7 @@
     const littersPerSowPerYear=cycleRate;
     const pigletsPerLitter=averagePiglets;
     let expectedLitters=littersPerSowPerYear===null?null:round(motherRecordsAreBatches
-      ?projectMothers.filter(m=>eligibleStatuses.has(String(m.status||"").toLowerCase())).reduce((sum,m)=>{
+      ?projectMothers.filter(m=>eligibleStatuses.has(String(m.status||"").toLowerCase())&&m.includedInForecast!==false).reduce((sum,m)=>{
         const joined=String(m.entryDate||startDate),from=joined>startDate?joined:startDate;
         const days=parseDate(from)&&parseDate(horizonEndDate)?Math.max(0,(parseDate(horizonEndDate)-parseDate(from))/DAY_MS+1):0;
         return sum+motherHeadcount(m)*littersPerSowPerYear*days/365.25;
@@ -1187,7 +1200,7 @@
     const expectedLittersPerMotherInPeriod = littersPerSowPerYear===null
       ? null : round(littersPerSowPerYear*horizonDays/365.25,2);
 
-    const eligibleMotherStatuses = new Set(["open","served","uncertain","pregnant","lactating","dry"]);
+    const eligibleMotherStatuses = new Set(["open","served","uncertain","pregnant","lactating","dry","replacement_gilt"]);
     const scheduledLitterSummary=new Map();
     projectedLitters.forEach(litter=>{
       (litter.entries||[]).forEach(entry=>{
@@ -1200,7 +1213,7 @@
     });
     const motherOutputs = motherRecords.map(mother => {
       const status = String(mother.status || "unclassified").toLowerCase();
-      const included = eligibleMotherStatuses.has(status);
+      const included = eligibleMotherStatuses.has(status) && mother.includedInForecast !== false;
       const groupCount=motherHeadcount(mother);
       const sowLitterSize=finite(mother.expectedPigletsPerLitter)&&Number(mother.expectedPigletsPerLitter)>0
         ?Number(mother.expectedPigletsPerLitter):pigletsPerLitter;
