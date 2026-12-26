@@ -325,3 +325,20 @@ test("Broiler Daily Records page exists and activity rendering tolerates optiona
   assert.ok(dashboardJs.includes('if (overviewActivity) overviewActivity.innerHTML = html;'));
   assert.ok(dashboardJs.includes('if (dailyRecordsActivity) dailyRecordsActivity.innerHTML = html;'));
 });
+
+test("Broiler growth and financial PDF reports include data-backed visualizations", async () => {
+  const pdfSource = await readFile(new URL("../broiler-pdf.js", import.meta.url), "utf8");
+  assert.ok(dashboardJs.includes("function reportVisualizations(type, batch, stats = calculate(batch))"));
+  assert.ok(dashboardJs.includes("stats.weights || []"));
+  assert.ok(dashboardJs.includes("stats.records || []"));
+  assert.ok(dashboardJs.includes("visualizations: reportVisualizations(type, batch)"));
+  assert.ok(dashboardJs.includes('type: "grouped-bar"'));
+  assert.ok(dashboardJs.includes('type: "horizontal-bar"'));
+  assert.ok(pdfSource.includes("function appendVisualization(report, visualization)"));
+  assert.ok(pdfSource.includes('visualization.type === "line"'));
+  assert.ok(pdfSource.includes('visualization.type === "grouped-bar"'));
+  assert.ok(pdfSource.includes('visualization.type === "horizontal-bar"'));
+  assert.ok(pdfSource.includes("visualizations = []"));
+  assert.ok(pdfSource.includes("appendVisualization(report, visualization)"));
+  assert.match(dashboardJs, /date > today\(\)/);
+});
