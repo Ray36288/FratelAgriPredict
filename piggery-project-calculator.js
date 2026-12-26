@@ -1502,6 +1502,9 @@
       const replacementGilt=status==="replacement_gilt";
       const scheduledGilt=replacementGilt&&validFarmDate(String(row.expectedServiceDate||""));
       if(replacementGilt&&!scheduledGilt)entryMissing.push(label+": enter the expected first service date so the report can forecast future farrowing and offspring.");
+      if(scheduledGilt&&n(row.expectedPigletsPerLitter)===null&&n(scenario.settings.pigletsPerLitter)===null)entryMissing.push(label+": enter expected live-born piglets per litter.");
+      if(scheduledGilt&&n(row.farrowingToNextServiceWeeks)===null)entryMissing.push(label+": enter weeks from farrowing until the next service.");
+      if(scheduledGilt&&n(row.lactationWeeks)===null)entryMissing.push(label+": enter the planned lactation duration in weeks.");
       if((activeMother||scheduledGilt)&&n(row.purchaseCostPerAnimalUGX)!==null&&n(row.expectedRemainingLittersPerMother)===null)entryMissing.push(label+": enter the expected remaining litters per mother to allocate the breeding-stock investment.");
       if((activeMother||scheduledGilt)&&n(row.veterinaryBreedingCostPerMotherPerLitterUGX)===null)entryMissing.push(label+": enter the expected veterinary and breeding cost per mother per litter, or enter 0.");
     });
