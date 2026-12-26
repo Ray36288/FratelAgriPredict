@@ -1290,6 +1290,7 @@
     };
     scenario.mothers=Array.isArray(payload.mothers)?payload.mothers.map(x=>({...x})):[];
     scenario.breedingStock=Array.isArray(payload.breedingStock)?payload.breedingStock.map(x=>({...x})):[];
+    scenario.giltServicePlans={...(payload.giltServicePlans||{})};
     scenario.openingBatches=Array.isArray(payload.openingBatches)?payload.openingBatches.map(x=>({...x})):[];
     scenario.plannedBatches=Array.isArray(payload.plannedBatches)?payload.plannedBatches.map(x=>({...x,feedFormulaSelections:{...(x.feedFormulaSelections||{})}})):[];
     scenario.motherPlans={...(payload.motherPlans||{})};
@@ -2115,6 +2116,7 @@
       fresh.motherPlans = scenario.motherPlans || {};
       fresh.mothers = scenario.mothers || [];
       fresh.breedingStock = scenario.breedingStock || [];
+      fresh.giltServicePlans = { ...(scenario.giltServicePlans || {}) };
       fresh.openingBatches = scenario.openingBatches || [];
       fresh.salesPlan = scenario.salesPlan || [];
       fresh.farmType = scenario.farmType || fresh.farmType;
