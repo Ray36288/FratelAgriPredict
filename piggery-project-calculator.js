@@ -2116,7 +2116,11 @@
   }
   function handleInput(event) {
     const target = event.target;
-    if (target.matches("[data-project-entry-field], [data-project-sales-field]")) {
+    if (target.matches("[data-gilt-service-plan-field]")) {
+      scenario.giltServicePlans=scenario.giltServicePlans||{};
+      const key=String(target.dataset.giltServicePlanId||""),field=String(target.dataset.giltServicePlanField||"");
+      if(key&&field)scenario.giltServicePlans[key]={...(scenario.giltServicePlans[key]||{}),[field]:target.value};
+    } else if (target.matches("[data-project-entry-field], [data-project-sales-field]")) {
       collectProjectEntryRows();
       refreshBreedingGroupCells();
     } else if (target.matches("[data-growout-intake]")) {
