@@ -266,3 +266,22 @@
  .pig-project-wizard-actions{flex-wrap:wrap}
  .pig-project-wizard-actions [data-wizard-hint]{order:3;width:100%}
 }
+
+
+/* Project-report cost mix and cumulative cash movement charts */
+.pig-project-mix-list{display:grid;gap:15px;margin:12px 0}
+.pig-project-mix-row{display:grid;gap:6px}
+.pig-project-mix-row>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pig-project-mix-row>div:first-child span{font-size:11px;font-weight:750;color:var(--pig-ink,#20372b)}
+.pig-project-mix-row>div:first-child b{font-size:11px;color:var(--pig-deep,#174d35);white-space:nowrap}
+.pig-project-mix-row small{font-size:9px;color:var(--pig-muted,#738078)}
+.pig-project-mix-track{height:10px;overflow:hidden;border-radius:99px;background:#eaf0eb}
+.pig-project-mix-track span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#176b43,#45a674)}
+.pig-project-cash-line{fill:none;stroke:#176b43;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.pig-project-cash-point{fill:#fff;stroke:#176b43;stroke-width:2}
+.pig-project-cash-zero{stroke:#87968c;stroke-width:1.4;stroke-dasharray:5 4}
+.pig-project-cash-legend{display:inline-block;width:18px;height:3px;border-radius:3px;background:#176b43}
+@media print{
+ .pig-project-mix-track{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ .pig-project-cash-line,.pig-project-cash-point,.pig-project-cash-zero{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+}
