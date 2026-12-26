@@ -1436,11 +1436,30 @@
       if(!validCount(row.count))entryMissing.push(label+": enter the number of breeding mothers.");
       if(n(row.ageWeeks)===null||Number(row.ageWeeks)<0)entryMissing.push(label+": enter the mothers' age in weeks.");
       if(n(row.purchaseCostPerAnimalUGX)===null&&row.purchaseCostRecordedInHistory!==true)entryMissing.push(label+": enter the purchase investment per animal, or confirm that it is already in the farm ledger.");
-      const activeMother=["open","served","uncertain","pregnant","lactating","dry"].includes(String(row.status||"").toLowerCase());
-      if(activeMother&&n(row.purchaseCostPerAnimalUGX)!==null&&n(row.expectedRemainingLittersPerMother)===null)entryMissing.push(label+": enter the expected remaining litters per mother to allocate the breeding-stock investment.");
-      if(activeMother&&n(row.veterinaryBreedingCostPerMotherPerLitterUGX)===null)entryMissing.push(label+": enter the expected veterinary and breeding cost per mother per litter, or enter 0.");
+      const status=String(row.status||"").toLowerCase();
+      const activeMother=["open","served","uncertain","pregnant","lactating","dry"].includes(status);
+      const replacementGilt=status==="replacement_gilt";
+      const scheduledGilt=replacementGilt&&validFarmDate(String(row.expectedServiceDate||""));
+      if(replacementGilt&&!scheduledGilt)entryMissing.push(label+": enter the expected first service date so the report can forecast future farrowing and offspring.");
+      if((activeMother||scheduledGilt)&&n(row.purchaseCostPerAnimalUGX)!==null&&n(row.expectedRemainingLittersPerMother)===null)entryMissing.push(label+": enter the expected remaining litters per mother to allocate the breeding-stock investment.");
+      if((activeMother||scheduledGilt)&&n(row.veterinaryBreedingCostPerMotherPerLitterUGX)===null)entryMissing.push(label+": enter the expected veterinary and breeding cost per mother per litter, or enter 0.");
     });
     const giltStockRows=(scenario.breedingStock||[]).filter(row=>row.kind==="gilts");
+    giltStockRows.forEach((row,index)=>{
+      const label=row.name||("Replacement gilt batch "+(index+1));
+      if(!validCount(row.count))entryMissing.push(label+": enter the number of live replacement gilts.");
+      if(n(row.ageWeeks)===null||Number(row.ageWeeks)<0)entryMissing.push(label+": enter the current average age of the gilts in weeks.");
+      if(n(row.purchaseCostPerAnimalUGX)===null&&row.purchaseCostRecordedInHistory!==true)entryMissing.push(label+": enter acquisition cost per gilt, or confirm it is recorded in the farm ledger.");
+      const serviceDate=String(row.expectedServiceDate||"");
+      if(!validFarmDate(serviceDate))entryMissing.push(label+": enter the expected first service date to forecast future offspring.");
+      else {
+        if(n(row.expectedPigletsPerLitter)===null&&n(scenario.settings.pigletsPerLitter)===null)entryMissing.push(label+": enter expected live-born piglets per litter.");
+        if(n(row.farrowingToNextServiceWeeks)===null)entryMissing.push(label+": enter weeks from farrowing until the next service.");
+        if(n(row.lactationWeeks)===null)entryMissing.push(label+": enter the planned lactation duration in weeks.");
+        if(n(row.expectedRemainingLittersPerMother)===null)entryMissing.push(label+": enter expected remaining litters per gilt for breeding-stock cost allocation.");
+        if(n(row.veterinaryBreedingCostPerMotherPerLitterUGX)===null)entryMissing.push(label+": enter veterinary and breeding cost per gilt per litter, or enter 0.");
+      }
+    });
     const forecastMotherRows=[
       ...(scenario.mothers||[]),
       ...giltStockRows.map(row=>({...row,status:"replacement_gilt",name:row.name||"Replacement gilt batch",
