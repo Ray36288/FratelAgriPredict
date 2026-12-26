@@ -1483,8 +1483,16 @@
     });
     const currentBatches=currentGrowOutBatches();
     const breedingEnabled=scenario.settings.breedingMode==="yes";
-    if(breedingEnabled&&!(scenario.mothers||[]).some(row=>number(row.count)>0)&&!(scenario.breedingStock||[]).some(row=>number(row.count)>0))entryMissing.push("Breeding is enabled, but no breeding mother or replacement-stock group has been entered.");
-    (scenario.mothers||[]).forEach((row,index)=>{
+    const giltPlanFields=["expectedServiceDate","expectedPigletsPerLitter","farrowingToNextServiceWeeks","lactationWeeks","expectedRemainingLittersPerMother","veterinaryBreedingCostPerMotherPerLitterUGX"];
+    const motherPlanRows=(scenario.mothers||[]).map(row=>{
+      const groupKey=String(row.sourceFarmBatchId||row.id||row.name||"");
+      const plan=scenario.giltServicePlans?.[groupKey]||{};
+      const merged={...row};
+      giltPlanFields.forEach(field=>{if((merged[field]===undefined||merged[field]===null||merged[field]==="")&&plan[field]!==undefined&&plan[field]!=="")merged[field]=plan[field];});
+      return merged;
+    });
+    if(breedingEnabled&&!motherPlanRows.some(row=>number(row.count)>0)&&!(scenario.breedingStock||[]).some(row=>number(row.count)>0))entryMissing.push("Breeding is enabled, but no breeding mother or replacement-stock group has been entered.");
+    motherPlanRows.forEach((row,index)=>{
       const label=row.name||("Breeding mother group "+(index+1));
       if(!validCount(row.count))entryMissing.push(label+": enter the number of breeding mothers.");
       if(n(row.ageWeeks)===null||Number(row.ageWeeks)<0)entryMissing.push(label+": enter the mothers' age in weeks.");
@@ -1514,7 +1522,7 @@
       }
     });
     const forecastMotherRows=[
-      ...(scenario.mothers||[]),
+      ...motherPlanRows,
       ...giltStockRows.map(row=>({...row,status:"replacement_gilt",name:row.name||"Replacement gilt batch",
         sourceFarmBatchId:row.sourceFarmBatchId||row.id,sourceFarmBatchName:row.sourceFarmBatchName||row.name||"Replacement gilt batch"}))
     ];
@@ -1566,7 +1574,7 @@
     return {settings:{...scenario.settings,planName:scenario.name,sellingBasis:"per_pig"},farmType:scenario.farmType,farmEstablishedDate:scenario.farmEstablishedDate,
       formulas,formulaSelections,priceOverrides:{...scenario.priceOverrides},stages:scenario.stages.map(x=>({...x})),growOutIntake:scenario.growOutIntake.slice(0,30),
       currentBatches,breedingGroups:groups,motherRecords,breedingCurves:{gestation:(scenario.breedingCurves?.gestation||[]).slice(),lactation:(scenario.breedingCurves?.lactation||[]).slice()},entryMissing,entryComplete:entryMissing.length===0,plannedBatches:scenario.plannedBatches.map(x=>({...x,sellingBasis:"per_pig",saleWeightKg:""})),
-      mothers:breedingEnabled?(scenario.mothers||[]).map(row=>({...row})):[],breedingStock:breedingEnabled?(scenario.breedingStock||[]).map(row=>({...row})):[],
+      mothers:breedingEnabled?motherPlanRows.map(row=>({...row})):[],breedingStock:breedingEnabled?(scenario.breedingStock||[]).map(row=>({...row})):[],giltServicePlans:breedingEnabled?{...(scenario.giltServicePlans||{})}:{},
       openingBatches:(scenario.openingBatches||[]).map(x=>({...x})),breedingPurchases,
       historicalFarmCostUGX:actualFarmHistory().costUGX,
       historicalFarmRevenueUGX:actualFarmHistory().revenueUGX,
