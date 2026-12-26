@@ -56,6 +56,119 @@ function renderPregnant(){
  '<p class="pig-footnote">Pregnancy feed requirements will use a dedicated sow feeding profile, separate from piglet, weaner, grower and finisher age-week curves. No feed requirement is forecast until the required weekly intake and formula costs are recorded.</p></section>';
 }
 
+
+function pigGraphDate(value){
+ const text=String(value||"").slice(0,10),match=text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+ if(!match)return null;
+ const year=Number(match[1]),month=Number(match[2]),day=Number(match[3]),parsed=new Date(year,month-1,day,12);
+ return parsed.getFullYear()===year&&parsed.getMonth()===month-1&&parsed.getDate()===day?parsed:null;
+}
+function pigGraphMonthLabel(value){
+ const parts=String(value||"").split("-").map(Number);
+ if(parts.length!==2||!parts.every(Number.isFinite))return String(value||"");
+ return new Date(parts[0],parts[1]-1,1,12).toLocaleDateString("en-UG",{month:"short",year:"2-digit"});
+}
+function pigGraphMoney(value){
+ const amount=Math.abs(Number(value)||0);
+ if(amount>=1000000000)return "UGX "+((Number(value)||0)/1000000000).toFixed(1)+"B";
+ if(amount>=1000000)return "UGX "+((Number(value)||0)/1000000).toFixed(1)+"M";
+ if(amount>=1000)return "UGX "+((Number(value)||0)/1000).toFixed(0)+"K";
+ return "UGX "+Math.round(Number(value)||0).toLocaleString("en-UG");
+}
+function pigMonthlyFinanceRows(){
+ const byMonth=new Map(),todayText=today();
+ const costTypes=new Set(["feed","expense","health","treatment","vaccination","purchase","other_cost"]);
+ batches.forEach(batch=>(batch.records||[]).forEach(record=>{
+  const dateText=String(record.date||"").slice(0,10),parsed=pigGraphDate(dateText);
+  if(!parsed||dateText>todayText)return;
+  const month=dateText.slice(0,7);
+  if(!byMonth.has(month))byMonth.set(month,{month,revenue:0,expenses:0,feed:0});
+  const row=byMonth.get(month),amount=Math.max(0,num(record.amount??record.cost??record.totalCost));
+  if(record.type==="sale")row.revenue+=amount;
+  else if(costTypes.has(record.type)){
+   row.expenses+=amount;
+   if(record.type==="feed")row.feed+=amount;
+  }
+ }));
+ return [...byMonth.values()].sort((a,b)=>a.month.localeCompare(b.month)).slice(-12);
+}
+function pigMonthlyFinanceChart(){
+ const rows=pigMonthlyFinanceRows();
+ if(!rows.length||!rows.some(row=>row.revenue>0||row.expenses>0))return '<p class="pig-chart-empty">Monthly sales and costs will appear after dated sales and cost amounts are recorded. No figures have been estimated.</p>';
+ const width=Math.max(680,rows.length*72+100),height=290,left=82,right=22,top=24,bottom=56,plotWidth=width-left-right,plotHeight=height-top-bottom;
+ const maxValue=Math.max(1,...rows.flatMap(row=>[row.revenue,row.expenses]))*1.12;
+ const y=value=>top+plotHeight-(Number(value)||0)/maxValue*plotHeight,slot=plotWidth/rows.length,barWidth=Math.min(22,slot*.27);
+ let svg='<svg class="pig-dashboard-chart-svg" viewBox="0 0 '+width+' '+height+'" role="img" aria-label="Recorded monthly pig sales income compared with recorded costs in Uganda shillings">';
+ for(let tick=0;tick<=4;tick++){
+  const value=maxValue*tick/4,yy=y(value);
+  svg+='<line x1="'+left+'" y1="'+yy+'" x2="'+(width-right)+'" y2="'+yy+'" class="pig-dashboard-chart-gridline"/><text x="'+(left-10)+'" y="'+(yy+4)+'" text-anchor="end" class="pig-dashboard-chart-axis">'+esc(pigGraphMoney(value).replace("UGX ",""))+'</text>';
+ }
+ rows.forEach((row,index)=>{
+  const center=left+slot*(index+.5),costHeight=plotHeight*row.expenses/maxValue,salesHeight=plotHeight*row.revenue/maxValue;
+  const costX=center-barWidth-2,salesX=center+2;
+  svg+='<rect x="'+costX+'" y="'+(top+plotHeight-costHeight)+'" width="'+barWidth+'" height="'+costHeight+'" rx="3" class="pig-dashboard-cost-bar"><title>'+esc(pigGraphMonthLabel(row.month))+' · Recorded costs: '+esc(money(row.expenses))+'</title></rect>';
+  svg+='<rect x="'+salesX+'" y="'+(top+plotHeight-salesHeight)+'" width="'+barWidth+'" height="'+salesHeight+'" rx="3" class="pig-dashboard-sales-bar"><title>'+esc(pigGraphMonthLabel(row.month))+' · Recorded sales: '+esc(money(row.revenue))+'</title></rect>';
+  svg+='<text x="'+center+'" y="'+(height-24)+'" text-anchor="middle" class="pig-dashboard-chart-label">'+esc(pigGraphMonthLabel(row.month))+'</text>';
+ });
+ svg+='</svg>';
+ return '<div class="pig-dashboard-chart-scroll">'+svg+'</div><div class="pig-dashboard-chart-legend"><span><i class="pig-legend-cost"></i>Recorded costs</span><span><i class="pig-legend-sales"></i>Sales received</span></div><p class="pig-chart-note">This graph uses dated transactions recorded against pig batches. It shows historical recorded activity, not projected sales or unrecorded farm costs.</p>';
+}
+function pigCostMixChart(){
+ const totals={feed:0,purchase:0,health:0,other:0};
+ const labels={feed:"Feed used",purchase:"Animal purchases",health:"Health and treatment",other:"Other farm expenses"};
+ const types=new Set(["feed","expense","health","treatment","vaccination","purchase","other_cost"]);
+ batches.forEach(batch=>(batch.records||[]).forEach(record=>{
+  if(!types.has(record.type))return;
+  const amount=Math.max(0,num(record.amount??record.cost??record.totalCost));
+  if(record.type==="feed")totals.feed+=amount;
+  else if(record.type==="purchase")totals.purchase+=amount;
+  else if(["health","treatment","vaccination"].includes(record.type))totals.health+=amount;
+  else totals.other+=amount;
+ }));
+ const rows=Object.entries(totals).map(([key,value])=>({key,label:labels[key],value})).filter(row=>row.value>0).sort((a,b)=>b.value-a.value);
+ const total=rows.reduce((sum,row)=>sum+row.value,0);
+ if(!rows.length||total<=0)return '<p class="pig-chart-empty">The cost breakdown will appear when feed, animal purchases, health costs or other expenses are recorded with amounts.</p>';
+ const max=Math.max(...rows.map(row=>row.value));
+ return '<div class="pig-cost-mix-list">'+rows.map(row=>{
+  const share=row.value/total*100,width=row.value/max*100;
+  return '<div class="pig-cost-mix-row"><div class="pig-cost-mix-heading"><span><b>'+esc(row.label)+'</b><small>'+share.toFixed(1)+'% of recorded costs</small></span><strong>'+money(row.value)+'</strong></div><div class="pig-cost-mix-track"><span style="width:'+Math.max(1,width).toFixed(2)+'%"></span></div></div>';
+ }).join("")+'</div><p class="pig-chart-note">Shares are calculated from cost records with an entered amount. Unknown costs are not included in this breakdown.</p>';
+}
+function pigWeightTrendChart(){
+ const series=batches.filter(batch=>!["closed","completed","archived"].includes(String(batch.status||"active").toLowerCase())).map(batch=>{
+  const points=(batch.records||[]).filter(record=>record.type==="weight"&&num(record.averageWeight)>0&&pigGraphDate(record.date)&&String(record.date).slice(0,10)<=today())
+   .map(record=>({date:String(record.date).slice(0,10),weight:num(record.averageWeight)}))
+   .sort((a,b)=>a.date.localeCompare(b.date));
+  const distinct=new Set(points.map(point=>point.date));
+  return {id:String(batch.id),name:String(batch.name||"Pig batch"),points:points.filter((point,index)=>index===0||point.date!==points[index-1].date),distinct:distinct.size};
+ }).filter(row=>row.distinct>=2).sort((a,b)=>b.points.length-a.points.length).slice(0,6);
+ if(!series.length)return '<p class="pig-chart-empty">Record average pig weight on at least two different dates in a batch to build its growth trend. A single measurement is not presented as a growth trend.</p>';
+ const allPoints=series.flatMap(row=>row.points),minDate=Math.min(...allPoints.map(point=>pigGraphDate(point.date).getTime())),maxDate=Math.max(...allPoints.map(point=>pigGraphDate(point.date).getTime()));
+ const minWeight=Math.min(...allPoints.map(point=>point.weight)),maxWeight=Math.max(...allPoints.map(point=>point.weight));
+ const low=Math.max(0,minWeight-(maxWeight-minWeight)*.12),high=Math.max(low+.5,maxWeight+(maxWeight-minWeight)*.12);
+ const width=920,height=330,left=76,right=26,top=28,bottom=62,plotWidth=width-left-right,plotHeight=height-top-bottom;
+ const x=value=>left+(maxDate===minDate?0:(pigGraphDate(value).getTime()-minDate)/(maxDate-minDate))*plotWidth;
+ const y=value=>top+(high-value)/(high-low)*plotHeight;
+ const colors=["#167b55","#337db4","#c17c31","#8061a7","#b65353","#398e99"];
+ let svg='<svg class="pig-dashboard-chart-svg" viewBox="0 0 '+width+' '+height+'" role="img" aria-label="Recorded average pig weight trends by batch in kilograms">';
+ for(let tick=0;tick<=4;tick++){
+  const value=low+(high-low)*tick/4,yy=y(value);
+  svg+='<line x1="'+left+'" y1="'+yy+'" x2="'+(width-right)+'" y2="'+yy+'" class="pig-dashboard-chart-gridline"/><text x="'+(left-12)+'" y="'+(yy+4)+'" text-anchor="end" class="pig-dashboard-chart-axis">'+value.toFixed(1)+' kg</text>';
+ }
+ const dateAt=ratio=>new Date(minDate+(maxDate-minDate)*ratio);
+ for(let tick=0;tick<=4;tick++){
+  const ratio=tick/4,d=dateAt(ratio),label=d.toLocaleDateString("en-UG",{day:"numeric",month:"short"});
+  svg+='<text x="'+(left+plotWidth*ratio)+'" y="'+(height-24)+'" text-anchor="middle" class="pig-dashboard-chart-label">'+esc(label)+'</text>';
+ }
+ series.forEach((row,index)=>{
+  const color=colors[index%colors.length],points=row.points.map(point=>x(point.date).toFixed(1)+","+y(point.weight).toFixed(1)).join(" ");
+  svg+='<polyline points="'+points+'" fill="none" stroke="'+color+'" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>';
+  row.points.forEach(point=>{const cx=x(point.date),cy=y(point.weight);svg+='<circle cx="'+cx+'" cy="'+cy+'" r="4" fill="'+color+'"><title>'+esc(row.name)+' · '+esc(point.date)+': '+fmt(point.weight)+' kg</title></circle>';});
+ });
+ svg+='</svg>';
+ return '<div class="pig-dashboard-chart-scroll">'+svg+'</div><div class="pig-dashboard-chart-legend">'+series.map((row,index)=>'<span><i style="background:'+colors[index%colors.length]+'"></i>'+esc(row.name)+'</span>').join("")+'</div><p class="pig-chart-note">Each line follows average-weight measurements for one batch. Comparisons use the recorded dates and weights only; batches without two dated measurements are left out.</p>';
+}
+
 function renderOverview(){
  const s=E.farmSummary(batches),due=E.upcomingFarrowings(batches,today(),E.addDays(today(),30)),list=active();
  const dueHtml=due.length?due.slice(0,6).map(x=>'<div class="pig-agenda-row"><b>'+date(x.date)+'</b><span><strong>'+esc(x.tag)+'</strong><small>'+esc(x.batchName)+'</small></span><button data-select-batch="'+esc(x.batchId)+'">Open</button></div>').join(""):'<p class="pig-empty-inline">No expected farrowing dates in the next 30 days. Record mating dates to create the calendar.</p>';
@@ -64,6 +177,7 @@ function renderOverview(){
  metricGrid([metric("Total live pigs",fmt(s.totalLiveAnimals),"Across active batches","🐖"),metric("Breeding mothers",fmt(s.mothers),"Current sow count","♀"),metric("Active batches",fmt(s.activeBatches),"All production groups","▦"),metric("Live-born piglets",fmt(s.bornAlive),"Recorded births","🐷")])+
  metricGrid([metric("Piglet batches",fmt(s.piglets),"Unweaned litters","＋"),metric("Growers + finishers",fmt(s.growers+s.finishers),"Live animals","↗"),metric("Recorded costs",money(s.costs),"Amounts entered","UGX"),metric("Recorded sales",money(s.revenue),"Sales entered","↗")])+
  '<div class="pig-overview-grid"><section class="pig-panel"><h2>Breeding calendar</h2><p>Expected farrowing · next 30 days</p>'+dueHtml+'<button class="pig-text-button" data-view="breeding">Open breeding →</button></section><section class="pig-panel"><h2>Farm financial snapshot</h2><div class="pig-finance-lines"><div><span>Recorded costs</span><b>'+money(s.costs)+'</b></div><div><span>Recorded sales</span><b>'+money(s.revenue)+'</b></div><div><span>Recorded net</span><b>'+money(s.knownNet)+'</b></div></div><p class="pig-footnote">Recorded cash snapshot only; missing costs and unsold pig value are not estimated.</p></section></div>'+
+ '<div class="pig-dashboard-charts-grid"><section class="pig-panel"><div class="pig-panel-heading"><div><h2>Monthly sales vs costs</h2><p>Recorded transactions · recent 12 months</p></div><span class="pig-chart-tag">Actual records</span></div>'+pigMonthlyFinanceChart()+'</section><section class="pig-panel"><div class="pig-panel-heading"><div><h2>Where farm costs are going</h2><p>Share of recorded production costs</p></div><span class="pig-chart-tag">Cost mix</span></div>'+pigCostMixChart()+'</section></div>'+
  '<section class="pig-panel"><div class="pig-panel-heading"><div><h2>Production batches</h2><p>Each group has its own independent records.</p></div><button class="pig-text-button" data-view="batches">View all →</button></div><div class="pig-batch-grid">'+(list.length?list.slice(0,4).map(card).join(""):'<div class="pig-empty-state"><span>🐖</span><h3>Start your piggery records</h3><p>Create a mother batch, register sows and record each litter as a separate piglet batch.</p><button class="pig-btn pig-btn-primary" data-action="new-batch">Create first batch</button></div>')+'</div></section>'+
  '<div class="pig-panel"><h2>Recent activity</h2>'+recordRows(rec)+'</div>';
 }
@@ -109,7 +223,7 @@ function renderGenealogy(){
 }
 function renderPerformance(){
  const rows=active().map(b=>{const w=E.latestWeight(b),death=(b.records||[]).filter(r=>r.type==="mortality").reduce((s,r)=>s+num(r.quantity),0);return '<tr><td><b>'+esc(b.name)+'</b><small>'+esc(kind(b))+'</small></td><td>'+fmt(live(b))+'</td><td>'+(w?fmt(w.averageWeight)+" kg":"Not weighed")+'</td><td>'+death+'</td><td>'+money(costs(b))+'</td><td>'+money(revenue(b))+'</td><td>'+money(revenue(b)-costs(b))+'</td><td><button data-select-batch="'+esc(b.id)+'">Open</button></td></tr>';}).join("");
- return header("Growth & performance","Compare batch weights, deaths, costs and sales.")+'<section class="pig-panel"><div class="pig-table-wrap"><table class="pig-table"><thead><tr><th>Batch</th><th>Live</th><th>Latest avg. weight</th><th>Deaths</th><th>Costs</th><th>Sales</th><th>Recorded net</th><th></th></tr></thead><tbody>'+(rows||'<tr><td colspan="8">No pig batches yet.</td></tr>')+'</tbody></table></div><p class="pig-footnote">Feed conversion and average daily gain are not estimated until compatible feed and dated weight records are available.</p></section>';
+ return header("Growth & performance","Compare batch weights, deaths, costs and sales.")+'<section class="pig-panel"><div class="pig-panel-heading"><div><h2>Average weight over time</h2><p>Separate recorded growth lines for each batch.</p></div><span class="pig-chart-tag">Recorded weights</span></div>'+pigWeightTrendChart()+'</section><section class="pig-panel"><div class="pig-table-wrap"><table class="pig-table"><thead><tr><th>Batch</th><th>Live</th><th>Latest avg. weight</th><th>Deaths</th><th>Costs</th><th>Sales</th><th>Recorded net</th><th></th></tr></thead><tbody>'+(rows||'<tr><td colspan="8">No pig batches yet.</td></tr>')+'</tbody></table></div><p class="pig-footnote">Feed conversion and average daily gain are not estimated until compatible feed and dated weight records are available.</p></section>';
 }
 function renderRecords(){return header("Farm records","A searchable history of activities across your pig batches.",'<button class="pig-btn pig-btn-primary" data-action="record">＋ Add record</button>')+'<section class="pig-panel"><h2>Recent activity</h2>'+recordRows(allRecords())+'</section>';}
 function render(){
