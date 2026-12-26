@@ -8,7 +8,7 @@
 
   <title>FratelAgriPredict | Broiler Management</title>
 
-  <link rel="stylesheet" href="broiler-dashboard.css?v=20261211-2">
+  <link rel="stylesheet" href="broiler-dashboard.css?v=20261226-1">
   <link rel="stylesheet" href="broiler-fresh-green.css?v=20261129-2">
   <link rel="stylesheet" href="broiler-workbook-intelligence.css?v=20261206-10">
   <link rel="stylesheet" href="broiler-project-calculator.css?v=20261210-5">
@@ -19,7 +19,7 @@
   <script src="cloud-data.js?v=20261207-1" defer></script>
   <script src="broiler-feed.js?v=20261206-6" defer></script>
   <script src="broiler-feed-ui.js?v=20261225-1" defer></script>
-  <script src="broiler-dashboard.js?v=20261225-5" defer></script>
+  <script src="broiler-dashboard.js?v=20261226-1" defer></script>
   <script src="broiler-overview-analytics.js?v=20261225-1" defer></script>
   <script src="broiler-capex.js?v=20261203-1" defer></script>
 
@@ -361,6 +361,14 @@
             <span class="nav-icon">✎</span>
             <span>Daily Records</span>
           </button>
+          <button
+            type="button"
+            class="sidebar-link"
+            data-view="daily-tasks"
+          >
+            <span class="nav-icon">✓</span>
+            <span>Daily Tasks</span>
+          </button>
 <button type="button" class="sidebar-link" data-view="variables"><span class="nav-icon">⚙</span><span>Variables</span></button>
 
 <button
@@ -470,6 +478,7 @@
                 <button type="button" data-view="overview">Overview</button>
                 <span class="quick-nav-heading">FLOCK MANAGEMENT</span>
                 <button type="button" data-view="daily-records">Daily Records</button>
+                <button type="button" data-view="daily-tasks">Daily Tasks</button>
 <button type="button" data-view="variables">Variables</button>
 <button type="button" data-view="health">Health</button>
                 <button type="button" data-view="feed">Feed Management</button>
@@ -1016,6 +1025,85 @@
           </article>
         </section>
 
+
+
+        <!-- DAILY TASKS -->
+        <section class="app-page" id="dailyTasksPage" data-page="daily-tasks">
+          <div class="page-heading">
+            <div>
+              <span class="eyebrow">FLOCK MANAGEMENT</span>
+              <h1>Daily Tasks</h1>
+              <p>A practical daily checklist for the selected broiler batch, with the exact feed allowance from your saved Variables.</p>
+            </div>
+            <div class="daily-task-date-field">
+              <label for="dailyTaskDate">Task date</label>
+              <input type="date" id="dailyTaskDate">
+            </div>
+          </div>
+
+          <div class="daily-task-batch-line">
+            <span>Selected batch</span>
+            <strong id="dailyTaskBatchName">Select a batch</strong>
+          </div>
+
+          <div class="daily-task-summary">
+            <article class="daily-task-stat">
+              <span>Flock age</span>
+              <strong id="dailyTaskAge">—</strong>
+            </article>
+            <article class="daily-task-stat">
+              <span>Live birds</span>
+              <strong id="dailyTaskBirds">—</strong>
+            </article>
+            <article class="daily-task-stat">
+              <span>Feed stage</span>
+              <strong id="dailyTaskStage">—</strong>
+            </article>
+            <article class="daily-task-stat">
+              <span>Intake per bird</span>
+              <strong id="dailyTaskPerBird">—</strong>
+            </article>
+          </div>
+
+          <article class="content-panel daily-feed-target-panel">
+            <div class="daily-feed-target-copy">
+              <span class="eyebrow">TODAY'S FEED ALLOWANCE</span>
+              <h2 id="dailyTaskFeedTarget">Not available</h2>
+              <p id="dailyTaskFeedBasis">Choose a date and batch to calculate the daily quantity.</p>
+            </div>
+            <div class="daily-feed-target-actions">
+              <button type="button" class="btn btn-outline" id="openDailyTaskVariablesBtn">Open Variables</button>
+              <button type="button" class="btn btn-primary" id="recordDailyTaskFeedBtn">Record actual feed used</button>
+            </div>
+            <p class="daily-task-caution">The allowance is calculated as saved kg per bird for that age × recorded live birds. It is a planning quantity; record the actual amount fed. Water should remain freely available throughout the day.</p>
+          </article>
+          <p id="dailyTaskForecastNote" class="daily-task-forecast-note" hidden></p>
+
+          <article class="content-panel daily-task-checklist-panel">
+            <div class="panel-heading daily-task-checklist-heading">
+              <div>
+                <h2>Today's work plan</h2>
+                <p>Tick each item when it has been completed for this batch and date.</p>
+              </div>
+              <div class="daily-task-progress-copy">
+                <strong id="dailyTaskProgress">0 tasks complete</strong>
+                <div class="daily-task-progress-track"><span id="dailyTaskProgressBar"></span></div>
+              </div>
+            </div>
+            <div id="dailyTaskChecklist" class="daily-task-checklist">
+              <div class="empty-state"><p>Daily tasks will appear when a batch is selected.</p></div>
+            </div>
+            <div class="daily-task-notes">
+              <label for="dailyTaskNotes">Inspection notes (optional)</label>
+              <textarea id="dailyTaskNotes" rows="3" placeholder="Record anything unusual, actions taken or items needing follow-up."></textarea>
+            </div>
+            <div class="daily-task-save-row">
+              <p id="dailyTaskStatus" role="status" aria-live="polite">Checklist progress saves to this batch.</p>
+              <button type="button" class="btn btn-primary" id="saveDailyTaskProgressBtn">Save checklist</button>
+            </div>
+          </article>
+          <p class="daily-task-footer-note">Vaccination and treatment dates should follow the programme agreed with your poultry veterinarian or chick supplier. This guide does not invent a vaccine schedule or medication dose.</p>
+        </section>
 
         <!-- =================================================
              FORECASTING INTELLIGENCE
