@@ -648,6 +648,7 @@
         motherPlans:{...(saved.scenario.motherPlans||{})},
         mothers:Array.isArray(saved.scenario.mothers)?saved.scenario.mothers.map(row=>({...row})):[],
         breedingStock:Array.isArray(saved.scenario.breedingStock)?saved.scenario.breedingStock.map(row=>({...row})):[],
+        giltServicePlans:{...(saved.scenario.giltServicePlans||{})},
         openingBatches:Array.isArray(saved.scenario.openingBatches)?saved.scenario.openingBatches.map(row=>({...row})):[],
         plannedBatches:Array.isArray(saved.scenario.plannedBatches)?saved.scenario.plannedBatches.map((row,index)=>({...row,id:row.id||("planned-batch-"+(index+1))})):[],
         labourPlan:Array.isArray(saved.scenario.labourPlan)?saved.scenario.labourPlan.map(row=>({...row})):[],
@@ -2195,7 +2196,11 @@
   }
   function handleChange(event) {
     const target = event.target;
-    if (target.matches("[data-project-entry-field], [data-project-sales-field]")) {
+    if (target.matches("[data-gilt-service-plan-field]")) {
+      scenario.giltServicePlans=scenario.giltServicePlans||{};
+      const key=String(target.dataset.giltServicePlanId||""),field=String(target.dataset.giltServicePlanField||"");
+      if(key&&field)scenario.giltServicePlans[key]={...(scenario.giltServicePlans[key]||{}),[field]:target.value};
+    } else if (target.matches("[data-project-entry-field], [data-project-sales-field]")) {
       collectProjectEntryRows();
       refreshBreedingGroupCells();
     } else if (target.matches("[data-group-formula]")) {
