@@ -967,7 +967,60 @@ test("replacement gilts receive gilt-group feed without being forecast as produc
 test("project calculator labels replacement gilts and excludes non-productive statuses from litter forecasting", () => {
   const uiSource=readFileSync(new URL("../piggery-project-calculator.js", import.meta.url), "utf8");
   assert.match(uiSource, /replacement_gilt:Replacement gilt/);
-  assert.match(uiSource, /includedInForecast:isProductiveMotherStatus\(row.status\)/);
+  assert.match(uiSource, /includedInForecast:isProductiveMotherStatus\(status\)\|\|scheduledGilt/);
+  assert.match(uiSource, /function giltServicePlanRows\(\)/);
+  assert.match(uiSource, /const motherPlanRows=\(scenario\.mothers\|\|\[\]\)\.map/);
+  assert.match(uiSource, /Live breeding stock and replacement-gilt forecast/);
+  assert.match(uiSource, /Existing farm-born batches · offspring and litter history/);
+});
+
+test("a group-level expected service date forecasts replacement-gilt farrowing and future offspring batches", () => {
+  const input=baseInput({
+    startDate:"2026-12-26",
+    periodValue:"365",
+    periodUnit:"days",
+    targetWeeks:"30",
+    mortalityPercent:"0",
+    sellingPrice:"300000",
+    littersPerSowPerYear:"2.2",
+    pigletsPerLitter:"12",
+    serviceAgeWeeks:"22"
+  });
+  input.breedingGroups=[{key:"gilts",label:"Replacement gilts",count:0,formulaId:"f1"}];
+  input.breedingDailyIntake={gilts:0.3,openSows:0.3,pregnantSows:0.3,lactatingSows:0.4,drySows:0.3};
+  input.breedingCurves={
+    gestation:Array(114).fill(0.2),
+    lactation:Array(28).fill(0.3)
+  };
+  input.motherRecords=Array.from({length:4},(_,index)=>({
+    id:"gilt-"+(index+1),
+    sourceFarmBatchId:"mother-batch-1",
+    tag:"Gilt "+(index+1),
+    batchName:"Replacement batch 1",
+    count:1,
+    status:"replacement_gilt",
+    includedInForecast:true,
+    entryDate:"2026-12-26",
+    ageWeeks:24,
+    expectedServiceDate:"2027-01-10",
+    farrowingToNextServiceWeeks:5,
+    lactationWeeks:4,
+    expectedPigletsPerLitter:12,
+    expectedRemainingLittersPerMother:2,
+    veterinaryBreedingCostPerMotherPerLitterUGX:0,
+    offspringTargetSaleAgeWeeks:30,
+    offspringSellingPrice:300000,
+    offspringMortalityPercent:0
+  }));
+  const result=Engine.calculateProject(input);
+  const firstFarrowing=result.projectedLitters.filter(row=>row.date==="2027-05-04");
+  const secondFarrowing=result.projectedLitters.filter(row=>row.date==="2027-09-30");
+  assert.equal(firstFarrowing.length,1);
+  assert.equal(firstFarrowing[0].sowCount,4);
+  assert.equal(firstFarrowing[0].expectedPiglets,48);
+  assert.equal(secondFarrowing.length,1);
+  assert.equal(secondFarrowing[0].sowCount,4);
+  assert.equal(secondFarrowing[0].expectedPiglets,48);
 });
 
 test("Project Calculator imports existing standalone breeding-stock batches and counts replacement gilts", () => {
