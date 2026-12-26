@@ -1032,3 +1032,18 @@ test("Project Calculator imports existing standalone breeding-stock batches and 
   assert.ok(uiSource.includes("data-project-refresh-breeding-stock"));
   assert.ok(uiSource.includes('&&!(scenario.breedingStock||[]).some(row=>number(row.count)>0)'));
 });
+
+test("project report includes cost composition and cumulative cash-movement graphs", () => {
+  const uiSource = readFileSync(new URL("../piggery-project-calculator.js", import.meta.url), "utf8");
+  const cssSource = readFileSync(new URL("../piggery-project-calculator.css", import.meta.url), "utf8");
+  assert.ok(uiSource.includes("function projectCostMixChart(rows,result)"));
+  assert.ok(uiSource.includes("function cumulativeCashflowChart(rows)"));
+  assert.ok(uiSource.includes('id="pig-report-cost-mix"'));
+  assert.ok(uiSource.includes('id="pig-report-cashflow"'));
+  assert.ok(uiSource.includes("projectCostMixChart(result.cashflow,result)"));
+  assert.ok(uiSource.includes("cumulativeCashflowChart(result.cashflow)"));
+  assert.ok(uiSource.includes("row.netCashflowUGX"));
+  assert.ok(uiSource.includes("not a bank balance"));
+  assert.ok(cssSource.includes(".pig-project-cash-line"));
+  assert.ok(cssSource.includes(".pig-project-mix-track"));
+});
