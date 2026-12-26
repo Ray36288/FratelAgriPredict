@@ -460,3 +460,21 @@ test("estimated mating-based expected farrowing dates remain estimates when othe
   assert.match(source, /sow\.expectedFarrowingDateEstimated=true;sow\.boarTag/);
   assert.match(source, /sow\.expectedFarrowingDate=null;sow\.expectedFarrowingDateEstimated=false/);
 });
+
+test("Piggery overview and performance graphs use recorded batch transactions and weights only", () => {
+  const source = readFileSync(new URL("../piggery-dashboard.js", import.meta.url), "utf8");
+  assert.ok(source.includes("function pigMonthlyFinanceRows()"));
+  assert.ok(source.includes("function pigMonthlyFinanceChart()"));
+  assert.ok(source.includes("function pigCostMixChart()"));
+  assert.ok(source.includes("function pigWeightTrendChart()"));
+  assert.ok(source.includes("pigMonthlyFinanceChart()"));
+  assert.ok(source.includes("pigCostMixChart()"));
+  assert.ok(source.includes("pigWeightTrendChart()"));
+  assert.ok(source.includes('record.type==="sale"'));
+  assert.ok(source.includes('record.type==="weight"'));
+  assert.ok(source.includes("distinct>=2"));
+  assert.ok(source.includes("dateText>todayText"));
+  assert.match(source, /No figures have been estimated/);
+  assert.match(source, /batches\.forEach\(batch=>\(batch\.records\|\|\[\]\)/);
+  assert.doesNotMatch(source, /sampleData|demoData|mockData/i);
+});
