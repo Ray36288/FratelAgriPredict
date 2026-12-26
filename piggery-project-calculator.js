@@ -1732,6 +1732,60 @@
     svg+='</svg>';
     return '<div class="pig-project-chart-scroll">'+svg+'</div><div class="pig-project-chart-legend"><span><i class="pig-project-legend-expense"></i>Expenses</span><span><i class="pig-project-legend-income"></i>Income</span></div><p class="pig-project-note">Each month has two separate vertical bars. Expenses include feed, animal purchases, labour, other operating costs and capital costs. Income is recorded in the month the batch is projected to sell. Undated historical totals are kept separate rather than assigned to an invented month.</p>';
   }
+  function projectCostMixChart(rows,result) {
+    const data=Array.isArray(rows)?rows:[];
+    const totals=[
+      {label:"Feed",value:data.reduce((sum,row)=>sum+(Number(row.feedCostUGX)||0),0)},
+      {label:"Animal purchases",value:data.reduce((sum,row)=>sum+(Number(row.animalPurchaseUGX)||0),0)},
+      {label:"Labour",value:data.reduce((sum,row)=>sum+(Number(row.labourCostUGX)||0),0)},
+      {label:"Other operating costs",value:data.reduce((sum,row)=>sum+Math.max(0,(Number(row.operatingCostUGX)||0)-(Number(row.labourCostUGX)||0)),0)},
+      {label:"Capital expenditure",value:data.reduce((sum,row)=>sum+(Number(row.capitalCostUGX)||0),0)}
+    ].filter(row=>row.value>0);
+    const total=totals.reduce((sum,row)=>sum+row.value,0);
+    if(!totals.length||total<=0)return '<p class="pig-project-empty">The cost breakdown will appear when the forecast contains priced feed, animal purchases, labour, operating or capital costs.</p>';
+    const maximum=Math.max(...totals.map(row=>row.value));
+    const list=totals.map(row=>{
+      const share=row.value/total*100,width=row.value/maximum*100;
+      return '<div class="pig-project-mix-row"><div><span>'+esc(row.label)+'</span><b>'+money(row.value)+'</b></div><div class="pig-project-mix-track"><span style="width:'+Math.max(1,width).toFixed(2)+'%"></span></div><small>'+share.toFixed(1)+'% of '+(result?.costComplete?'forecast costs':'currently quantified costs')+'</small></div>';
+    }).join("");
+    return '<div class="pig-project-mix-list">'+list+'</div><p class="pig-project-note">'+(result?.costComplete?'Shares use the complete projected spending total.':'This is a partial breakdown of costs that can currently be quantified. Missing intake, prices or other inputs are not treated as zero.')+'</p>';
+  }
+  function cumulativeCashflowChart(rows) {
+    const data=(Array.isArray(rows)?rows:[]).slice().sort((a,b)=>String(a.month||"").localeCompare(String(b.month||"")));
+    if(!data.length)return '<p class="pig-project-empty">Projected cash movement is not available yet.</p>';
+    let cumulative=0;
+    const points=data.map(row=>{
+      const net=Number(row.netCashflowUGX);
+      cumulative+=Number.isFinite(net)?net:(Number(row.incomeUGX)||0)-(Number(row.totalSpendUGX)||0);
+      return {month:row.month,value:cumulative};
+    });
+    if(!points.some(point=>Math.abs(point.value)>.001))return '<p class="pig-project-empty">Projected monthly income and spending currently net to zero. No cash-movement line is needed.</p>';
+    const low=Math.min(0,...points.map(point=>point.value)),high=Math.max(0,...points.map(point=>point.value));
+    const span=Math.max(1,high-low),minimum=low-span*.08,maximum=high+span*.08;
+    const width=Math.max(760,points.length*68+100),height=310,left=82,right=24,top=24,bottom=68,plotWidth=width-left-right,plotHeight=height-top-bottom;
+    const x=index=>left+(points.length===1?plotWidth/2:index/(points.length-1)*plotWidth);
+    const y=value=>top+(maximum-value)/(maximum-minimum)*plotHeight;
+    let svg='<svg class="pig-project-chart-svg" viewBox="0 0 '+width+' '+height+'" role="img" aria-label="Cumulative projected cash movement in Uganda shillings">';
+    for(let tick=0;tick<=4;tick++){
+      const value=minimum+(maximum-minimum)*tick/4,yy=y(value);
+      svg+='<line x1="'+left+'" y1="'+yy+'" x2="'+(width-right)+'" y2="'+yy+'" class="pig-project-chart-grid"/><text x="'+(left-10)+'" y="'+(yy+4)+'" text-anchor="end" class="pig-project-chart-axis">'+chartTick(value,"")+'</text>';
+    }
+    const zeroY=y(0);
+    svg+='<line x1="'+left+'" y1="'+zeroY+'" x2="'+(width-right)+'" y2="'+zeroY+'" class="pig-project-cash-zero"/>';
+    const labelStep=Math.max(1,Math.ceil(points.length/10));
+    points.forEach((point,index)=>{
+      if(index===0||index===points.length-1||index%labelStep===0){
+        svg+='<text x="'+x(index)+'" y="'+(height-28)+'" text-anchor="middle" class="pig-project-chart-month">'+esc(chartMonthLabel(point.month))+'</text>';
+      }
+    });
+    const coordinates=points.map((point,index)=>x(index).toFixed(1)+","+y(point.value).toFixed(1)).join(" ");
+    svg+='<polyline points="'+coordinates+'" class="pig-project-cash-line"/>';
+    points.forEach((point,index)=>{
+      svg+='<circle cx="'+x(index)+'" cy="'+y(point.value)+'" r="4" class="pig-project-cash-point"><title>'+esc(chartMonthLabel(point.month))+' cumulative net cash movement: '+esc(money(point.value))+'</title></circle>';
+    });
+    svg+='</svg>';
+    return '<div class="pig-project-chart-scroll">'+svg+'</div><div class="pig-project-chart-legend"><span><i class="pig-project-cash-legend"></i>Cumulative projected net cash movement</span></div><p class="pig-project-note">This line accumulates the monthly projected income minus projected spending. It is not a bank balance: historical totals without a dated transaction remain separate and are not assigned to a month.</p>';
+  }
   function monthlyIngredientChart(rows) {
     const source=Array.isArray(rows)?rows:[];
     if(!source.length)return '<p class="pig-project-empty">Monthly ingredient quantities are not available yet. Check feed intake, stage formulas and ingredient recipe quantities.</p>';
@@ -2030,6 +2084,8 @@
       '</div></section>'+
       '<section class="pig-panel" id="pig-report-findings"><h2>Consultant review and actions</h2><p>These findings are generated from the farm records and assumptions entered above. They are not generic industry promises or guaranteed results.</p><div class="pig-project-findings">'+consultantFindingsHtml(result,payload)+'</div></section>'+
       '<section class="pig-panel" id="pig-report-monthly"><h2>Monthly expenses vs income</h2><p>Every month has two separate vertical bars: one for total expenses and one for projected sale income.</p>'+monthlyIncomeExpenseChart(result.cashflow)+'</section>'+
+      '<section class="pig-panel" id="pig-report-cost-mix"><h2>Feed and other costs · share of project spending</h2><p>See how feed, animal purchases, labour, other operating costs and capital expenditure contribute to the projected cost total.</p>'+projectCostMixChart(result.cashflow,result)+'</section>'+
+      '<section class="pig-panel" id="pig-report-cashflow"><h2>Cumulative projected cash movement</h2><p>See how projected sales and spending build up across the project months.</p>'+cumulativeCashflowChart(result.cashflow)+'</section>'+
       '<section class="pig-panel" id="pig-report-feed"><h2>Feed ingredients by month</h2><p>See how monthly ingredient requirements change as each purchased and farm-born batch advances through its age stages.</p>'+monthlyIngredientChart(result.monthlyIngredientUsage)+'</section>'+
       '<section class="pig-panel"><h2>Project results · from farm start to completion</h2><div class="pig-project-metric-grid">'+
       metric("Already spent",money(result.historicalFarmCostUGX),"Historical costs entered in this project")+
