@@ -176,3 +176,32 @@
 .pig-purchase-payment-form .pig-payment-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
 .pig-purchase-payment-form .pig-payment-actions button{min-width:118px}
 @media(max-width:760px){.pig-purchase-payment-panel{grid-template-columns:1fr}.pig-purchase-payment-form{grid-template-columns:1fr}}
+
+
+/* Farm overview and batch-weight analytics */
+.pig-dashboard-charts-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:0 0 15px}
+.pig-dashboard-charts-grid>.pig-panel{min-width:0;margin:0}
+.pig-chart-tag{flex:0 0 auto;padding:5px 8px;border:1px solid #dce9df;border-radius:99px;background:#f5faf6;color:var(--pig-green);font-size:9px;font-weight:800}
+.pig-dashboard-chart-scroll{width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+.pig-dashboard-chart-svg{display:block;width:100%;min-width:590px;height:auto;overflow:visible}
+.pig-dashboard-chart-gridline{stroke:#e7eee8;stroke-width:1}
+.pig-dashboard-chart-axis,.pig-dashboard-chart-label{fill:#738078;font:11px "DM Sans",sans-serif}
+.pig-dashboard-cost-bar{fill:#dd8936}
+.pig-dashboard-sales-bar{fill:#26975a}
+.pig-dashboard-chart-legend{display:flex;align-items:center;gap:15px;flex-wrap:wrap;margin:5px 0 0;color:var(--pig-muted);font-size:10px}
+.pig-dashboard-chart-legend span{display:inline-flex;align-items:center;gap:6px}
+.pig-dashboard-chart-legend i{display:inline-block;width:14px;height:4px;border-radius:3px}
+.pig-legend-cost{background:#dd8936}.pig-legend-sales{background:#26975a}
+.pig-chart-note{margin:11px 0 0!important;padding-top:9px;border-top:1px solid #edf1ed;color:var(--pig-muted);font-size:10px!important;line-height:1.6}
+.pig-chart-empty{margin:0!important;padding:18px 14px;border:1px dashed var(--pig-line);border-radius:10px;background:#f8fbf8;color:var(--pig-muted);font-size:11px;line-height:1.6}
+.pig-cost-mix-list{display:grid;gap:15px;padding-top:5px}
+.pig-cost-mix-row{display:grid;gap:7px}
+.pig-cost-mix-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.pig-cost-mix-heading>span{display:grid;gap:3px;min-width:0}
+.pig-cost-mix-heading b{color:var(--pig-ink);font-size:11px}
+.pig-cost-mix-heading small{color:var(--pig-muted);font-size:9px}
+.pig-cost-mix-heading strong{color:var(--pig-deep);font-size:11px;white-space:nowrap}
+.pig-cost-mix-track{height:9px;overflow:hidden;border-radius:99px;background:#eaf0eb}
+.pig-cost-mix-track span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#176b43,#45a674)}
+@media(max-width:1050px){.pig-dashboard-charts-grid{grid-template-columns:1fr}}
+@media(max-width:600px){.pig-dashboard-charts-grid>.pig-panel{padding:15px}.pig-dashboard-chart-svg{min-width:560px}.pig-chart-tag{font-size:8px}}
