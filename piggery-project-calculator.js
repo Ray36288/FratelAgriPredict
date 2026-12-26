@@ -453,7 +453,18 @@
     const hadImported=previous.some(row=>!!row.sourceFarmKey);
     const hasFarmBatches=(feed().state.batches||[]).some(b=>b?.kind==="mothers");
     const futureManual=row=>!row.sourceFarmKey&&row.entryDate&&String(row.entryDate)>String(scenario.settings.startDate||"");
-    if(scenario.farmType!=="new"&&hasFarmBatches)scenario.mothers=[...imported.rows,...previous.filter(row=>!row.sourceFarmKey)];
+    if(scenario.farmType!=="new"&&hasFarmBatches){
+      const previousByKey=new Map(previous.filter(row=>row.sourceFarmKey).map(row=>[String(row.sourceFarmKey),row]));
+      const projectFields=["ageWeeks","purchaseCostPerAnimalUGX","expectedServiceDate","expectedPigletsPerLitter","farrowingToNextServiceWeeks","lactationWeeks","expectedRemainingLittersPerMother","veterinaryBreedingCostPerMotherPerLitterUGX","offspringMortalityPercent","offspringSellingPrice","offspringTargetSaleAgeWeeks"];
+      const mergedRows=imported.rows.map(row=>{
+        const prior=previousByKey.get(String(row.sourceFarmKey||""));
+        if(!prior)return row;
+        const merged={...prior,...row};
+        projectFields.forEach(field=>{if(prior[field]!==undefined&&prior[field]!==null&&prior[field]!=="")merged[field]=prior[field];});
+        return merged;
+      });
+      scenario.mothers=[...mergedRows,...previous.filter(row=>!row.sourceFarmKey)];
+    }
     else if(hadImported)scenario.mothers=previous.filter(row=>!row.sourceFarmKey);
     scenario.farmMotherSourceFingerprint=imported.fingerprint;
     if((scenario.mothers||[]).some(row=>number(row.count)>0))scenario.settings.breedingMode="yes";
@@ -893,7 +904,7 @@
     };
     if(!defaults[collection])return;
     collectProjectEntryRows();scenario[collection].push(defaults[collection]);
-    if(collection==="mothers")scenario.settings.breedingMode="yes";
+    if(collection==="mothers"||collection==="breedingStock")scenario.settings.breedingMode="yes";
     const ids={mothers:"Mothers",breedingStock:"BreedingStock",openingBatches:"OpeningBatches"};
     const target=$("#pigProject"+ids[collection],host);if(target)target.innerHTML=projectEntryRows(collection);
     if(collection==="mothers"){const sched=$("#pigProjectMotherSchedule",host);if(sched)sched.innerHTML=motherScheduleRows()||'<tr><td colspan="3">No mothers entered.</td></tr>';}
@@ -1918,7 +1929,7 @@
     const breedingMotherRegisterRows=(payload.mothers||[]).map(mother=>{
       const output=motherOutputsById.get(String(mother.id||""));
       const futureDate=output?.nextFarrowingDate||mother.expectedFarrowingDate||"Not scheduled";
-      const pregnancyState=String(mother.status||"").toLowerCase()==="replacement_gilt"?"Replacement gilt · not yet in production":
+      const pregnancyState=String(mother.status||"").toLowerCase()==="replacement_gilt"?(validFarmDate(String(mother.expectedServiceDate||""))?"Replacement gilt · service planned":"Replacement gilt · awaiting service date"):
         String(mother.status||"").toLowerCase()==="served"?"Mating recorded · pregnancy not confirmed":
         String(mother.status||"").toLowerCase()==="pregnant"?"Pregnancy confirmed":
         String(mother.status||"").toLowerCase()==="retired"?"Retired · no sale":
