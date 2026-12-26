@@ -1113,6 +1113,43 @@
     }).join("");
   }
 
+  function giltServicePlanRows() {
+    scenario.giltServicePlans=scenario.giltServicePlans||{};
+    const grouped=new Map();
+    (scenario.mothers||[]).filter(row=>String(row.status||"").toLowerCase()==="replacement_gilt").forEach(row=>{
+      const key=String(row.sourceFarmBatchId||row.id||row.name||"replacement-gilt-group");
+      const group=grouped.get(key)||{key,name:row.sourceFarmBatchName||row.name||"Replacement gilt group",rows:[],count:0,ageTotal:0};
+      const count=Math.max(0,Number(row.count===undefined?1:row.count)||0);
+      group.rows.push(row);group.count+=count;
+      if(n(row.ageWeeks)!==null)group.ageTotal+=Number(row.ageWeeks)*count;
+      grouped.set(key,group);
+    });
+    if(!grouped.size)return '<p class="pig-project-empty">No farm-registered replacement-gilt groups found. Add a group under Live breeding stock to create a service forecast.</p>';
+    const fields=[
+      ["expectedServiceDate","Expected first service","date"],
+      ["expectedPigletsPerLitter","Live-born piglets / litter","number"],
+      ["farrowingToNextServiceWeeks","Weeks from farrowing to next service","number"],
+      ["lactationWeeks","Lactation duration (weeks)","number"],
+      ["expectedRemainingLittersPerMother","Remaining litters / gilt","number"],
+      ["veterinaryBreedingCostPerMotherPerLitterUGX","Vet & breeding cost / gilt / litter (UGX)","number"]
+    ];
+    const common=(rows,field)=>{
+      const values=rows.map(row=>row[field]).filter(value=>value!==undefined&&value!==null&&value!=="").map(String);
+      return values.length&&values.every(value=>value===values[0])?values[0]:"";
+    };
+    return '<div class="pig-project-table-wrap"><table class="pig-project-table"><thead><tr><th>Mother batch</th><th>Live replacement gilts</th><th>Average age</th>'+fields.map(field=>'<th>'+field[1]+'</th>').join("")+'</tr></thead><tbody>'+
+      Array.from(grouped.values()).map(group=>{
+        const plan=scenario.giltServicePlans[group.key]||{};
+        const averageAge=group.count>0?group.ageTotal/group.count:null;
+        const values=fields.map(([field,label,type])=>{
+          const raw=plan[field]!==undefined&&plan[field]!==""?plan[field]:(common(group.rows,field)|| (field==="expectedPigletsPerLitter"?n(scenario.settings.pigletsPerLitter)??"": ""));
+          return '<td><input type="'+type+'" '+(type==="number"?'min="0" step="any"':'')+' data-gilt-service-plan-field="'+field+'" data-gilt-service-plan-id="'+esc(group.key)+'" value="'+esc(raw??"")+'" aria-label="'+esc(group.name+" "+label)+'"></td>';
+        }).join("");
+        return '<tr><td><b>'+esc(group.name)+'</b><small>Group service plan · applies to this mother batch</small></td><td>'+fmt(group.count)+'</td><td>'+(averageAge===null?"Not recorded":fmt(averageAge)+" weeks")+'</td>'+values+'</tr>';
+      }).join("")+
+      '</tbody></table></div><p class="pig-project-note">Enter one expected service date for each mother batch. The date and shared assumptions apply to all replacement gilts in that batch unless an individual sow has a separate value recorded.</p>';
+  }
+
   function breedingCurveRows(section) {
     const values=Array.isArray(scenario.breedingCurves?.[section])?scenario.breedingCurves[section]:[];
     if(!values.length)return '<tr><td colspan="3">No daily intake days are available in the copied Variables curve.</td></tr>';
